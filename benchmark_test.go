@@ -78,6 +78,22 @@ func BenchmarkAnalyzeSpec(b *testing.B) {
 	}
 }
 
+// A wide range of written years, none of which runs: the search past Next's
+// limit has to end without a run.
+var (
+	wideYearsParser = NewParser(Minute | Hour | Dom | Month | Dow | YearOptional | Descriptor | DSTSkip)
+	wideYearsSpec   = "CRON_TZ=America/New_York 30 2 8-14 3 SUN 2030-102029"
+)
+
+// BenchmarkAnalyzeSpecWideYears benchmarks analyzing wideYearsSpec.
+func BenchmarkAnalyzeSpecWideYears(b *testing.B) {
+	for b.Loop() {
+		if r := wideYearsParser.AnalyzeSpec(wideYearsSpec); !r.Valid {
+			b.Fatal(r.Error)
+		}
+	}
+}
+
 // BenchmarkParseDescriptor benchmarks parsing descriptor expressions.
 func BenchmarkParseDescriptor(b *testing.B) {
 	specs := []string{
