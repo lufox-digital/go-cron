@@ -571,7 +571,8 @@ func wrapAdvice(spec string, p Parser, s *SpecSchedule, morning uint64) (evening
 	b[day] = bitsField((dows<<1|dows>>6)&allDow, 6)
 	prefix, suffix := "", ""
 	if tz != "" {
-		prefix = spec[:strings.Index(spec, " ")+1]
+		// The zone without quotes (TZ="UTC"), which %q would escape.
+		prefix = spec[:strings.Index(spec, "=")+1] + tz + " "
 	}
 	if year != "" {
 		suffix = " " + year

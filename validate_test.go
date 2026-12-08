@@ -1464,6 +1464,7 @@ func TestAnalyzeSpecWrappedHours(t *testing.T) {
 		{"15 0 22-1 * * MON-FRI", fmt.Sprintf(days, "22-1", "hours 0 and 1 run") + `. For each night into the next day, use two schedules: "15 0 22,23 * * MON-FRI" and "15 0 0,1 * * 2-6"`},
 		{"0 20-4/4 * * 5,SAT-SUN", fmt.Sprintf(days, "20-4/4", "hours 0 and 4 run") + `. For each night into the next day, use two schedules: "0 20 * * 5,SAT-SUN" and "0 0,4 * * 0,1,6"`},
 		{"CRON_TZ=Europe/Berlin 0 22-2/2 * * 5", fmt.Sprintf(fri, "22-2/2", "hours 0 and 2 run") + `. For Friday night into Saturday, use two schedules: "CRON_TZ=Europe/Berlin 0 22 * * 5" and "CRON_TZ=Europe/Berlin 0 0,2 * * 6"`},
+		{`TZ="Europe/Berlin" 0 22-2/2 * * 5`, fmt.Sprintf(fri, "22-2/2", "hours 0 and 2 run") + `. For Friday night into Saturday, use two schedules: "TZ=Europe/Berlin 0 22 * * 5" and "TZ=Europe/Berlin 0 0,2 * * 6"`},
 		{"0 22-2 13 * *", fmt.Sprintf(days, "22-2", "hours 0, 1, and 2 run")},
 		{"0 22-2 13 * 5", fmt.Sprintf(days, "22-2", "hours 0, 1, and 2 run")},
 		{"0 22-2 * 12 5", fmt.Sprintf(fri, "22-2", "hours 0, 1, and 2 run")},
