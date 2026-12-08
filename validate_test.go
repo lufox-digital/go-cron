@@ -1468,7 +1468,10 @@ func TestAnalyzeSpecWrappedHours(t *testing.T) {
 		{"0 22-2 13 * *", fmt.Sprintf(days, "22-2", "hours 0, 1, and 2 run")},
 		{"0 22-2 13 * 5", fmt.Sprintf(days, "22-2", "hours 0, 1, and 2 run")},
 		{"0 22-2 * 12 5", fmt.Sprintf(fri, "22-2", "hours 0, 1, and 2 run")},
-		{"0 22-2 * * 5 2027", fmt.Sprintf(fri, "22-2", "hours 0, 1, and 2 run")},
+		{"0 22-2 * * 5 2099", fmt.Sprintf(fri, "22-2", "hours 0, 1, and 2 run")},
+		{"0 22-2 30 2 5", ""},     // never runs: only that warning
+		{"0 22-2 * * 5 2020", ""}, // no run left: only that warning
+		{"0 22-2 * 2 MON#5", fmt.Sprintf(days, "22-2", "hours 0, 1, and 2 run")}, // next run past Next's search
 		{"0 8,22-2 * * 5", fmt.Sprintf(fri, "22-2", "hours 0, 1, and 2 run")},
 		{"0 22-2 * * FRI#2", fmt.Sprintf(days, "22-2", "hours 0, 1, and 2 run")},
 		{"0 22-1,20-3 * * 5", fmt.Sprintf(fri, "22-1 and 20-3", "hours 0, 1, 2, and 3 run")},

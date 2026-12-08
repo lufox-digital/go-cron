@@ -3018,7 +3018,7 @@ parser.
 The wrapped-range warning names the two schedules only when they run the night
 into the next day exactly: one hour item without `H`, a day of the week
 without `H`, `L` or `#`, and every day of the month, every month and every
-year.
+year. A spec that never runs or has no run left gets only that warning.
 
 ```go
 func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis

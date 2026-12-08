@@ -205,13 +205,14 @@ func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis {
 
 	// Check for DOM/DOW AND logic warning
 	result.checkDomDowWarning()
-	result.checkNeverRuns()
+	never := result.checkNeverRuns()
 
 	// Calculate next run time
 	now := time.Now()
 	result.NextRun = schedule.Next(now)
-	result.checkNoRunAhead(now)
-	result.checkWrappedHours(spec, p)
+	if !result.checkNoRunAhead(now) && !never {
+		result.checkWrappedHours(spec, p)
+	}
 
 	return result
 }
@@ -260,16 +261,18 @@ const neverRunsWarning = "never runs - no calendar date matches the day-of-month
 
 // checkNeverRuns warns about a spec whose days the calendar never has, as its
 // description says (G11 in docs/DESCRIBE.md). That is decided from the parsed
-// fields, not from a zero NextRun, which a year in the past also gives.
-func (r *SpecAnalysis) checkNeverRuns() {
+// fields, not from a zero NextRun, which a year in the past also gives. It
+// reports whether it warned.
+func (r *SpecAnalysis) checkNeverRuns() bool {
 	if r.Description != neverRuns {
-		return
+		return false
 	}
 	w := neverRunsWarning
 	if r.hashInDates() {
 		w += ", for any hash key"
 	}
 	r.Warnings = append(r.Warnings, w)
+	return true
 }
 
 // hashInDates reports an H in the day-of-month, month or day-of-week field.
@@ -281,11 +284,12 @@ func (r *SpecAnalysis) hashInDates() bool {
 // searches after now, when its description is not "never runs". The values
 // the hash key picks can still miss every date ("0 0 H(29-31) 2 *" with a key
 // that picks the 30th). Otherwise Next, searching on past its limit, decides:
-// the year of the next run, or none.
-func (r *SpecAnalysis) checkNoRunAhead(now time.Time) {
+// the year of the next run, or none. It reports whether the spec has no run
+// left.
+func (r *SpecAnalysis) checkNoRunAhead(now time.Time) bool {
 	s, ok := r.Schedule.(*SpecSchedule)
 	if !ok || !r.NextRun.IsZero() || r.Description == neverRuns {
-		return
+		return false
 	}
 	if !dayInYears(s, calendarYears(s.Year)) {
 		// Without a description (a cached spec whose zone no longer loads)
@@ -295,7 +299,7 @@ func (r *SpecAnalysis) checkNoRunAhead(now time.Time) {
 			w += ", for this hash key"
 		}
 		r.Warnings = append(r.Warnings, w)
-		return
+		return true
 	}
 	span := s.searchSpan()
 	if y, ok := nextRunYear(s, now); ok {
@@ -304,9 +308,10 @@ func (r *SpecAnalysis) checkNoRunAhead(now time.Time) {
 			unit = years.name
 		}
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the next run is in %d, after the %d %s that Next searches; raise the limit with WithMaxSearchYears", y, span, unit))
-		return
+		return false
 	}
 	r.Warnings = append(r.Warnings, "no run left - it matches no time from now on")
+	return true
 }
 
 // nextRunYear returns the year of the first run of s after now, as Next
