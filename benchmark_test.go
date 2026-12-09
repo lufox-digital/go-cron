@@ -50,6 +50,50 @@ func BenchmarkParseWithTimezone(b *testing.B) {
 	}
 }
 
+// BenchmarkDescribeSpec benchmarks describing a spec with and without a
+// written zone.
+func BenchmarkDescribeSpec(b *testing.B) {
+	for _, spec := range []string{"30 2 * * *", "CRON_TZ=America/New_York 30 2 * * *"} {
+		b.Run(spec, func(b *testing.B) {
+			for b.Loop() {
+				if _, err := DescribeSpec(spec); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkAnalyzeSpec benchmarks analyzing a spec with and without a written
+// zone.
+func BenchmarkAnalyzeSpec(b *testing.B) {
+	for _, spec := range []string{"30 2 * * *", "CRON_TZ=America/New_York 30 2 * * *"} {
+		b.Run(spec, func(b *testing.B) {
+			for b.Loop() {
+				if r := AnalyzeSpec(spec); !r.Valid {
+					b.Fatal(r.Error)
+				}
+			}
+		})
+	}
+}
+
+// A wide range of written years, none of which runs: the search past Next's
+// limit has to end without a run.
+var (
+	wideYearsParser = NewParser(Minute | Hour | Dom | Month | Dow | YearOptional | Descriptor | DSTSkip)
+	wideYearsSpec   = "CRON_TZ=America/New_York 30 2 8-14 3 SUN 2030-102029"
+)
+
+// BenchmarkAnalyzeSpecWideYears benchmarks analyzing wideYearsSpec.
+func BenchmarkAnalyzeSpecWideYears(b *testing.B) {
+	for b.Loop() {
+		if r := wideYearsParser.AnalyzeSpec(wideYearsSpec); !r.Valid {
+			b.Fatal(r.Error)
+		}
+	}
+}
+
 // BenchmarkParseDescriptor benchmarks parsing descriptor expressions.
 func BenchmarkParseDescriptor(b *testing.B) {
 	specs := []string{
