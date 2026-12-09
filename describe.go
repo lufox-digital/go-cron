@@ -173,6 +173,12 @@ func (p Parser) describe(spec string, sched *time.Location) (desc, note string, 
 	if err != nil {
 		return "", "", err
 	}
+	return p.describeSchedule(spec, strict, sch, sched)
+}
+
+// describeSchedule is describe for sch, spec's schedule from p.Parse. strict
+// reports that StrictDays was set before withPlaceholderKey.
+func (p Parser) describeSchedule(spec string, strict bool, sch Schedule, sched *time.Location) (desc, note string, err error) {
 	loc, descriptor, fields, yearField, err := p.describeFields(spec, sch)
 	if err != nil {
 		return "", "", err
