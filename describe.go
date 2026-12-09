@@ -948,22 +948,22 @@ func (it timeItem) runs(r bounds) []uint {
 	if it.lo > it.hi {
 		end += size
 	}
-	var out []uint
+	out := make([]uint, 0, (end-it.lo)/it.step+1)
 	for v := it.lo; v <= end; v += it.step {
 		out = append(out, (v-r.min)%size+r.min)
 	}
 	return out
 }
 
-// uniq drops repeated values, keeping the first of each in order.
+// uniq drops repeated values from vals, each below 64, in place, keeping the
+// first of each in order.
 func uniq(vals []uint) []uint {
-	var out []uint
-	for _, v := range vals {
-		if !slices.Contains(out, v) {
-			out = append(out, v)
-		}
-	}
-	return out
+	var seen uint64
+	return slices.DeleteFunc(vals, func(v uint) bool {
+		repeated := seen&(1<<v) != 0
+		seen |= 1 << v
+		return repeated
+	})
 }
 
 // every reports a field that fires on every value ("*", "*/1", "0-59").
