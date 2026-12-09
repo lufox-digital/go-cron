@@ -6,6 +6,7 @@ package cron
 import (
 	"container/heap"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -50,13 +51,30 @@ func BenchmarkParseWithTimezone(b *testing.B) {
 	}
 }
 
-// BenchmarkDescribeSpec benchmarks describing a spec with and without a
-// written zone.
+// describeParser takes every syntax the specs of the describer's benchmarks use.
+var describeParser = MustNewParser(Minute | Hour | Dom | Month | Dow | YearOptional | Hash | DowNth | DSTSkip)
+
+// describeSpecs are the specs the describer's benchmarks read: the everyday
+// ones, one with a written zone, two with H, one whose day is looked for in
+// the calendar, and one that never runs.
+var describeSpecs = []struct{ name, spec string }{
+	{"daily", "30 2 * * *"},
+	{"weekdays", "*/15 9-17 * * MON-FRI"},
+	{"lists", "0 8,12,18 1,15 1-6 *"},
+	{"zone", "CRON_TZ=America/New_York 30 2 * * *"},
+	{"hash", "H H * * *"},
+	{"hash-dates", "H H(0-5) H(1-28) H *"},
+	{"hash-nth", "0 0 H * MON#2"},
+	{"zone-never", "CRON_TZ=America/New_York 0 0 30 2 *"},
+}
+
+// BenchmarkDescribeSpec benchmarks describing a spec.
 func BenchmarkDescribeSpec(b *testing.B) {
-	for _, spec := range []string{"30 2 * * *", "CRON_TZ=America/New_York 30 2 * * *"} {
-		b.Run(spec, func(b *testing.B) {
+	for _, bb := range describeSpecs {
+		b.Run(bb.name, func(b *testing.B) {
+			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := DescribeSpec(spec); err != nil {
+				if _, err := describeParser.DescribeSpec(bb.spec); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -64,13 +82,17 @@ func BenchmarkDescribeSpec(b *testing.B) {
 	}
 }
 
-// BenchmarkAnalyzeSpec benchmarks analyzing a spec with and without a written
-// zone.
+// BenchmarkAnalyzeSpec benchmarks analyzing a spec.
 func BenchmarkAnalyzeSpec(b *testing.B) {
-	for _, spec := range []string{"30 2 * * *", "CRON_TZ=America/New_York 30 2 * * *"} {
-		b.Run(spec, func(b *testing.B) {
+	p := describeParser.WithHashKey("key")
+	for _, bb := range append(slices.Clone(describeSpecs), []struct{ name, spec string }{
+		{"past-year", "30 2 * * * 2020"},
+		{"skipped-hour", "CRON_TZ=America/New_York 30 2 8-14 3 SUN"}, // DSTSkip drops its every run
+	}...) {
+		b.Run(bb.name, func(b *testing.B) {
+			b.ReportAllocs()
 			for b.Loop() {
-				if r := AnalyzeSpec(spec); !r.Valid {
+				if r := p.AnalyzeSpec(bb.spec); !r.Valid {
 					b.Fatal(r.Error)
 				}
 			}
