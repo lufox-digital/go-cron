@@ -6,6 +6,7 @@ package cron
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -322,6 +323,9 @@ func (r *SpecAnalysis) checkNoRunAhead(now time.Time) bool {
 // does, each asked once.
 func nextRunYear(s *SpecSchedule, now time.Time) (int, bool) {
 	w, loc := *s, s.scheduleLocation(now)
+	if len(s.Year) > 0 && slices.Max(slices.Collect(maps.Keys(s.Year))) < now.In(loc).Year() {
+		return 0, false
+	}
 	w.MaxSearchYears = 400
 	if next := w.Next(now); !next.IsZero() {
 		return next.In(loc).Year(), true
