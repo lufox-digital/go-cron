@@ -200,7 +200,8 @@ func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis {
 	result.Valid = true
 	result.Schedule = schedule
 	// The spec parsed, so one with H has a key and needs no placeholder.
-	result.Description, result.DescriptionNote, _ = p.describeSchedule(spec, false, schedule, newDescribeConfig(opts).sched)
+	strict := p.options&StrictDays != 0
+	result.Description, result.DescriptionNote, _ = p.describeSchedule(spec, strict, schedule, newDescribeConfig(opts).sched)
 
 	// Extract location and analyze the spec
 	result.analyzeSpec(spec, p)

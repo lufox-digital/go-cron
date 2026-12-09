@@ -130,8 +130,8 @@ func hashReach(field string, r bounds) (bits uint64) {
 const maxHashWalk = 1 << 13
 
 // maxDayWalk bounds the pairs of a hash value and a kind of year the
-// never-runs check walks, as each pair walks a year day by day. The specs
-// the rules describe walk at most 434.
+// never-runs check walks, as each pair walks the spec's months of a year day
+// by day. The specs the rules describe walk at most 434 pairs.
 const maxDayWalk = 1 << 10
 
 // hashPeriod returns how many hash values H item it takes to repeat, as the
