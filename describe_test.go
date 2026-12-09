@@ -993,18 +993,22 @@ func TestDayStepCountsWrittenMonths(t *testing.T) {
 
 // TestDayMissingBoundsTheWalk checks that the never-runs check walks at most
 // maxDayWalk pairs of a hash value and a kind of year. No hash value finds a
-// day in these specs: its day and day of the week never meet in February of
-// either year, and H(30-31) picks no day of February but sets how many values
-// the hash takes to repeat. Past the bound each H is read on its own, and the
-// spec is described.
+// day in these specs. Past the bound each H is read on its own, so a spec is
+// described when those find a day that no hash value does. In the last two the
+// day and the day of the week never meet in February of either year; H(30-31)
+// picks no day of February but sets how many values the hash takes to repeat.
 func TestDayMissingBoundsTheWalk(t *testing.T) {
-	p := MustNewParser(Minute | Hour | Dom | Month | Dow | Hash | Year).WithHashKey("key")
+	if n := len(calendarYears(nil)); n != 14 {
+		t.Errorf("with no year written the walk reads %d kinds of year, want 14", n)
+	}
+	p := MustNewParser(Minute | Hour | Dom | Month | Dow | Hash | YearOptional | DowNth).WithHashKey("key")
 	for _, tt := range []struct {
 		spec  string
 		never bool
 	}{
-		{"0 0 H(1-3),H(30-31)/240 2 H(1-3) 2028-2029", true},  // 480 hash values over 2 kinds of year
-		{"0 0 H(1-3),H(30-31)/300 2 H(1-3) 2028-2029", false}, // 600 over 2
+		{"0 0 H(8-31)/5,H(8-31)/7,H(8-31)/11,H(8-31)/13 * MON#1", true}, // past the bound, and no H on its own finds a day
+		{"0 0 H(1-3),H(30-31)/240 2 H(1-3) 2028-2029", true},            // 480 hash values over 2 kinds of year
+		{"0 0 H(1-3),H(30-31)/300 2 H(1-3) 2028-2029", false},           // 600 over 2
 	} {
 		got, err := p.DescribeSpec(tt.spec)
 		if err != nil || (got == "never runs") != tt.never {
