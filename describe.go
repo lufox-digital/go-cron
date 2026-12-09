@@ -327,9 +327,15 @@ func (p Parser) dayMissing(sch Schedule, fields []string) bool {
 // dayInYears reports whether s matches a day in any of years.
 func dayInYears(s *SpecSchedule, years []int) bool {
 	for _, y := range years {
-		for t := time.Date(y, time.January, 1, 0, 0, 0, 0, time.UTC); t.Year() == y; t = t.AddDate(0, 0, 1) {
-			if s.Month&(1<<uint(t.Month())) != 0 && dayMatches(s, t) { // #nosec G115 -- a month, 1 to 12
-				return true
+		for i := range 12 {
+			month := time.January + time.Month(i)
+			if s.Month&(1<<month) == 0 {
+				continue
+			}
+			for day := range daysIn(y, month) {
+				if dayMatches(s, time.Date(y, month, day+1, 0, 0, 0, 0, time.UTC)) {
+					return true
+				}
 			}
 		}
 	}
@@ -342,8 +348,8 @@ func dayInYears(s *SpecSchedule, years []int) bool {
 func calendarYears(written map[int]struct{}) []int {
 	if len(written) == 0 {
 		written = make(map[int]struct{}, 28)
-		for y := 2001; y <= 2028; y++ {
-			written[y] = struct{}{}
+		for i := range 28 {
+			written[2001+i] = struct{}{}
 		}
 	}
 	var years []int

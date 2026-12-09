@@ -269,7 +269,6 @@ func domConstraintMatches(constraints []DomConstraint, t time.Time) bool {
 func dowConstraintMatches(constraints []DowConstraint, t time.Time) bool {
 	wd := int(t.Weekday())
 	occ := weekdayOccurrence(t)
-	isLast := isLastOccurrence(t)
 
 	for _, c := range constraints {
 		if c.Weekday != wd {
@@ -278,7 +277,7 @@ func dowConstraintMatches(constraints []DowConstraint, t time.Time) bool {
 		switch c.N {
 		case -1:
 			// Last occurrence
-			if isLast {
+			if isLastOccurrence(t) {
 				return true
 			}
 		case occ:

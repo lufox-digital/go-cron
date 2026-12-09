@@ -479,13 +479,12 @@ func hashKeyClause(units []string) string {
 		return ""
 	}
 	var words []string
-	for i := 0; i < len(units); i++ {
-		if i+1 < len(units) && units[i] == units[i+1] {
-			words = append(words, "both "+units[i]+"s")
-			i++
+	for _, u := range units {
+		if n := len(words); n > 0 && words[n-1] == "the "+u {
+			words[n-1] = "both " + u + "s"
 			continue
 		}
-		words = append(words, "the "+units[i])
+		words = append(words, "the "+u)
 	}
 	return "; the hash key fixes " + andList(words)
 }
