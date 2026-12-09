@@ -1915,6 +1915,8 @@ func FuzzDescribeSpec(f *testing.F) {
 		NewParser(Minute | Hour | Dom | Month | Dow | Descriptor),
 		NewParser(Second | Minute | Hour | Dom | Month | Dow | Descriptor),
 		FullParser(),
+		NewParser(Minute | Hour | Dom | Month | Dow | YearOptional | Extended | Hash | DowOrDom | StrictDays),
+		NewParser(Minute | Hour | Dom | Month | DowOptional | Extended | Hash | RobfigCompat),
 	}
 	// No scheduler zone, and two that change with the season in opposite
 	// halves of the year, so a written zone gets windows (Z3, Z4).
@@ -1932,8 +1934,8 @@ func FuzzDescribeSpec(f *testing.F) {
 }
 
 // checkDescribed checks what p says about spec with opts, if p parses it: a
-// nil error, a description in the grammar or the literal form, and a note in
-// its grammar.
+// nil error, a description in the grammar or, with H, each field of spec as
+// written, and a note in its grammar.
 func checkDescribed(t *testing.T, p Parser, spec string, g, ng *regexp.Regexp, opts ...DescribeOption) {
 	t.Helper()
 	if _, err := p.WithHashKey("fuzz").Parse(spec); err != nil {
@@ -1943,15 +1945,15 @@ func checkDescribed(t *testing.T, p Parser, spec string, g, ng *regexp.Regexp, o
 	if err != nil {
 		t.Fatalf("DescribeSpec(%q): unexpected error %v", spec, err)
 	}
-	if !g.MatchString(got) && !literalForm.MatchString(got) {
-		t.Fatalf("DescribeSpec(%q) = %q, outside the grammar", spec, got)
+	if !g.MatchString(got) {
+		loc, _, fields, year, _ := p.specFields(spec)
+		zone, _ := zoneClause(loc, newDescribeConfig(opts).sched, describeNow())
+		if !containsHashExpr(fields) || got != p.describeLiteral(spec, fields, year, zone) {
+			t.Fatalf("DescribeSpec(%q) = %q, outside the grammar", spec, got)
+		}
 	}
 	if repeatsEnd(got) {
 		t.Fatalf("DescribeSpec(%q) = %q: a range with one value (T9)", spec, got)
-	}
-	_, _, fields, _, _ := p.specFields(spec) //nolint:dogsled // only the fields matter here
-	if literalForm.MatchString(got) && !containsHashExpr(fields) {
-		t.Fatalf("DescribeSpec(%q) = %q: literal form without H", spec, got)
 	}
 	if note, _ := p.DescribeSpecNote(spec, opts...); note != "" && !ng.MatchString(note) {
 		t.Fatalf("DescribeSpecNote(%q) = %q, outside the note grammar", spec, note)
