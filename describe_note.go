@@ -77,6 +77,9 @@ func (n *noter) next() string {
 // joined with ", " (N1, N6). It is "" when there is none, and when a field
 // has no form.
 func (p Parser) hashNote(d *describer, h, hd [3]hashField, dates [3]string) string {
+	if !slices.ContainsFunc(h[:], hashField.hashes) && !slices.ContainsFunc(hd[:], hashField.hashes) {
+		return ""
+	}
 	n := noter{d: d}
 	n.of, n.shortest = monthPlace(hd[2], dates[2])
 	n.or = restricted(dates[0], hd[0]) && restricted(dates[1], hd[1]) &&

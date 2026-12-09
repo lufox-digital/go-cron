@@ -217,6 +217,9 @@ func (f hashDateField) at(h uint64) uint64 {
 // move together (G11): this walks the hash values, not each H on its own. Past
 // limit hash values it tries once with every value each H can pick.
 func (p Parser) anyPick(s *SpecSchedule, fields []string, limit uint64, try func(*SpecSchedule) bool) bool {
+	if !containsHashExpr(fields[3:6]) {
+		return try(s)
+	}
 	pick := *s
 	date := p.hashDateFields(&pick, s, fields)
 	period, ok := hashWalkPeriod(date)
@@ -940,6 +943,9 @@ func monthLengths(s *SpecSchedule, m uint) []uint {
 // dayDescriber returns a describer set up to count a hashed day step's days
 // (H19).
 func (p Parser) dayDescriber(sch Schedule, fields []string) describer {
+	if !containsHashExpr(fields[3:4]) {
+		return describer{}
+	}
 	return describer{
 		monthDays: monthDays(sch, hashReach(fields[4], p.fieldBounds(months))),
 		dayPairs:  p.dayPairs(sch, fields),
