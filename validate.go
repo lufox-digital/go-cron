@@ -390,6 +390,9 @@ func (r *SpecAnalysis) analyzeDescriptor() {
 // fieldNames are the Fields keys of places, in the same order.
 var fieldNames = []string{unitSecond, unitMinute, unitHour, "day_of_month", unitMonth, "day_of_week"}
 
+// fieldYear is the Fields key of the year, which is not in places.
+const fieldYear = "year"
+
 // parseFields names the fields of spec as p parses them: the year as p's
 // options split it off (handleYearExtraction), then p's places in order,
 // less an optional field the spec left out (writtenPlaces).
@@ -409,7 +412,7 @@ func (r *SpecAnalysis) parseFields(spec string, p Parser) {
 		r.Fields[name] = fields[i]
 	}
 	if year != "" {
-		r.Fields["year"] = year
+		r.Fields[fieldYear] = year
 	}
 }
 
@@ -479,7 +482,7 @@ func tryParserForOptions(options []ParseOption) (Parser, error) {
 }
 
 // emptySpecMessage is the package-shared error text used when a spec string
-// is empty. It backs both ErrEmptySpec here and the parser.parse() error.
+// is empty.
 const emptySpecMessage = "empty spec string"
 
 // ErrEmptySpec is returned when an empty spec string is provided.

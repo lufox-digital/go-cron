@@ -2376,18 +2376,15 @@ func TestMustParseInt_Zero(t *testing.T) {
 }
 
 // TestParserWithCacheStoresErrors pins ADR-006: the cache also stores a parse
-// error, so the second call returns the stored error value itself. Equal
+// error, so the second call's error has the same cause as the first. Equal
 // messages alone would also match without a cache.
 func TestParserWithCacheStoresErrors(t *testing.T) {
 	parser := NewParser(Minute | Hour | Dom | Month | Dow).WithCache()
 
-	_, err1 := parser.Parse("invalid spec")
-	_, err2 := parser.Parse("invalid spec")
-	if err1 == nil || err2 == nil {
-		t.Fatalf("both parses should fail, got %v and %v", err1, err2)
-	}
-	if err1 != err2 { //nolint:errorlint // identity is the point: same cached value
-		t.Errorf("expected the cached error value, got a new one: %v vs %v", err1, err2)
+	err1 := parseErrors(t, parser, "invalid spec")[0].Err
+	err2 := parseErrors(t, parser, "invalid spec")[0].Err
+	if err1 != err2 { //nolint:errorlint // identity is the point: same cached cause
+		t.Errorf("expected the cached error's cause, got a new one: %v vs %v", err1, err2)
 	}
 }
 

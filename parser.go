@@ -411,11 +411,11 @@ func parseTimezone(spec string) (*time.Location, string, error) {
 
 	loc, err := time.LoadLocation(tzName)
 	if err != nil {
-		return nil, "", fmt.Errorf("unknown time zone %q: %w", tzName, err)
+		return nil, "", newParseError(ErrTimeZoneUnknown, tzName, fmt.Errorf("unknown time zone %q: %w", tzName, err))
 	}
 
 	if len(remaining) == 0 {
-		return nil, "", fmt.Errorf("missing fields after timezone %q", tzName)
+		return nil, "", newParseError(ErrFieldCount, "", fmt.Errorf("missing fields after timezone %q", tzName))
 	}
 
 	return loc, remaining, nil
@@ -430,7 +430,7 @@ func splitTimezone(spec string) (tzName, remaining string, err error) {
 
 	i := strings.Index(spec, " ")
 	if i == -1 {
-		return "", "", fmt.Errorf("missing fields after timezone in spec %q", spec)
+		return "", "", newParseError(ErrFieldCount, "", fmt.Errorf("missing fields after timezone in spec %q", spec))
 	}
 
 	eq := strings.Index(spec, "=")
@@ -447,7 +447,7 @@ func splitTimezone(spec string) (tzName, remaining string, err error) {
 	}
 
 	if err := validateTimezone(tzName); err != nil {
-		return "", "", fmt.Errorf("invalid timezone %q: %w", tzName, err)
+		return "", "", newParseError(ErrTimeZoneInvalid, tzName, fmt.Errorf("invalid timezone %q: %w", tzName, err))
 	}
 
 	return tzName, strings.TrimSpace(spec[i:]), nil
@@ -465,16 +465,19 @@ func (p Parser) Parse(spec string) (Schedule, error) {
 	if p.cache != nil {
 		if cached, ok := p.cache.Load(p.cacheKey(spec)); ok {
 			if entry, ok := cached.(cacheEntry); ok {
-				return entry.schedule, entry.err
+				return entry.schedule, copyError(entry.err)
 			}
 		}
 	}
 
 	schedule, err := p.parse(spec)
+	if err != nil {
+		err = specError(spec, err)
+	}
 
 	// Store in cache if enabled
 	if p.cache != nil {
-		p.cache.Store(p.cacheKey(spec), cacheEntry{schedule: schedule, err: err})
+		p.cache.Store(p.cacheKey(spec), cacheEntry{schedule: schedule, err: copyError(err)})
 	}
 
 	return schedule, err
@@ -505,21 +508,21 @@ func (p Parser) ParseWithHashKey(spec, hashKey string) (Schedule, error) {
 //nolint:gocognit // Predates the threshold of 15; splitting it is a separate change.
 func (p Parser) parse(spec string) (Schedule, error) {
 	if len(spec) == 0 {
-		return nil, errors.New(emptySpecMessage)
+		return nil, newParseError(ErrEmpty, "", ErrEmptySpec)
 	}
 	if len(spec) > MaxSpecLength {
-		return nil, fmt.Errorf("spec too long: %d > %d", len(spec), MaxSpecLength)
+		return nil, newParseError(ErrTooLong, spec[MaxSpecLength:], fmt.Errorf("spec too long: %d > %d", len(spec), MaxSpecLength))
 	}
 
 	loc, descriptor, fields, yearField, err := p.specFields(spec)
 	if err != nil {
-		return nil, err
+		return nil, p.fieldCountError(spec, err)
 	}
 
 	// Handle named schedules (descriptors), if configured
 	if descriptor != "" {
 		if p.options&Descriptor == 0 {
-			return nil, fmt.Errorf("parser does not accept descriptors: %q", descriptor)
+			return nil, optionError(descriptor, "Descriptor", fmt.Errorf("parser does not accept descriptors: %q", descriptor))
 		}
 		return p.parseDescriptor(descriptor, loc)
 	}
@@ -530,27 +533,32 @@ func (p Parser) parse(spec string) (Schedule, error) {
 	// Validate hash requirements
 	if hasHashExpr {
 		if !hashEnabled {
-			return nil, errors.New("h expressions require hash option to be enabled")
+			return nil, firstHash(fields, hashOptionError)
 		}
 		if p.hashKey == "" {
-			return nil, errHashKeyRequired
+			return nil, firstHash(fields, func(item string) *ParseError {
+				return newParseError(ErrHashKeyRequired, item, errHashKeyRequired)
+			})
 		}
 	}
 
-	field := func(fieldExpr string, r bounds) uint64 {
+	field := func(i int, r bounds) uint64 {
 		if err != nil {
 			return 0
 		}
 		var bits uint64
-		bits, err = getFieldWithHash(fieldExpr, p.fieldBounds(r), p.hashKey, hashEnabled)
+		bits, err = getFieldWithHash(fields[i], p.fieldBounds(r), p.hashKey, hashEnabled)
+		if err != nil {
+			err = withField(err, fieldNames[i])
+		}
 		return bits
 	}
 
 	var (
-		second = field(fields[0], seconds)
-		minute = field(fields[1], minutes)
-		hour   = field(fields[2], hours)
-		month  = field(fields[4], months)
+		second = field(0, seconds)
+		minute = field(1, minutes)
+		hour   = field(2, hours)
+		month  = field(4, months)
 	)
 
 	// Check for errors from basic field parsing before proceeding
@@ -561,13 +569,13 @@ func (p Parser) parse(spec string) (Schedule, error) {
 	// Parse DOM field with potential L/W constraints
 	dayofmonth, domConstraints, domErr := p.parseDomField(fields[3], hashEnabled)
 	if domErr != nil {
-		return nil, domErr
+		return nil, withField(domErr, fieldNames[3])
 	}
 
 	// Parse DOW field with potential #n/#L constraints
 	dayofweek, dowConstraints, dowErr := p.parseDowField(fields[5], hashEnabled)
 	if dowErr != nil {
-		return nil, dowErr
+		return nil, withField(dowErr, fieldNames[5])
 	}
 
 	// Vixie cron marks a day field as unrestricted whenever it starts with '*',
@@ -585,7 +593,7 @@ func (p Parser) parse(spec string) (Schedule, error) {
 		var yearErr error
 		yearSet, yearErr = getYearField(yearField)
 		if yearErr != nil {
-			err = yearErr
+			err = withField(yearErr, fieldYear)
 		}
 	}
 	if err != nil {
@@ -593,7 +601,9 @@ func (p Parser) parse(spec string) (Schedule, error) {
 	}
 
 	if p.options&StrictDays != 0 && dayNeverMatches(dayofmonth, month, dayofweek, domConstraints, p.options&DowOrDom != 0) {
-		return nil, fmt.Errorf("day of month %q never occurs in month %q", fields[3], fields[4])
+		never := newParseError(ErrNeverOccurs, fields[3], fmt.Errorf("day of month %q never occurs in month %q", fields[3], fields[4]))
+		never.Month = fields[4]
+		return nil, withField(never, fieldNames[3])
 	}
 
 	return &SpecSchedule{
@@ -649,6 +659,33 @@ func (p Parser) splitFields(spec string) (descriptor string, fields []string, ye
 		return "", nil, "", err
 	}
 	return "", fields, yearField, nil
+}
+
+// fieldLimits returns the fewest and the most fields p accepts in a spec,
+// counting the year.
+func (p Parser) fieldLimits() (least, most int) {
+	options, optionals, _ := processOptionalFlags(p.options)
+	most = countConfiguredFields(options)
+	least = most - optionals
+	switch {
+	case p.options&Year != 0:
+		return least + 1, most + 1
+	case p.options&YearOptional != 0:
+		return least, most + 1
+	default:
+		return least, most
+	}
+}
+
+// fieldCountError adds the number of fields in spec, and the number p
+// accepts, to an error from specFields about the number of fields.
+func (p Parser) fieldCountError(spec string, err error) error {
+	if e, ok := errors.AsType[*ParseError](err); ok && e.Kind == ErrFieldCount {
+		_, rest, _ := splitTimezone(spec)
+		e.Found = len(strings.Fields(rest))
+		e.Min, e.Max = p.fieldLimits()
+	}
+	return err
 }
 
 // fieldBounds returns r adjusted for the parser options that relax range validation.
@@ -712,7 +749,7 @@ func (p Parser) parseDomField(fieldStr string, hashEnabled bool) (uint64, []DomC
 	case (allowL || allowW) && hasSpecial:
 		return getDomFieldWithConstraints(fieldStr, p.fieldBounds(dom), allowL, allowW, p.hashKey, hashEnabled)
 	case hasSpecial:
-		return 0, nil, errors.New("extended day-of-month syntax requires DomL option (for L, L-n) or DomW option (for nW, LW) to be enabled")
+		return 0, nil, domOptionError(fieldStr, "extended day-of-month syntax requires DomL option (for L, L-n) or DomW option (for nW, LW) to be enabled")
 	default:
 		bits, err := getFieldWithHash(fieldStr, p.fieldBounds(dom), p.hashKey, hashEnabled)
 		return bits, nil, err
@@ -730,7 +767,7 @@ func (p Parser) parseDowField(fieldStr string, hashEnabled bool) (uint64, []DowC
 		bits, constraints, err := getDowFieldWithConstraints(fieldStr, p.dowBounds(), allowNth, allowLast, p.hashKey, hashEnabled)
 		return NormalizeDOW(bits), constraints, err
 	case hasHash:
-		return 0, nil, errors.New("#n/#L syntax requires DowNth or DowLast option to be enabled")
+		return 0, nil, dowOptionError(fieldStr, "#n/#L syntax requires DowNth or DowLast option to be enabled")
 	default:
 		bits, err := getFieldWithHash(fieldStr, p.dowBounds(), p.hashKey, hashEnabled)
 		return NormalizeDOW(bits), nil, err
@@ -750,6 +787,52 @@ func containsHashExpr(fields []string) bool {
 		}
 	}
 	return false
+}
+
+// firstHash returns newError's error for the first hash expression in fields.
+func firstHash(fields []string, newError func(item string) *ParseError) error {
+	for i, f := range fields {
+		for item := range strings.SplitSeq(f, ",") {
+			if strings.HasPrefix(item, "H") {
+				return withField(newError(item), fieldNames[i])
+			}
+		}
+	}
+	return nil
+}
+
+// domOptionError returns text as the error for the first item of a
+// day-of-month field that needs the DomL or DomW option.
+func domOptionError(field, text string) error {
+	for item := range strings.SplitSeq(field, ",") {
+		switch upper := strings.ToUpper(item); {
+		case strings.Contains(upper, "W"):
+			return optionError(item, optDomW, errors.New(text))
+		case strings.Contains(upper, "L"):
+			return optionError(item, optDomL, errors.New(text))
+		}
+	}
+	return nil
+}
+
+// dowOptionError returns text as the error for the first item of a day-of-week
+// field that needs the DowNth or DowLast option.
+func dowOptionError(field, text string) error {
+	for item := range strings.SplitSeq(field, ",") {
+		if _, nth, found := strings.Cut(item, "#"); found {
+			option := optDowNth
+			if strings.EqualFold(nth, "L") {
+				option = optDowLast
+			}
+			return optionError(item, option, errors.New(text))
+		}
+	}
+	return nil
+}
+
+// hashOptionError returns the error for a hash expression without the Hash option.
+func hashOptionError(item string) *ParseError {
+	return optionError(item, "Hash", errors.New("h expressions require hash option to be enabled"))
 }
 
 // normalizeFields takes a subset set of the time fields and returns the full set
@@ -799,9 +882,9 @@ func normalizeFields(fields []string, options ParseOption) ([]string, error) {
 	// Validate number of fields
 	if count := len(fields); count < minFields || count > maxFields {
 		if minFields == maxFields {
-			return nil, fmt.Errorf("expected exactly %d fields, found %d: %s", minFields, count, fields)
+			return nil, newParseError(ErrFieldCount, "", fmt.Errorf("expected exactly %d fields, found %d: %s", minFields, count, fields))
 		}
-		return nil, fmt.Errorf("expected %d to %d fields, found %d: %s", minFields, maxFields, count, fields)
+		return nil, newParseError(ErrFieldCount, "", fmt.Errorf("expected %d to %d fields, found %d: %s", minFields, maxFields, count, fields))
 	}
 
 	// Populate the optional field if not provided
@@ -848,8 +931,8 @@ func extractYearField(fields []string, options ParseOption) (remainingFields []s
 	// Year field is required when Year option is set
 	// Total fields = non-year fields + 1 (for year)
 	if len(fields) < minNonYearFields+1 || len(fields) > maxNonYearFields+1 {
-		return nil, "", fmt.Errorf("expected %d to %d fields with year, found %d: %s",
-			minNonYearFields+1, maxNonYearFields+1, len(fields), fields)
+		return nil, "", newParseError(ErrFieldCount, "", fmt.Errorf("expected %d to %d fields with year, found %d: %s",
+			minNonYearFields+1, maxNonYearFields+1, len(fields), fields))
 	}
 
 	// Handle SecondOptional + Year ambiguity
@@ -904,15 +987,16 @@ func extractOptionalYearField(fields []string, options ParseOption) (remainingFi
 	// Accept expressions with or without year field
 	// minNonYearFields to maxNonYearFields+1 (the +1 is for optional year)
 	if len(fields) < minNonYearFields || len(fields) > maxNonYearFields+1 {
-		return nil, "", fmt.Errorf("expected %d to %d fields, found %d: %s",
-			minNonYearFields, maxNonYearFields+1, len(fields), fields)
+		return nil, "", newParseError(ErrFieldCount, "", fmt.Errorf("expected %d to %d fields, found %d: %s",
+			minNonYearFields, maxNonYearFields+1, len(fields), fields))
 	}
 
 	// If we have more fields than max non-year fields, the last one must be year
 	if len(fields) > maxNonYearFields {
 		lastField := fields[len(fields)-1]
 		if !looksLikeYear(lastField) {
-			return nil, "", fmt.Errorf("last field %q does not appear to be a year (expected value >= 100)", lastField)
+			return nil, "", withField(newParseError(ErrYearNotRecognized, lastField,
+				fmt.Errorf("last field %q does not appear to be a year (expected value >= 100)", lastField)), fieldYear)
 		}
 		return fields[:len(fields)-1], lastField, nil
 	}
@@ -1023,7 +1107,7 @@ func getYearField(field string) (map[int]struct{}, error) {
 func splitList(field, name string) ([]string, error) {
 	items := strings.FieldsFunc(field, func(r rune) bool { return r == ',' })
 	if len(items) == 0 {
-		return nil, fmt.Errorf("%s field has no values: %q", name, field)
+		return nil, newParseError(ErrEmptyItem, field, fmt.Errorf("%s field has no values: %q", name, field))
 	}
 	return items, nil
 }
@@ -1031,7 +1115,7 @@ func splitList(field, name string) ([]string, error) {
 // errTooManyYears returns the error for a year field above maxYearsPerField.
 // It quotes the part of the field that exceeds the limit.
 func errTooManyYears(part string) error {
-	return fmt.Errorf("year field selects more than %d years: %q", maxYearsPerField, part)
+	return newParseError(ErrTooManyValues, part, fmt.Errorf("year field selects more than %d years: %q", maxYearsPerField, part))
 }
 
 // computeHash returns a deterministic hash value from a key.
@@ -1071,7 +1155,7 @@ func getYearRange(expr string) ([]int, error) {
 
 	start, err := mustParseInt(lowAndHigh[0])
 	if err != nil {
-		return nil, err
+		return nil, withLimits(err, partOf(partStart, lowAndHigh), years.min, years.max)
 	}
 
 	var end uint
@@ -1081,34 +1165,36 @@ func getYearRange(expr string) ([]int, error) {
 	case 2:
 		end, err = mustParseInt(lowAndHigh[1])
 		if err != nil {
-			return nil, err
+			return nil, withLimits(err, partEnd, years.min, years.max)
 		}
 	default:
-		return nil, fmt.Errorf("too many hyphens: %q", expr)
+		return nil, newParseError(ErrExtraSeparator, expr, fmt.Errorf("too many hyphens: %q", expr))
 	}
 
 	var step uint = 1
 	if len(rangeAndStep) == 2 {
 		step, err = mustParseInt(rangeAndStep[1])
 		if err != nil {
-			return nil, err
+			return nil, withLimits(err, partStep, 1, math.MaxInt)
 		}
 	} else if len(rangeAndStep) > 2 {
-		return nil, fmt.Errorf("too many slashes: %q", expr)
+		return nil, newParseError(ErrExtraSeparator, expr, fmt.Errorf("too many slashes: %q", expr))
 	}
 
 	// Validate year bounds
 	if start < years.min {
-		return nil, fmt.Errorf("year (%d) below minimum (%d): %q", start, years.min, expr)
+		return nil, withLimits(newParseError(ErrOutOfRange, lowAndHigh[0], fmt.Errorf("year (%d) below minimum (%d): %q", start, years.min, expr)),
+			partOf(partStart, lowAndHigh), years.min, years.max)
 	}
 	if end > years.max {
-		return nil, fmt.Errorf("year (%d) above maximum (%d): %q", end, years.max, expr)
+		return nil, withLimits(newParseError(ErrOutOfRange, lowAndHigh[len(lowAndHigh)-1], fmt.Errorf("year (%d) above maximum (%d): %q", end, years.max, expr)),
+			partOf(partEnd, lowAndHigh), years.min, years.max)
 	}
 	if start > end {
-		return nil, fmt.Errorf("beginning of range (%d) beyond end of range (%d): %q", start, end, expr)
+		return nil, newParseError(ErrReversedRange, expr, fmt.Errorf("beginning of range (%d) beyond end of range (%d): %q", start, end, expr))
 	}
 	if step == 0 {
-		return nil, fmt.Errorf("step of range must be a positive number: %q", expr)
+		return nil, withLimits(newParseError(ErrStepNotPositive, rangeAndStep[1], fmt.Errorf("step of range must be a positive number: %q", expr)), partStep, 1, math.MaxInt)
 	}
 
 	count := (end-start)/step + 1
@@ -1173,19 +1259,19 @@ func parseDowConstraint(expr string, idx int, r bounds, allowNth, allowLast bool
 	nthPart := expr[idx+1:]
 
 	if len(weekdayPart) == 0 {
-		return DowConstraint{}, fmt.Errorf("missing weekday before '#' in %q", expr)
+		return DowConstraint{}, withLimits(newParseError(ErrMissingPart, "", fmt.Errorf("missing weekday before '#' in %q", expr)), partWeekday, r.min, r.max)
 	}
 	if len(nthPart) == 0 {
-		return DowConstraint{}, fmt.Errorf("missing occurrence after '#' in %q", expr)
+		return DowConstraint{}, withLimits(newParseError(ErrMissingPart, "", fmt.Errorf("missing occurrence after '#' in %q", expr)), partOccurrence, 1, 5)
 	}
 
 	// Parse weekday (either numeric 0-6 or name like FRI)
 	weekday, err := parseIntOrName(weekdayPart, r.names)
 	if err != nil {
-		return DowConstraint{}, fmt.Errorf("invalid weekday in %q: %w", expr, err)
+		return DowConstraint{}, withLimits(withCause(err, "invalid weekday", expr), partWeekday, r.min, r.max)
 	}
 	if weekday < r.min || weekday > r.max {
-		return DowConstraint{}, fmt.Errorf("weekday %d out of range [%d,%d] in %q", weekday, r.min, r.max, expr)
+		return DowConstraint{}, withLimits(newParseError(ErrOutOfRange, weekdayPart, fmt.Errorf("weekday %d out of range [%d,%d] in %q", weekday, r.min, r.max, expr)), partWeekday, r.min, r.max)
 	}
 
 	// Parse occurrence (L for last, or 1-5 for nth)
@@ -1193,18 +1279,18 @@ func parseDowConstraint(expr string, idx int, r bounds, allowNth, allowLast bool
 	switch {
 	case strings.EqualFold(nthPart, "L"):
 		if !allowLast {
-			return DowConstraint{}, fmt.Errorf("#L syntax requires DowLast option: %q", expr)
+			return DowConstraint{}, optionError(expr, optDowLast, fmt.Errorf("#L syntax requires DowLast option: %q", expr))
 		}
 		n = -1 // -1 indicates "last occurrence"
 	case !allowNth:
-		return DowConstraint{}, fmt.Errorf("#n syntax requires DowNth option: %q", expr)
+		return DowConstraint{}, optionError(expr, optDowNth, fmt.Errorf("#n syntax requires DowNth option: %q", expr))
 	default:
 		nth, err := mustParseInt(nthPart)
 		if err != nil {
-			return DowConstraint{}, fmt.Errorf("invalid occurrence number in %q: %w", expr, err)
+			return DowConstraint{}, withLimits(withCause(err, "invalid occurrence number", expr), partOccurrence, 1, 5)
 		}
 		if nth < 1 || nth > 5 {
-			return DowConstraint{}, fmt.Errorf("occurrence must be 1-5, got %d in %q", nth, expr)
+			return DowConstraint{}, withLimits(newParseError(ErrOutOfRange, nthPart, fmt.Errorf("occurrence must be 1-5, got %d in %q", nth, expr)), partOccurrence, 1, 5)
 		}
 		n = int(nth)
 	}
@@ -1251,7 +1337,7 @@ func getDomFieldWithConstraints(field string, r bounds, allowL, allowW bool, has
 		case strings.HasPrefix(exprUpper, "L"):
 			// L expressions: L, L-n, LW
 			if !allowL && !allowW {
-				return 0, nil, fmt.Errorf("extended syntax L requires DomL or DomW option: %q", expr)
+				return 0, nil, optionError(expr, optDomL, fmt.Errorf("extended syntax L requires DomL or DomW option: %q", expr))
 			}
 			constraint, err := parseDomLConstraint(expr, exprUpper, allowL, allowW)
 			if err != nil {
@@ -1267,7 +1353,7 @@ func getDomFieldWithConstraints(field string, r bounds, allowL, allowW bool, has
 			constraints = append(constraints, constraint)
 		case strings.Contains(exprUpper, "W"):
 			// Field contains W but not in a valid position or option not enabled
-			return 0, nil, fmt.Errorf("extended syntax W requires DomW option: %q", expr)
+			return 0, nil, optionError(expr, optDomW, fmt.Errorf("extended syntax W requires DomW option: %q", expr))
 		default:
 			// Parse as normal bitmask expression
 			bit, err := getRangeWithHash(expr, r, hashKey, hashEnabled)
@@ -1286,29 +1372,29 @@ func parseDomLConstraint(expr, exprUpper string, allowL, allowW bool) (DomConstr
 	switch {
 	case exprUpper == "L":
 		if !allowL {
-			return DomConstraint{}, fmt.Errorf("syntax L requires DomL option: %q", expr)
+			return DomConstraint{}, optionError(expr, optDomL, fmt.Errorf("syntax L requires DomL option: %q", expr))
 		}
 		return DomConstraint{Type: DomLast}, nil
 	case exprUpper == "LW":
 		if !allowW {
-			return DomConstraint{}, fmt.Errorf("syntax LW requires DomW option: %q", expr)
+			return DomConstraint{}, optionError(expr, optDomW, fmt.Errorf("syntax LW requires DomW option: %q", expr))
 		}
 		return DomConstraint{Type: DomLastWeekday}, nil
 	case strings.HasPrefix(exprUpper, "L-"):
 		if !allowL {
-			return DomConstraint{}, fmt.Errorf("syntax L-n requires DomL option: %q", expr)
+			return DomConstraint{}, optionError(expr, optDomL, fmt.Errorf("syntax L-n requires DomL option: %q", expr))
 		}
 		offsetStr := expr[2:] // Skip "L-"
 		offset, err := mustParseInt(offsetStr)
 		if err != nil {
-			return DomConstraint{}, fmt.Errorf("invalid offset in %q: %w", expr, err)
+			return DomConstraint{}, withLimits(withCause(err, "invalid offset", expr), partOffset, 1, 30)
 		}
 		if offset < 1 || offset > 30 {
-			return DomConstraint{}, fmt.Errorf("offset must be 1-30, got %d in %q", offset, expr)
+			return DomConstraint{}, withLimits(newParseError(ErrOutOfRange, offsetStr, fmt.Errorf("offset must be 1-30, got %d in %q", offset, expr)), partOffset, 1, 30)
 		}
 		return DomConstraint{Type: DomLastOffset, N: int(offset)}, nil
 	default:
-		return DomConstraint{}, fmt.Errorf("invalid L expression: %q", expr)
+		return DomConstraint{}, newParseError(ErrMalformed, expr, fmt.Errorf("invalid L expression: %q", expr))
 	}
 }
 
@@ -1318,10 +1404,10 @@ func parseDomWConstraint(expr, exprUpper string) (DomConstraint, error) {
 	dayStr := exprUpper[:len(exprUpper)-1]
 	day, err := mustParseInt(dayStr)
 	if err != nil {
-		return DomConstraint{}, fmt.Errorf("invalid day in %q: %w", expr, err)
+		return DomConstraint{}, withLimits(withCause(withGot(err, expr[:len(expr)-1]), "invalid day", expr), "", 1, 31)
 	}
 	if day < 1 || day > 31 {
-		return DomConstraint{}, fmt.Errorf("day must be 1-31, got %d in %q", day, expr)
+		return DomConstraint{}, withLimits(newParseError(ErrOutOfRange, dayStr, fmt.Errorf("day must be 1-31, got %d in %q", day, expr)), "", 1, 31)
 	}
 	return DomConstraint{Type: DomNearestWeekday, N: int(day)}, nil
 }
@@ -1358,14 +1444,14 @@ func getField(field string, r bounds) (uint64, error) {
 func parseRangeBounds(expr string, lowAndHigh []string, r bounds) (start, end uint, extra uint64, err error) {
 	if lowAndHigh[0] == "*" || lowAndHigh[0] == "?" {
 		if len(lowAndHigh) > 1 {
-			return 0, 0, 0, fmt.Errorf("%s field: %q cannot start a range: %q", r.name, lowAndHigh[0], expr)
+			return 0, 0, 0, newParseError(ErrWildcardRangeStart, lowAndHigh[0], fmt.Errorf("%s field: %q cannot start a range: %q", r.name, lowAndHigh[0], expr))
 		}
 		return r.min, r.max, starBit, nil
 	}
 
 	start, err = parseIntOrName(lowAndHigh[0], r.names)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, withLimits(err, partOf(partStart, lowAndHigh), r.min, r.max)
 	}
 
 	switch len(lowAndHigh) {
@@ -1374,58 +1460,70 @@ func parseRangeBounds(expr string, lowAndHigh []string, r bounds) (start, end ui
 	case 2:
 		end, err = parseIntOrName(lowAndHigh[1], r.names)
 		if err != nil {
-			return 0, 0, 0, err
+			return 0, 0, 0, withLimits(err, partEnd, r.min, r.max)
 		}
 		return start, end, 0, nil
 	default:
-		return 0, 0, 0, fmt.Errorf("too many hyphens: %q", strings.Join(lowAndHigh, "-"))
+		return 0, 0, 0, newParseError(ErrExtraSeparator, expr, fmt.Errorf("too many hyphens: %q", strings.Join(lowAndHigh, "-")))
 	}
 }
 
-// validateRangeParams validates the parsed range parameters.
-// Uses r.wraparound to determine if start > end is allowed for cyclic fields.
-func validateRangeParams(start, end, step uint, r bounds, expr string) error {
-	if err := validateRangeBounds(start, end, r, expr); err != nil {
+// validateRangeParams checks the range from start to end and its step, where
+// expr writes one. low and high are the ends as written.
+func validateRangeParams(start, end, step uint, r bounds, expr, low, high string) error {
+	if err := validateRangeBounds(start, end, r, expr, low, high); err != nil {
 		return err
 	}
+	rangeSize := cyclicRangeSize(start, end, r)
+	most := max(rangeSize-1, 1)
+	if r.lenientSteps {
+		most = math.MaxInt
+	}
+	if step > 0 && step <= most {
+		return nil
+	}
+	_, got, _ := strings.Cut(expr, "/")
+	err := newParseError(ErrStepTooLarge, got, fmt.Errorf("step (%d) must be less than range size (%d): %q", step, rangeSize, expr))
 	if step == 0 {
-		return fmt.Errorf("step of range must be a positive number: %q", expr)
+		err = newParseError(ErrStepNotPositive, got, fmt.Errorf("step of range must be a positive number: %q", expr))
 	}
-	// Calculate effective range size (accounting for wraparound)
-	var rangeSize uint
-	if start > end {
-		// Wraparound: [start..max] + [min..end]
-		rangeSize = (r.max - start + 1) + (end - r.min + 1)
-	} else {
-		rangeSize = end - start + 1
-	}
-	if step > 1 && step >= rangeSize && !r.lenientSteps {
-		return fmt.Errorf("step (%d) must be less than range size (%d): %q", step, rangeSize, expr)
-	}
-	return nil
+	return withLimits(err, partStep, 1, most)
 }
 
 // validateRangeBounds checks both ends of a range against both field bounds
 // and rejects start > end unless the field wraps around. A wraparound range
 // (start > end) needs every check: 61-1 would otherwise pass and underflow
-// the range size. Plain ranges and H(min-max) share it.
-func validateRangeBounds(start, end uint, r bounds, expr string) error {
+// the range size. Plain ranges and H(min-max) share it. low and high are the
+// ends as written; high is empty for a single value.
+func validateRangeBounds(start, end uint, r bounds, expr, low, high string) error {
+	part := partStart
+	if high == "" {
+		part = ""
+	}
 	if start < r.min {
-		return fmt.Errorf("beginning of range (%d) below minimum (%d): %q", start, r.min, expr)
+		return withLimits(newParseError(ErrOutOfRange, low, fmt.Errorf("beginning of range (%d) below minimum (%d): %q", start, r.min, expr)), part, r.min, r.max)
 	}
 	if start > r.max {
-		return fmt.Errorf("beginning of range (%d) above maximum (%d): %q", start, r.max, expr)
+		return withLimits(newParseError(ErrOutOfRange, low, fmt.Errorf("beginning of range (%d) above maximum (%d): %q", start, r.max, expr)), part, r.min, r.max)
 	}
 	if end < r.min {
-		return fmt.Errorf("end of range (%d) below minimum (%d): %q", end, r.min, expr)
+		return withLimits(newParseError(ErrOutOfRange, high, fmt.Errorf("end of range (%d) below minimum (%d): %q", end, r.min, expr)), partEnd, r.min, r.max)
 	}
 	if end > r.max {
-		return fmt.Errorf("end of range (%d) above maximum (%d): %q", end, r.max, expr)
+		return withLimits(newParseError(ErrOutOfRange, high, fmt.Errorf("end of range (%d) above maximum (%d): %q", end, r.max, expr)), partEnd, r.min, r.max)
 	}
 	if start > end && !r.wraparound {
-		return fmt.Errorf("beginning of range (%d) beyond end of range (%d): %q", start, end, expr)
+		return newParseError(ErrReversedRange, expr, fmt.Errorf("beginning of range (%d) beyond end of range (%d): %q", start, end, expr))
 	}
 	return nil
+}
+
+// partOf returns part for a range, and "" for a single value.
+func partOf(part string, lowAndHigh []string) string {
+	if len(lowAndHigh) == 1 {
+		return ""
+	}
+	return part
 }
 
 func getRange(expr string, r bounds) (uint64, error) {
@@ -1446,7 +1544,7 @@ func getRange(expr string, r bounds) (uint64, error) {
 	case 2:
 		step, err = mustParseInt(rangeAndStep[1])
 		if err != nil {
-			return 0, err
+			return 0, withLimits(err, partStep, 1, math.MaxInt)
 		}
 		// Special handling: "N/step" means "N-max/step".
 		if singleDigit {
@@ -1462,10 +1560,11 @@ func getRange(expr string, r bounds) (uint64, error) {
 			extra = 0
 		}
 	default:
-		return 0, fmt.Errorf("too many slashes: %q", expr)
+		return 0, newParseError(ErrExtraSeparator, expr, fmt.Errorf("too many slashes: %q", expr))
 	}
 
-	if err := validateRangeParams(start, end, step, r, expr); err != nil {
+	low, high, _ := strings.Cut(rangeAndStep[0], "-")
+	if err := validateRangeParams(start, end, step, r, expr, low, high); err != nil {
 		return 0, err
 	}
 
@@ -1497,7 +1596,7 @@ func getRangeWithHash(expr string, r bounds, hashKey string, hashEnabled bool) (
 	}
 
 	if !hashEnabled {
-		return 0, errors.New("h expressions require hash option to be enabled")
+		return 0, hashOptionError(expr)
 	}
 
 	return hashExprBits(expr, r, computeHash(hashKey))
@@ -1509,19 +1608,19 @@ func hashExprRange(hashPart, expr string, r bounds) (start, end uint, err error)
 		return r.min, r.max, nil
 	}
 	if !strings.HasPrefix(hashPart, "H(") || !strings.HasSuffix(hashPart, ")") {
-		return 0, 0, fmt.Errorf("invalid H expression syntax: %q", expr)
+		return 0, 0, newParseError(ErrMalformed, expr, fmt.Errorf("invalid H expression syntax: %q", expr))
 	}
 	rangeParts := strings.Split(hashPart[2:len(hashPart)-1], "-")
 	if len(rangeParts) != 2 {
-		return 0, 0, fmt.Errorf("invalid H range syntax: %q", expr)
+		return 0, 0, newParseError(ErrMalformed, expr, fmt.Errorf("invalid H range syntax: %q", expr))
 	}
 	start, err = mustParseInt(rangeParts[0])
 	if err != nil {
-		return 0, 0, fmt.Errorf("invalid range start in %q: %w", expr, err)
+		return 0, 0, withLimits(withCause(err, "invalid range start", expr), partStart, r.min, r.max)
 	}
 	end, err = mustParseInt(rangeParts[1])
 	if err != nil {
-		return 0, 0, fmt.Errorf("invalid range end in %q: %w", expr, err)
+		return 0, 0, withLimits(withCause(err, "invalid range end", expr), partEnd, r.min, r.max)
 	}
 	return start, end, nil
 }
@@ -1537,7 +1636,8 @@ func hashExprBits(expr string, r bounds, hashValue uint64) (uint64, error) {
 		return 0, err
 	}
 
-	if err := validateRangeBounds(start, end, r, expr); err != nil {
+	low, high, _ := strings.Cut(strings.Trim(hashPart, "H()"), "-")
+	if err := validateRangeBounds(start, end, r, expr, low, high); err != nil {
 		return 0, err
 	}
 
@@ -1548,13 +1648,13 @@ func hashExprBits(expr string, r bounds, hashValue uint64) (uint64, error) {
 		var err error
 		step, err = mustParseInt(rangeAndStep[1])
 		if err != nil {
-			return 0, fmt.Errorf("invalid step in %q: %w", expr, err)
+			return 0, withLimits(withCause(err, "invalid step", expr), partStep, 1, math.MaxInt)
 		}
 		if step == 0 {
-			return 0, fmt.Errorf("step must be positive: %q", expr)
+			return 0, withLimits(newParseError(ErrStepNotPositive, rangeAndStep[1], fmt.Errorf("step must be positive: %q", expr)), partStep, 1, math.MaxInt)
 		}
 	} else if len(rangeAndStep) > 2 {
-		return 0, fmt.Errorf("too many slashes: %q", expr)
+		return 0, newParseError(ErrExtraSeparator, expr, fmt.Errorf("too many slashes: %q", expr))
 	}
 
 	// Any written step selects values, H/1 included: like */1 it means every
@@ -1721,10 +1821,19 @@ func validateTimezone(tz string) error {
 func mustParseInt(expr string) (uint, error) {
 	num, err := strconv.Atoi(expr)
 	if err != nil {
-		return 0, fmt.Errorf("failed to parse int from %q: %w", expr, err)
+		kind := ErrUnknownValue
+		switch {
+		case expr == "":
+			kind = ErrMissingPart
+		case errors.Is(err, strconv.ErrRange) && expr[0] == '-':
+			kind = ErrNegative
+		case errors.Is(err, strconv.ErrRange):
+			kind = ErrOutOfRange
+		}
+		return 0, newParseError(kind, expr, fmt.Errorf("failed to parse int from %q: %w", expr, err))
 	}
 	if num < 0 {
-		return 0, fmt.Errorf("negative number (%d) not allowed: %q", num, expr)
+		return 0, newParseError(ErrNegative, expr, fmt.Errorf("negative number (%d) not allowed: %q", num, expr))
 	}
 
 	return uint(num), nil
@@ -1857,10 +1966,13 @@ func (p Parser) intervalSchedule(descriptor string) (Schedule, error) {
 		}
 		duration, err := time.ParseDuration(descriptor[len(kw):])
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse duration %q: %w", descriptor, err)
+			return nil, newParseError(ErrDurationInvalid, descriptor[len(kw):], fmt.Errorf("failed to parse duration %q: %w", descriptor, err))
 		}
 		if p.minEveryInterval > 0 && duration < p.minEveryInterval && p.options&EveryRoundUp == 0 {
-			return nil, fmt.Errorf("%s duration must be at least %v: %q", strings.TrimSpace(kw), p.minEveryInterval, descriptor)
+			short := newParseError(ErrIntervalTooShort, descriptor[len(kw):],
+				fmt.Errorf("%s duration must be at least %v: %q", strings.TrimSpace(kw), p.minEveryInterval, descriptor))
+			short.MinInterval = p.minEveryInterval
+			return nil, short
 		}
 		if kw == descriptorEveryAligned || kw == descriptorEvery && p.options&AlignEvery != 0 {
 			return EveryAlignedWithMin(duration, p.minEveryInterval), nil
@@ -1868,5 +1980,5 @@ func (p Parser) intervalSchedule(descriptor string) (Schedule, error) {
 		return EveryWithMin(duration, p.minEveryInterval), nil
 	}
 
-	return nil, fmt.Errorf("unrecognized descriptor: %q", descriptor)
+	return nil, newParseError(ErrDescriptorUnknown, descriptor, fmt.Errorf("unrecognized descriptor: %q", descriptor))
 }
