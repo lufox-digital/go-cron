@@ -173,6 +173,12 @@ func (p Parser) describe(spec string, sched *time.Location) (desc, note string, 
 	if err != nil {
 		return "", "", err
 	}
+	return p.describeSchedule(spec, strict, sch, sched)
+}
+
+// describeSchedule is describe for sch, spec's schedule from p.Parse. strict
+// reports that StrictDays was set before withPlaceholderKey.
+func (p Parser) describeSchedule(spec string, strict bool, sch Schedule, sched *time.Location) (desc, note string, err error) {
 	loc, descriptor, fields, yearField, err := p.describeFields(spec, sch)
 	if err != nil {
 		return "", "", err
@@ -327,9 +333,15 @@ func (p Parser) dayMissing(sch Schedule, fields []string) bool {
 // dayInYears reports whether s matches a day in any of years.
 func dayInYears(s *SpecSchedule, years []int) bool {
 	for _, y := range years {
-		for t := time.Date(y, time.January, 1, 0, 0, 0, 0, time.UTC); t.Year() == y; t = t.AddDate(0, 0, 1) {
-			if s.Month&(1<<uint(t.Month())) != 0 && dayMatches(s, t) { // #nosec G115 -- a month, 1 to 12
-				return true
+		for i := range 12 {
+			month := time.January + time.Month(i)
+			if s.Month&(1<<month) == 0 {
+				continue
+			}
+			for day := range daysIn(y, month) {
+				if dayMatches(s, time.Date(y, month, day+1, 0, 0, 0, 0, time.UTC)) {
+					return true
+				}
 			}
 		}
 	}
@@ -342,8 +354,8 @@ func dayInYears(s *SpecSchedule, years []int) bool {
 func calendarYears(written map[int]struct{}) []int {
 	if len(written) == 0 {
 		written = make(map[int]struct{}, 28)
-		for y := 2001; y <= 2028; y++ {
-			written[y] = struct{}{}
+		for i := range 28 {
+			written[2001+i] = struct{}{}
 		}
 	}
 	var years []int
@@ -948,22 +960,22 @@ func (it timeItem) runs(r bounds) []uint {
 	if it.lo > it.hi {
 		end += size
 	}
-	var out []uint
+	out := make([]uint, 0, (end-it.lo)/it.step+1)
 	for v := it.lo; v <= end; v += it.step {
 		out = append(out, (v-r.min)%size+r.min)
 	}
 	return out
 }
 
-// uniq drops repeated values, keeping the first of each in order.
+// uniq drops repeated values from vals, each below 64, in place, keeping the
+// first of each in order.
 func uniq(vals []uint) []uint {
-	var out []uint
-	for _, v := range vals {
-		if !slices.Contains(out, v) {
-			out = append(out, v)
-		}
-	}
-	return out
+	var seen uint64
+	return slices.DeleteFunc(vals, func(v uint) bool {
+		repeated := seen&(1<<v) != 0
+		seen |= 1 << v
+		return repeated
+	})
 }
 
 // every reports a field that fires on every value ("*", "*/1", "0-59").

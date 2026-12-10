@@ -130,8 +130,8 @@ func hashReach(field string, r bounds) (bits uint64) {
 const maxHashWalk = 1 << 13
 
 // maxDayWalk bounds the pairs of a hash value and a kind of year the
-// never-runs check walks, as each pair walks a year day by day. The specs
-// the rules describe walk at most 434.
+// never-runs check walks, as each pair walks the spec's months of a year day
+// by day. The specs the rules describe walk at most 434 pairs.
 const maxDayWalk = 1 << 10
 
 // hashPeriod returns how many hash values H item it takes to repeat, as the
@@ -217,6 +217,9 @@ func (f hashDateField) at(h uint64) uint64 {
 // move together (G11): this walks the hash values, not each H on its own. Past
 // limit hash values it tries once with every value each H can pick.
 func (p Parser) anyPick(s *SpecSchedule, fields []string, limit uint64, try func(*SpecSchedule) bool) bool {
+	if !containsHashExpr(fields[3:6]) {
+		return try(s)
+	}
 	pick := *s
 	date := p.hashDateFields(&pick, s, fields)
 	period, ok := hashWalkPeriod(date)
@@ -476,13 +479,12 @@ func hashKeyClause(units []string) string {
 		return ""
 	}
 	var words []string
-	for i := 0; i < len(units); i++ {
-		if i+1 < len(units) && units[i] == units[i+1] {
-			words = append(words, "both "+units[i]+"s")
-			i++
+	for _, u := range units {
+		if n := len(words); n > 0 && words[n-1] == "the "+u {
+			words[n-1] = "both " + u + "s"
 			continue
 		}
-		words = append(words, "the "+units[i])
+		words = append(words, "the "+u)
 	}
 	return "; the hash key fixes " + andList(words)
 }
@@ -940,6 +942,9 @@ func monthLengths(s *SpecSchedule, m uint) []uint {
 // dayDescriber returns a describer set up to count a hashed day step's days
 // (H19).
 func (p Parser) dayDescriber(sch Schedule, fields []string) describer {
+	if !containsHashExpr(fields[3:4]) {
+		return describer{}
+	}
 	return describer{
 		monthDays: monthDays(sch, hashReach(fields[4], p.fieldBounds(months))),
 		dayPairs:  p.dayPairs(sch, fields),

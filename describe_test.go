@@ -992,14 +992,28 @@ func TestDayStepCountsWrittenMonths(t *testing.T) {
 }
 
 // TestDayMissingBoundsTheWalk checks that the never-runs check walks at most
-// maxDayWalk pairs of a hash value and a kind of year: this spec's H items
-// repeat over 5,005 hash values, each read over the 14 kinds of year.
+// maxDayWalk pairs of a hash value and a kind of year. No hash value finds a
+// day in these specs. Past the bound each H is read on its own, so a spec is
+// described when those find a day that no hash value does. In the last two the
+// day and the day of the week never meet in February of either year; H(30-31)
+// picks no day of February but sets how many values the hash takes to repeat.
 func TestDayMissingBoundsTheWalk(t *testing.T) {
-	p := MustNewParser(Minute | Hour | Dom | Month | Dow | Hash | DowNth)
-	start := time.Now()
-	got, err := p.WithHashKey("key").DescribeSpec("0 0 H(8-31)/5,H(8-31)/7,H(8-31)/11,H(8-31)/13 * MON#1")
-	if elapsed := time.Since(start); err != nil || got != "never runs" || elapsed > time.Second {
-		t.Errorf("got %q, %v in %v, want \"never runs\" within a second", got, err, elapsed)
+	if n := len(calendarYears(nil)); n != 14 {
+		t.Errorf("with no year written the walk reads %d kinds of year, want 14", n)
+	}
+	p := MustNewParser(Minute | Hour | Dom | Month | Dow | Hash | YearOptional | DowNth).WithHashKey("key")
+	for _, tt := range []struct {
+		spec  string
+		never bool
+	}{
+		{"0 0 H(8-31)/5,H(8-31)/7,H(8-31)/11,H(8-31)/13 * MON#1", true}, // past the bound, and no H on its own finds a day
+		{"0 0 H(1-3),H(30-31)/240 2 H(1-3) 2028-2029", true},            // 480 hash values over 2 kinds of year
+		{"0 0 H(1-3),H(30-31)/300 2 H(1-3) 2028-2029", false},           // 600 over 2
+	} {
+		got, err := p.DescribeSpec(tt.spec)
+		if err != nil || (got == "never runs") != tt.never {
+			t.Errorf("%s: got %q, %v; want never runs: %t", tt.spec, got, err, tt.never)
+		}
 	}
 }
 
@@ -1905,6 +1919,8 @@ func FuzzDescribeSpec(f *testing.F) {
 		NewParser(Minute | Hour | Dom | Month | Dow | Descriptor),
 		NewParser(Second | Minute | Hour | Dom | Month | Dow | Descriptor),
 		FullParser(),
+		NewParser(Minute | Hour | Dom | Month | Dow | YearOptional | Extended | Hash | DowOrDom | StrictDays),
+		NewParser(Minute | Hour | Dom | Month | DowOptional | Extended | Hash | RobfigCompat),
 	}
 	// No scheduler zone, and two that change with the season in opposite
 	// halves of the year, so a written zone gets windows (Z3, Z4).
@@ -1922,8 +1938,8 @@ func FuzzDescribeSpec(f *testing.F) {
 }
 
 // checkDescribed checks what p says about spec with opts, if p parses it: a
-// nil error, a description in the grammar or the literal form, and a note in
-// its grammar.
+// nil error, a description in the grammar or, with H, each field of spec as
+// written, and a note in its grammar.
 func checkDescribed(t *testing.T, p Parser, spec string, g, ng *regexp.Regexp, opts ...DescribeOption) {
 	t.Helper()
 	if _, err := p.WithHashKey("fuzz").Parse(spec); err != nil {
@@ -1933,15 +1949,15 @@ func checkDescribed(t *testing.T, p Parser, spec string, g, ng *regexp.Regexp, o
 	if err != nil {
 		t.Fatalf("DescribeSpec(%q): unexpected error %v", spec, err)
 	}
-	if !g.MatchString(got) && !literalForm.MatchString(got) {
-		t.Fatalf("DescribeSpec(%q) = %q, outside the grammar", spec, got)
+	if !g.MatchString(got) {
+		loc, _, fields, year, _ := p.specFields(spec)
+		zone, _ := zoneClause(loc, newDescribeConfig(opts).sched, describeNow())
+		if !containsHashExpr(fields) || got != p.describeLiteral(spec, fields, year, zone) {
+			t.Fatalf("DescribeSpec(%q) = %q, outside the grammar", spec, got)
+		}
 	}
 	if repeatsEnd(got) {
 		t.Fatalf("DescribeSpec(%q) = %q: a range with one value (T9)", spec, got)
-	}
-	_, _, fields, _, _ := p.specFields(spec) //nolint:dogsled // only the fields matter here
-	if literalForm.MatchString(got) && !containsHashExpr(fields) {
-		t.Fatalf("DescribeSpec(%q) = %q: literal form without H", spec, got)
 	}
 	if note, _ := p.DescribeSpecNote(spec, opts...); note != "" && !ng.MatchString(note) {
 		t.Fatalf("DescribeSpecNote(%q) = %q, outside the note grammar", spec, note)

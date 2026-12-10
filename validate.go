@@ -6,6 +6,7 @@ package cron
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -198,7 +199,9 @@ func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis {
 
 	result.Valid = true
 	result.Schedule = schedule
-	result.Description, result.DescriptionNote, _ = p.describe(spec, newDescribeConfig(opts).sched)
+	// The spec parsed, so one with H has a key and needs no placeholder.
+	strict := p.options&StrictDays != 0
+	result.Description, result.DescriptionNote, _ = p.describeSchedule(spec, strict, schedule, newDescribeConfig(opts).sched)
 
 	// Extract location and analyze the spec
 	result.analyzeSpec(spec, p)
@@ -322,6 +325,9 @@ func (r *SpecAnalysis) checkNoRunAhead(now time.Time) bool {
 // does, each asked once.
 func nextRunYear(s *SpecSchedule, now time.Time) (int, bool) {
 	w, loc := *s, s.scheduleLocation(now)
+	if len(s.Year) > 0 && slices.Max(slices.Collect(maps.Keys(s.Year))) < now.In(loc).Year() {
+		return 0, false
+	}
 	w.MaxSearchYears = 400
 	if next := w.Next(now); !next.IsZero() {
 		return next.In(loc).Year(), true
