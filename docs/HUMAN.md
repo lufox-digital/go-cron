@@ -1,0 +1,207 @@
+# Schedules in English
+
+The package `github.com/netresearch/go-cron/human` reads schedules in English
+beside cron specs:
+
+```go
+import (
+    cron "github.com/netresearch/go-cron"
+    "github.com/netresearch/go-cron/human"
+)
+
+c := cron.New(cron.WithParser(human.New(cron.FullParser())))
+
+c.AddFunc("weekdays at 6pm", task)
+c.AddFunc("every 5 minutes", task)
+c.AddFunc("0 9 * * MON-FRI", task) // cron specs still work
+```
+
+An English text is translated to a cron spec, and runs exactly as that spec
+does. `Spec` shows the translation:
+
+```go
+spec, err := human.New(cron.FullParser()).Spec("weekdays at 6pm") // "0 18 * * 1-5"
+```
+
+## The parser inside
+
+`human.New` takes the parser for the cron specs, both the ones you write and the
+ones that English stands for. Its parse options apply to both. `cron.FullParser()`
+accepts everything on this page; `cron.StandardParser()` has no seconds, and none
+of "last day", "last weekday", "nearest" and "third Friday".
+
+`WithSeconds`, `WithSecondOptional`, `WithMinEveryInterval` and
+`WithMaxSearchYears` replace the parser of a `Cron`, so behind `WithParser` they
+remove the English. Configure the parser inside instead:
+
+```go
+p := cron.FullParser().WithMinEveryInterval(time.Minute)
+c := cron.New(cron.WithParser(human.New(p)))
+```
+
+## What you can write
+
+Upper and lower case don't matter. The parts of a text can be in any order, each
+of them once.
+
+### Times
+
+| Text | Cron spec |
+|---|---|
+| `at 9am`, `at 9:00 am`, `at 9:00` | `0 9 * * *` |
+| `at 17:30`, `at 5:30 pm` | `30 17 * * *` |
+| `at noon`, `at 12 pm` | `0 12 * * *` |
+| `at midnight`, `at 12 am` | `0 0 * * *` |
+| `at 9:30:15 am` | `15 30 9 * * *` |
+| `at 9 am, 1 pm, and 5 pm` | `0 9,13,17 * * *` |
+
+Without a time, a day starts at midnight. "at 9" alone is an error, as it could
+be 9 am or 9 pm. Times such as "9 am and 5:30 pm" need two jobs, because a cron
+spec runs at each of its minutes in each of its hours.
+
+### Days and months
+
+| Text | Cron spec |
+|---|---|
+| `daily`, `every day` | `0 0 * * *` |
+| `weekdays`, `every weekday` | `0 0 * * 1-5` |
+| `weekends` | `0 0 * * 0,6` |
+| `every Monday`, `Mondays`, `on Monday` | `0 0 * * 1` |
+| `on Monday, Wednesday, and Friday` | `0 0 * * 1,3,5` |
+| `Monday thru Friday`, `mon to fri` | `0 0 * * 1-5` |
+| `on the 1st and 15th`, `on the 1st and 15th of the month` | `0 0 1,15 * *` |
+| `first day of the month` | `0 0 1 * *` |
+| `last day of the month` | `0 0 L * *` |
+| `last weekday of the month` | `0 0 LW * *` |
+| `on the weekday nearest the 15th` | `0 0 15W * *` |
+| `on the third Friday`, `on the last Friday` | `0 0 * * 5#3`, `0 0 * * 5#L` |
+| `in June`, `in January thru March` | `0 0 * 6 *`, `0 0 * 1-3 *` |
+
+A text of nothing but cron's names, such as "mon fri", counts as a cron spec, and
+is an error. Write "mon and fri".
+
+### Every N
+
+| Text | Cron spec |
+|---|---|
+| `every minute`, `every hour`, `hourly` | `* * * * *`, `0 * * * *`, `0 * * * *` |
+| `every 5 minutes`, `every 5m` | `*/5 * * * *` |
+| `every 2 hours`, `every other hour` | `0 */2 * * *` |
+| `every 5 minutes on weekdays` | `*/5 * * * 1-5` |
+| `at 15 minutes past the hour` | `15 * * * *` |
+| `at the top of every hour` | `0 * * * *` |
+| `weekly`, `weekly on Friday` | `0 0 * * 0`, `0 0 * * 5` |
+| `monthly`, `monthly on the 15th` | `0 0 1 * *`, `0 0 15 * *` |
+| `every 2 months` | `0 0 1 */2 *` |
+| `yearly` | `0 0 1 1 *` |
+
+Seconds, minutes, hours and months have to come out even: 5 minutes fill an hour
+12 times. 7 minutes don't, so "every 7 minutes" is an error. Say from where it
+counts:
+
+| Text | Cron spec | Runs |
+|---|---|---|
+| `every 7 minutes, starting over each hour` | `*/7 * * * *` | At minutes 0, 7, … 56, and 0 again |
+| `every 7 minutes from Unix epoch` | `@every_aligned 7m` | Every 7 minutes, the same times after a restart |
+| `every 7 minutes from when scheduling started` | `@every_start 7m` | Every 7 minutes, other times after a restart |
+
+### Every N days or weeks
+
+Days and weeks never come out even in a month. They count from the last run, or
+from the start of the scheduler:
+
+| Text | Cron spec | Runs after a start on December 27, 2026 at 10:05:20 |
+|---|---|---|
+| `every 2 days` | `@every_start 48h` | December 29 at 10:05:20, December 31 at 10:05:20 |
+| `every 2 days at 9 am` | none | December 29 at 9:00, December 31 at 9:00, January 2 at 9:00 |
+| `every 2 days, starting over each month` | `0 0 */2 * *` | December 29, December 31, January 1, January 3 |
+
+> [!IMPORTANT]
+> A restart starts the count again. "every 3 weeks" never runs in a program that
+> restarts every week. Use a cron spec or "starting over each month" if the days
+> have to stay the same.
+
+- "every 2 days" is an exact 48 hours, so its runs move by an hour when the clocks
+  change. "every 2 days at 9 am" stays at 9 am.
+- "every 7 days" is seven days after the start. "every week" is Sunday.
+
+### Time zones
+
+| Text | Zone |
+|---|---|
+| `at 9 am every day New York time` | `America/New_York` |
+| `at 9 am every day in America/New_York` | `America/New_York` |
+| `at 9 am UTC` | `UTC` |
+| `CRON_TZ=America/New_York daily at 9 am` | `America/New_York` |
+
+A city is the last part of a name in the tz database. Abbreviations such as "EST"
+are an error: "EST" doesn't change to summer time, and "CST" is more than one
+zone. Without a zone, the times are the scheduler's.
+
+## Descriptions
+
+`DescribeSpec` writes a spec in English. The package reads the descriptions that
+have the forms on this page, a zone's shift from UTC included: "at 9 am every day
+New York time, 5 hours behind UTC, 4 hours from March to November". The shift has
+no effect, as the zone says it.
+
+## Errors
+
+`Parse` returns a `*cron.ParseErrors`, as the cron parser does. It has the first
+mistake:
+
+```text
+"evry 5 minutes": "evry" is not a word for a schedule, did you mean "every"?
+```
+
+| Kind | Meaning |
+|---|---|
+| `human.ErrUnknownWord` | A word that is not about a schedule |
+| `human.ErrMisplacedWord` | Words that don't fit with the rest, such as a second time |
+| `human.ErrMissingWord` | The text ends too early |
+| `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
+| `human.ErrUneven` | An interval that doesn't come out even |
+| `human.ErrNoCronForm` | A schedule that no cron spec stands for |
+| `human.ErrNoStandardFields` | The parser inside lacks a field: English needs minute, hour, day of the month, month and day of the week |
+
+Kinds of package `cron` are used where they fit, such as `cron.ErrOutOfRange` and
+`cron.ErrTimeZoneUnknown`.
+
+A text that looks like cron gets the cron parser's error: one that starts with `@`,
+has a `*` or `?`, or has only numbers and cron's names.
+
+## Grammar
+
+```ebnf
+// "x" literal, [x] optional, a | b choice, x+ one or more.
+
+start:  [prefix] clause+          // each kind of clause at most once
+prefix: ("TZ=" | "CRON_TZ=") NAME
+clause: [","] (time | days | month | repeat | origin | zone)
+
+time:    "at" list{clock}
+clock:   "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm") | H ":" MM [":" SS]
+days:    "daily" | "every" "day"
+       | ["on" | "every"] (list{DAY [thru DAY]} | "weekday" | "weekdays" | "weekend" | "weekends")
+       | ["on"] list{monthday} [ofmonth]
+       | ["on"] "the" "weekday" "nearest" "the" ORD [ofmonth]
+       | ["on"] ["the"] NTH DAY [ofmonth]
+monthday: ["the"] (ORD | "first" "day" | "last" "day" | "last" "weekday")
+ofmonth: "of" ["the" | "every"] "month"
+month:   "in" list{MONTH [thru MONTH]}
+repeat:  "every" ([INT | "other"] unit | DURATION)    // a Go duration: 90m, 1h30m
+       | "hourly" | "weekly" | "monthly" | "yearly"
+       | "at" ("the" "top" "of" | INT ("minute" | "minutes") "past") ("the" | "every") "hour"
+origin:  "starting" "over" "each" unit
+       | "from" "when" "scheduling" "started"
+       | "from" "Unix" "epoch"
+zone:    "UTC" | "in" NAME | ["in"] CITY "time"       // and the shift of a description
+unit:    "second" | "minute" | "hour" | "day" | "week" | "month" | "year", or with an s
+thru:    "thru" | "through" | "to"
+list{x}: x, with commas, "and" or both between two of them
+
+ORD:   1st … 31st
+NTH:   "first" … "fifth" | "last"
+DAY:   "Sunday" … "Saturday", in full, with an s, or cut to three letters
+MONTH: "January" … "December", in full or cut to three letters
+```

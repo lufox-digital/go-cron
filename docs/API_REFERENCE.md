@@ -13,6 +13,7 @@
   - [JobOption](#joboption)
   - [Schedule](#schedule)
   - [ScheduleWithPrev](#schedulewithprev)
+  - [NamedParser](#namedparser)
   - [SpecSchedule](#specschedule)
   - [ConstantDelaySchedule](#constantdelayschedule)
   - [UnionSchedule](#unionschedule)
@@ -50,6 +51,7 @@
 - [Functions](#functions)
 - [Constants](#constants)
 - [Errors](#errors)
+- [Package human](#package-human)
 
 ---
 
@@ -1739,6 +1741,19 @@ type ScheduleParser interface {
 ```
 
 ScheduleParser is an interface for schedule spec parsers.
+
+---
+
+### NamedParser
+
+```go
+type NamedParser interface {
+    ScheduleParser
+    ParseNamed(spec, name string) (Schedule, error)
+}
+```
+
+NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for a spec with an `H` expression of a job with a name, so that the parser can use the name as the hash key. The parser of package `human` implements it.
 
 ---
 
@@ -3563,6 +3578,48 @@ var ErrEmptyWorkflow = errors.New("cron: workflow has no steps")
 ```
 
 Returned by `AddWorkflow` when the workflow has no steps.
+
+---
+
+## Package human
+
+```go
+import "github.com/netresearch/go-cron/human"
+```
+
+Package human reads schedules in English beside cron specs. [HUMAN.md](HUMAN.md) has what can be written, and the kinds of error.
+
+### func New
+
+```go
+func New(p cron.Parser) Parser
+```
+
+New returns a parser that reads schedules in English, and everything else as p does. It also uses p for the cron specs that English stands for.
+
+### func (Parser) Parse
+
+```go
+func (p Parser) Parse(text string) (cron.Schedule, error)
+```
+
+Parse returns the schedule that text stands for, in English or as a cron spec.
+
+### func (Parser) ParseNamed
+
+```go
+func (p Parser) ParseNamed(text, name string) (cron.Schedule, error)
+```
+
+ParseNamed is Parse for the job called name, which is the hash key of an `H` expression in a cron spec.
+
+### func (Parser) Spec
+
+```go
+func (p Parser) Spec(text string) (string, error)
+```
+
+Spec returns the cron spec that text stands for, such as `"0 18 * * 1-5"` for "weekdays at 6pm". It returns a cron spec as it is. "Every 2 days at 9 am" has no cron spec, which is an error.
 
 ---
 

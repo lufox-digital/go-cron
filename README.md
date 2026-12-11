@@ -187,6 +187,22 @@ c.AddFunc("0 0 13 * FRI", unluckyJob)
 > This differs from robfig/cron which uses OR logic. For migration compatibility,
 > use the `DowOrDom` option or see [docs/MIGRATION.md](docs/MIGRATION.md).
 
+### Schedules in English
+
+The package `human` reads English beside cron specs:
+
+```go
+import "github.com/netresearch/go-cron/human"
+
+c := cron.New(cron.WithParser(human.New(cron.FullParser())))
+
+c.AddFunc("weekdays at 6pm", myFunc)
+c.AddFunc("every 5 minutes", myFunc)
+c.AddFunc("first day of the month at noon", myFunc)
+```
+
+See [docs/HUMAN.md](docs/HUMAN.md) for what you can write.
+
 ## Timezone Support
 
 Specify timezone per-schedule using `CRON_TZ=` prefix:
@@ -606,6 +622,7 @@ if cron.Matches(schedule, now) {
 - [Cookbook](docs/COOKBOOK.md) — Recipes for common patterns
 - [Migration Guide](docs/MIGRATION.md) — Migrating from robfig/cron
 - [Cron Spec Migration](docs/CRON_SPEC_MIGRATION.md) — Moving cron specs from other schedulers
+- [Schedules in English](docs/HUMAN.md) — What the package `human` reads
 - [DST Handling](docs/DST_HANDLING.md) — Daylight Saving Time behavior
 - [Persistence Guide](docs/PERSISTENCE_GUIDE.md) — Storing and restoring job state
 - [Changelog](CHANGELOG.md) — Release history

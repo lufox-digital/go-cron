@@ -41,7 +41,7 @@ Features that are **pure scheduling logic** with no external dependencies:
 
 | Category | Features | Rationale |
 |----------|----------|-----------|
-| **Cron Parsing** | Standard, Quartz, seconds, years, hash expressions | Core functionality |
+| **Cron Parsing** | Standard, Quartz, seconds, years, hash expressions; English ([ADR-029](ADR-029-english-schedules.md)) | Core functionality |
 | **Time Calculation** | Next/prev runs, DST handling, timezones, wraparound | Core functionality |
 | **Job Execution** | Goroutine-based, context support, cancellation | Core functionality |
 | **Job Lifecycle** | Wrappers/decorators, panic recovery, retry, circuit breaker | Composable middleware |
