@@ -40,6 +40,8 @@ const (
 	unitYear   = "year"
 )
 
+var units = []string{unitSecond, unitMinute, unitHour, unitDay, unitWeek, unitMonth, unitYear}
+
 const (
 	day  = 24 * time.Hour
 	week = 7 * day
@@ -75,7 +77,7 @@ var adverbs = map[string]string{
 // unitName returns the unit that a word names.
 func unitName(low string) (string, bool) {
 	low = strings.TrimSuffix(low, "s")
-	return low, slices.Contains([]string{unitSecond, unitMinute, unitHour, unitDay, unitWeek, unitMonth, unitYear}, low)
+	return low, slices.Contains(units, low)
 }
 
 // minutePast reads "at the top of the hour" and "at 15 minutes past the hour",

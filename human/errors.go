@@ -4,7 +4,9 @@
 package human
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 
 	cron "github.com/netresearch/go-cron"
 )
@@ -56,4 +58,83 @@ func limitError(text string, s span, field string, least, most int) *cron.ParseE
 	e := newError(text, s, cron.ErrOutOfRange, "must be from %d to %d", least, most)
 	e.Field, e.Min, e.Max = field, least, most
 	return e
+}
+
+// rejected returns err, the wrapped parser's error for the spec of ph, as an
+// error about the words of ph.
+func rejected(ph *phrase, err error) error {
+	errs, ok := errors.AsType[*cron.ParseErrors](err)
+	if !ok || len(*errs) == 0 {
+		return err
+	}
+	e := *(*errs)[0]
+	s := ph.wordsFor(&e)
+	e.Spec, e.Got, e.Offset, e.Len = ph.text, ph.at(s), s.off, s.n
+	if month, ok := ph.fieldWords(fieldMonth); ok && e.Month != "" {
+		e.Month = ph.at(month)
+	}
+	return &cron.ParseErrors{&e}
+}
+
+// wordsFor returns the words that e, an error about the spec of ph, is about.
+func (ph *phrase) wordsFor(e *cron.ParseError) span {
+	for _, it := range ph.items {
+		if it.field == e.Field && it.cron == e.Got {
+			return it.words
+		}
+	}
+	if s, ok := ph.fieldWords(e.Field); ok {
+		return s
+	}
+	if s, ok := ph.clauses[clauseZone]; ok && (e.Kind == cron.ErrTimeZoneInvalid || e.Kind == cron.ErrTimeZoneUnknown) {
+		return s
+	}
+	if ph.repeat != nil {
+		return ph.repeat.words
+	}
+	return span{0, len(ph.text)}
+}
+
+// fieldWords returns the words that stand for a field of the cron spec.
+func (ph *phrase) fieldWords(field string) (span, bool) {
+	var s span
+	for _, it := range ph.items {
+		if it.field != field {
+			continue
+		}
+		if s.n == 0 {
+			s.off = it.words.off
+		}
+		s.n = it.words.off + it.words.n - s.off
+	}
+	return s, s.n > 0
+}
+
+// suggest returns the word for a schedule that low, which is in lower case,
+// was probably meant as, or "" if there is none.
+func suggest(low string) string {
+	found := ""
+	for _, word := range suggestions {
+		if len(word) < 4 || !isNear(low, strings.ToLower(word)) {
+			continue
+		}
+		if found != "" && found != word {
+			return ""
+		}
+		found = word
+	}
+	return found
+}
+
+// isNear reports whether one letter added, removed, replaced, or swapped with
+// the next one, turns a into b.
+func isNear(a, b string) bool {
+	for a != "" && b != "" && a[0] == b[0] {
+		a, b = a[1:], b[1:]
+	}
+	for a != "" && b != "" && a[len(a)-1] == b[len(b)-1] {
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	swapped := len(a) == 2 && len(b) == 2 && a[0] == b[1] && a[1] == b[0]
+	return swapped || len(a) <= 1 && len(b) <= 1
 }

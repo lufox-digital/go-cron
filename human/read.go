@@ -4,6 +4,7 @@
 package human
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -174,7 +175,9 @@ func (r *reader) unexpected() error {
 	if isKnown(w.low) {
 		return oneError(r.text, w.at, ErrMisplacedWord, "%q does not fit here", r.at(w.at))
 	}
-	return oneError(r.text, w.at, ErrUnknownWord, "%q is not a word for a schedule", r.at(w.at))
+	e := newError(r.text, w.at, ErrUnknownWord, "%q is not a word for a schedule", r.at(w.at))
+	e.Suggestion = suggest(w.low)
+	return &cron.ParseErrors{e}
 }
 
 // clause reads a clause and returns its kind.
@@ -457,10 +460,10 @@ func (r *reader) ordinal(suffix string, start int) (bool, error) {
 
 var (
 	ordinals = []string{"first", "second", "third", "fourth", "fifth"}
-	dayNames = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
+	dayNames = []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
 	months   = []string{
-		"january", "february", "march", "april", "may", "june", "july",
-		"august", "september", "october", "november", "december",
+		"January", "February", "March", "April", "May", "June", "July",
+		"August", "September", "October", "November", "December",
 	}
 )
 
@@ -480,7 +483,10 @@ func monthNumber(name string) (int, bool) {
 
 // nameIndex returns the index of name, in full or cut to three letters.
 func nameIndex(names []string, name string) (int, bool) {
-	i := slices.IndexFunc(names, func(full string) bool { return name == full || name == full[:3] })
+	i := slices.IndexFunc(names, func(full string) bool {
+		full = strings.ToLower(full)
+		return name == full || name == full[:3]
+	})
 	return i, i >= 0
 }
 
@@ -489,6 +495,18 @@ var knownWords = []string{
 	"and", "at", "am", "daily", "each", "epoch", "every", "from", "in", "last", "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", "starting", "the", "through", "thru", "time", "to", "top",
 	"unix", "utc", "weekday", "weekdays", "weekend", "weekends", "when", ",",
+}
+
+// suggestions are the words that a misspelled word is compared with.
+var suggestions = slices.Concat(knownWords, ordinals, dayNames, months, units, plurals(units), slices.Sorted(maps.Keys(adverbs)))
+
+// plurals returns names with an s behind each.
+func plurals(names []string) []string {
+	list := make([]string, len(names))
+	for i, name := range names {
+		list[i] = name + "s"
+	}
+	return list
 }
 
 // isKnown reports whether a word can be in a schedule.

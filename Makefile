@@ -44,6 +44,7 @@ test-fuzz:
 	@go test -fuzz=FuzzParseStandard -fuzztime=30s .
 	@go test -fuzz=FuzzScheduleNext -fuzztime=30s .
 	@go test -fuzz=FuzzDescribeSpec -fuzztime=30s .
+	@go test -fuzz=FuzzParse -fuzztime=30s ./human
 
 # Run benchmarks
 benchmark:

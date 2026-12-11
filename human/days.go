@@ -68,11 +68,7 @@ func (p Parser) everyDays(ph *phrase) (cron.Schedule, error) {
 	}
 	daily := *ph
 	daily.repeat = nil
-	spec, err := p.specFor(&daily)
-	if err != nil {
-		return nil, err
-	}
-	sched, err := p.cron.Parse(spec)
+	spec, sched, err := p.translate(&daily)
 	if err != nil {
 		return nil, err
 	}

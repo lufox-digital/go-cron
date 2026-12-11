@@ -66,7 +66,8 @@ func (p Parser) Spec(text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return p.specFor(ph)
+	spec, _, err := p.translate(ph)
+	return spec, err
 }
 
 // english is Parse for a text in English.
@@ -78,11 +79,21 @@ func (p Parser) english(text string) (cron.Schedule, error) {
 	if ph.repeat.isCountedDays() && len(ph.clocks) > 0 {
 		return p.everyDays(ph)
 	}
+	_, sched, err := p.translate(ph)
+	return sched, err
+}
+
+// translate returns the cron spec for ph, and the schedule for that.
+func (p Parser) translate(ph *phrase) (string, cron.Schedule, error) {
 	spec, err := p.specFor(ph)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	return p.cron.Parse(spec)
+	sched, err := p.cron.Parse(spec)
+	if err != nil {
+		return "", nil, rejected(ph, err)
+	}
+	return spec, sched, nil
 }
 
 // read returns what text, which is in English, says.
