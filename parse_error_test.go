@@ -249,3 +249,213 @@ func TestParseErrorCacheCopy(t *testing.T) {
 		t.Errorf("cached errors changed: %d entries, first %+v", len(errs), errs[0])
 	}
 }
+
+// allKinds lists every kind of parse error.
+var allKinds = []ParseKindError{
+	ErrEmpty, ErrTooLong, ErrFieldCount, ErrYearNotRecognized, ErrTimeZoneInvalid, ErrTimeZoneUnknown,
+	ErrDescriptorUnknown, ErrDurationInvalid, ErrIntervalTooShort, ErrOptionRequired, ErrHashKeyRequired,
+	ErrNeverOccurs, ErrOutOfRange, ErrReversedRange, ErrStepNotPositive, ErrStepTooLarge, ErrTooManyValues,
+	ErrUnknownValue, ErrNegative, ErrExtraSeparator, ErrMissingPart, ErrEmptyItem, ErrWildcardRangeStart,
+	ErrMalformed,
+}
+
+// parseErrorList has specs and all of their errors, each as
+// "kind@offset+length field part".
+var parseErrorList = []struct {
+	options ParseOption
+	hashKey string
+	spec    string
+	want    string
+}{
+	// Every field and every item.
+	{stdFields, "", "60 * 32 13 *", "out_of_range@0+2 minute; out_of_range@5+2 day_of_month; out_of_range@8+2 month"},
+	{stdFields, "", "x 25 * * *", "unknown_value@0+1 minute; out_of_range@2+2 hour"},
+	{stdFields, "", "61 61 * * *", "out_of_range@0+2 minute; out_of_range@3+2 hour"},
+	{stdFields, "", "* * * * 8", "out_of_range@8+1 day_of_week"},
+	{stdFields, "", "1,60,,61 * * * *", "out_of_range@2+2 minute; out_of_range@6+2 minute"},
+	{stdFields, "", "* , * * *", "empty_item@2+1 hour"},
+	{stdFields, "", "60 , 32 * *", "out_of_range@0+2 minute; empty_item@3+1 hour; out_of_range@5+2 day_of_month"},
+	{stdFields, "", "é,60 * * * *", "unknown_value@0+2 minute; out_of_range@3+2 minute"},
+	{stdFields, "", "TZ=UTC  60 * * * *", "out_of_range@8+2 minute"},
+	{stdFields, "", "CRON_TZ=UTC 60 * * * * ", "out_of_range@12+2 minute"},
+	{stdFields, "", "  60  25 * * *", "out_of_range@2+2 minute; out_of_range@6+2 hour"},
+	{stdFields, "", "*\t25 * * *", "out_of_range@2+2 hour"},
+	{stdFields | Second, "", "0 60 * * * 8,9", "out_of_range@2+2 minute; out_of_range@11+1 day_of_week; out_of_range@13+1 day_of_week"},
+	{stdFields | SecondOptional, "", "60 * * * *", "out_of_range@0+2 minute"},
+	{stdFields | SecondOptional, "", "60 60 * * * *", "out_of_range@0+2 second; out_of_range@3+2 minute"},
+
+	// Every part of an item.
+	{stdFields, "", "x/90 * * * *", "unknown_value@0+1 minute; step_too_large@2+2 minute step"},
+	{stdFields, "", "0-70/90 * * * *", "out_of_range@2+2 minute end; step_too_large@5+2 minute step"},
+	{stdFields, "", "70-80/0 * * * *", "out_of_range@0+2 minute start; out_of_range@3+2 minute end; step_not_positive@6+1 minute step"},
+	{stdFields, "", "x-5 * * * *", "unknown_value@0+1 minute start"},
+	{stdFields, "", "x-y/z * * * *", "unknown_value@0+1 minute start; unknown_value@2+1 minute end; unknown_value@4+1 minute step"},
+	{stdFields, "", "60/5 * * * *", "out_of_range@0+2 minute"},
+	{stdFields, "", "0-70/59 * * * *", "out_of_range@2+2 minute end"},
+	{stdFields, "", "60/90 * * * *", "out_of_range@0+2 minute; step_too_large@3+2 minute step"},
+	{stdFields, "", "-1 * * * *", "missing_part@0+0 minute start"},
+	{stdFields, "", "1- * * * *", "missing_part@2+0 minute end"},
+	{stdFields, "", "- * * * *", "missing_part@0+0 minute start; missing_part@1+0 minute end"},
+	{stdFields, "", "*/ * * * *", "missing_part@2+0 minute step"},
+	{stdFields, "", "*/-5 * * * *", "negative@2+2 minute step"},
+	{stdFields, "", "*-70/90 * * * *", "wildcard_range_start@0+1 minute; out_of_range@2+2 minute end; step_too_large@5+2 minute step"},
+	{stdFields, "", "1-2-3/90 * * * *", "extra_separator@0+8 minute; step_too_large@6+2 minute step"},
+	{stdFields, "", "x-2-3 * * * *", "extra_separator@0+5 minute; unknown_value@0+1 minute start"},
+	{stdFields, "", "60/2/3 * * * *", "extra_separator@0+6 minute; out_of_range@0+2 minute"},
+	{stdFields, "", "* * * foo-13 *", "unknown_value@6+3 month start; out_of_range@10+2 month end"},
+	{stdFields, "", "99999999999999999999 * * * *", "out_of_range@0+20 minute"},
+	{stdFields, "", "-99999999999999999999/5 * * * *", "missing_part@0+0 minute start; out_of_range@1+20 minute end"},
+	{stdFields, "", "*/99999999999999999999 * * * *", "step_too_large@2+20 minute step"},
+	{stdFields, "", "*/-99999999999999999999 * * * *", "negative@2+21 minute step"},
+
+	// The year.
+	{yearOption, "", "0 0 1 1 * 2020-x", "unknown_value@15+1 year end"},
+	{yearOption, "", "0 0 1 1 * 1-100000,1,x", "too_many_values@10+12 year; unknown_value@21+1 year"},
+	{yearOption, "", "0 0 1 1 * 1-200000,0,1-300000", "too_many_values@10+8 year; out_of_range@19+1 year; too_many_values@21+8 year"},
+	{yearOption, "", "0 0 1 1 * 0-2147483648/0", "out_of_range@10+1 year start; out_of_range@12+10 year end; step_not_positive@23+1 year step"},
+	{yearOption, "", "0 0 1 1 * 3000000000", "out_of_range@10+10 year"},
+	{yearOption, "", "0 0 1 1 * 2030-2020/x", "reversed_range@10+11 year; unknown_value@20+1 year step"},
+	{yearOption, "", "60 0 1 1 * 0", "out_of_range@0+2 minute; year_not_recognized@11+1 year"},
+	{stdFields | Year, "", "60 0 1 1 * 99999999999999999999,2020", "out_of_range@0+2 minute; out_of_range@11+20 year"},
+
+	// The number of fields.
+	{stdFields, "", "0 30 14 * * *", "field_count@12+1 6 of 5-5; out_of_range@2+2 hour"},
+	{stdFields, "", "60 0 * *", "field_count@8+0 4 of 5-5; out_of_range@0+2 minute"},
+	{stdFields, "", "* * * * * 60 61 ", "field_count@10+5 7 of 5-5"},
+	{stdFields, "", "TZ=UTC 60", "field_count@9+0 1 of 5-5; out_of_range@7+2 minute"},
+	{stdFields, "", "TZ=UTC", "field_count@6+0 0 of 5-5"},
+	{stdFields, "", "TZ=UTC  ", "field_count@8+0 0 of 5-5"},
+	{stdFields, "", "   ", "field_count@3+0 0 of 5-5"},
+	{stdFields | SecondOptional, "", "60 0 * *", "field_count@8+0 4 of 5-6; out_of_range@0+2 minute"},
+	{stdFields | SecondOptional, "", "0 60 0 * * * *", "field_count@13+1 7 of 5-6; out_of_range@2+2 minute"},
+	{stdFields | Second, "", "60 60 25", "field_count@8+0 3 of 6-6; out_of_range@0+2 second; out_of_range@3+2 minute; out_of_range@6+2 hour"},
+	{yearOption, "", "60 * * * * * 0", "field_count@13+1 7 of 5-6; out_of_range@0+2 minute"},
+	{strictDays, "", "0 0 31 2", "field_count@8+0 4 of 5-5"},
+	{Descriptor, "", "60 * * * *", "field_count@0+10 5 of 0-0"},
+
+	// A spec that can't be read at all.
+	{stdFields, "", "", "empty@-1+0"},
+	{stdFields, "", strings.Repeat("*", 1024) + " 1234", "too_long@1024+5"},
+	{stdFields, "", `TZ="a!b" * * * * *`, "time_zone_invalid@4+3"},
+	{stdFields, "", "TZ= * * * * *", "time_zone_invalid@3+0"},
+	{stdFields, "", "TZ=T 60 * * * *", "time_zone_unknown@3+1"},
+	{stdFields, "", "CRON_TZ='Foo/Bar' 60 * * * *", "time_zone_unknown@9+7"},
+	{stdFields, "", "TZ=UTC @every 10ms", "interval_too_short@14+4"},
+	{stdFields, "", "@every_aligned 5 minutes", "duration_invalid@15+9"},
+	{stdFields, "", "TZ=UTC @dayly", "descriptor_unknown@7+6"},
+	{Minute, "", "TZ=UTC @daily", "option_required@7+6 Descriptor"},
+
+	// Options and hash keys.
+	{stdFields, "", "H 25 * * *", "option_required@0+1 minute Hash; out_of_range@2+2 hour"},
+	{stdFields, "", "1,H/5,60 * * * *", "option_required@2+3 minute Hash; out_of_range@6+2 minute"},
+	{hashOption, "", "H H 32 * *", "hash_key_required@0+1 minute; out_of_range@4+2 day_of_month"},
+	{hashOption, "", "0 1,H(0-24) * * *", "hash_key_required@4+7 hour; out_of_range@8+2 hour end"},
+	{strictDays | Hash, "", "0 0 H(30-31) 2 *", "hash_key_required@4+8 day_of_month"},
+	{stdFields, "", "0 0 70,L * *", "out_of_range@4+2 day_of_month; option_required@7+1 day_of_month DomL"},
+	{stdFields, "", "0 0 LW,L-3 * *", "option_required@4+2 day_of_month DomW; option_required@7+3 day_of_month DomL"},
+	{stdFields, "", "0 0 * * 9,5#3,5#L", "out_of_range@8+1 day_of_week; option_required@10+3 day_of_week DowNth; option_required@14+3 day_of_week DowLast"},
+	{stdFields | DowNth, "", "0 0 * * x#L", "unknown_value@8+1 day_of_week weekday; option_required@8+3 day_of_week DowLast"},
+
+	// Extended syntax and H.
+	{extOption, "", "0 0 70,L-40,x * *", "out_of_range@4+2 day_of_month; out_of_range@9+2 day_of_month offset; unknown_value@12+1 day_of_month"},
+	{extOption, "", "0 0 * * x#9", "unknown_value@8+1 day_of_week weekday; out_of_range@10+1 day_of_week occurrence"},
+	{extOption, "", "0 0 * * #", "missing_part@8+0 day_of_week weekday; missing_part@9+0 day_of_week occurrence"},
+	{extOption, "", "0 0 fooW * *", "unknown_value@4+3 day_of_month"},
+	{extOption, "", "0 0 W,Lx,40w * *", "missing_part@4+0 day_of_month; malformed@6+2 day_of_month; out_of_range@9+2 day_of_month"},
+	{hashOption, "k", "H(x-70)/0 * * * *", "unknown_value@2+1 minute start; out_of_range@4+2 minute end; step_not_positive@8+1 minute step"},
+	{hashOption, "k", "H(70-5) * * * *", "out_of_range@2+2 minute start"},
+	{hashOption, "k", "H(1-5/2) * * * *", "malformed@0+8 minute"},
+	{hashOption, "k", "H/2/3,H/x * * * *", "extra_separator@0+5 minute; unknown_value@8+1 minute step"},
+
+	// Days that never occur.
+	{strictDays, "", "0 0 31 2 *", "never_occurs@4+2 day_of_month"},
+	{strictDays, "", "60 0 31 2 *", "out_of_range@0+2 minute; never_occurs@5+2 day_of_month"},
+	{strictDays, "", "0 0 31 2 9", "out_of_range@9+1 day_of_week"},
+}
+
+// listed returns errs as parseErrorList has them.
+func listed(errs ParseErrors) string {
+	list := make([]string, len(errs))
+	for i, e := range errs {
+		words := []string{fmt.Sprintf("%s@%d+%d", e.Kind, e.Offset, e.Len)}
+		if e.Kind == ErrFieldCount {
+			words = append(words, fmt.Sprintf("%d of %d-%d", e.Found, e.Min, e.Max))
+		}
+		for _, word := range append([]string{e.Field, e.Part}, e.Options...) {
+			if word != "" {
+				words = append(words, word)
+			}
+		}
+		list[i] = strings.Join(words, " ")
+	}
+	return strings.Join(list, "; ")
+}
+
+func TestParseErrorList(t *testing.T) {
+	for _, tt := range parseErrorList {
+		p := NewParser(tt.options).WithHashKey(tt.hashKey)
+		if got := listed(parseErrors(t, p, tt.spec)); got != tt.want {
+			t.Errorf("%q:\n got %s\nwant %s", tt.spec, got, tt.want)
+		}
+		_, err := p.Parse(tt.spec)
+		checkParseError(t, tt.spec, err)
+	}
+}
+
+// The limits of an error that today's values don't reach.
+func TestParseErrorListLimits(t *testing.T) {
+	tests := []struct {
+		spec      string
+		min, max  int
+		got, part string
+	}{
+		{"99999999999999999999 * * * *", 0, 59, "99999999999999999999", ""},
+		{"*/99999999999999999999 * * * *", 1, 59, "99999999999999999999", "step"},
+		{"5-70/90 * * * *", 1, 54, "90", "step"},
+		{"x-5/90 * * * *", 1, 5, "90", "step"},
+	}
+	for _, tt := range tests {
+		errs := parseErrors(t, NewParser(stdFields), tt.spec)
+		e := errs[len(errs)-1]
+		if e.Min != tt.min || e.Max != tt.max || e.Got != tt.got || e.Part != tt.part {
+			t.Errorf("%q: %q %s %d to %d, want %q %s %d to %d", tt.spec, e.Got, e.Part, e.Min, e.Max, tt.got, tt.part, tt.min, tt.max)
+		}
+	}
+}
+
+// A spec with an error must not run the loops that expand a range.
+func TestParseErrorNoExpansion(t *testing.T) {
+	for _, spec := range []string{"0-9000000000 * * * *", "0-9000000000/2 * * * *", "0 0 1 1 * 0-2147483647"} {
+		start := time.Now()
+		parseErrors(t, NewParser(yearOption), spec)
+		if took := time.Since(start); took > 100*time.Millisecond {
+			t.Errorf("%q took %v", spec, took)
+		}
+	}
+}
+
+// An error that is not a parse error still rejects the spec.
+func TestAppendErrorsPlain(t *testing.T) {
+	plain := errors.New("plain")
+	list := appendErrors(nil, plain, 3)
+	if len(list) != 1 || list[0].Kind != ErrMalformed || !errors.Is(list[0], plain) || list[0].Offset != 3 {
+		t.Errorf("appendErrors gives %+v", list)
+	}
+}
+
+func TestOffsets(t *testing.T) {
+	tests := []struct {
+		s     string
+		parts []string
+		want  []int
+	}{
+		{"", nil, []int{}},
+		{" * *\t* ", []string{"*", "*", "*"}, []int{1, 3, 5}},
+		{"1,,11,1", []string{"1", "11", "1"}, []int{0, 3, 6}},
+	}
+	for _, tt := range tests {
+		if got := offsets(tt.s, tt.parts); !slices.Equal(got, tt.want) {
+			t.Errorf("offsets(%q, %q) = %v, want %v", tt.s, tt.parts, got, tt.want)
+		}
+	}
+}

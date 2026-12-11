@@ -546,9 +546,12 @@ func (p Parser) wrappedMorning(field string) (items []string, morning uint64) {
 	for item := range strings.SplitSeq(field, ",") {
 		rng, _, _ := strings.Cut(item, "/")
 		lo, hi, found := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(rng, "H("), ")"), "-")
+		if !found {
+			continue
+		}
 		a, errA := mustParseInt(lo)
 		b, errB := mustParseInt(hi)
-		if !found || errA != nil || errB != nil || a <= b {
+		if errA != nil || errB != nil || a <= b {
 			continue
 		}
 		// The field parsed, so the item does.

@@ -152,7 +152,7 @@ func (p Parser) specZone(spec string, sch Schedule) (*time.Location, error) {
 	}
 	loc, _, err := parseTimezone(spec)
 	if err != nil {
-		return nil, specError(spec, err)
+		return nil, p.placeErrors(spec, appendErrors(nil, err, 0))
 	}
 	return loc, nil
 }

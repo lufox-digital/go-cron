@@ -4,9 +4,11 @@
 package cron
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -170,9 +172,10 @@ const (
 	optDowLast = "DowLast"
 )
 
-// newParseError returns the error for one mistake; got is the wrong text.
+// newParseError returns the error for one mistake; got is the wrong text. Its
+// Offset is 0, the start of the text that the caller was given.
 func newParseError(kind ParseKindError, got string, err error) *ParseError {
-	return &ParseError{Kind: kind, Got: got, Offset: -1, Len: len(got), Err: err}
+	return &ParseError{Kind: kind, Got: got, Len: len(got), Err: err}
 }
 
 // optionError returns the error for text that needs a parse option.
@@ -209,14 +212,6 @@ func withGot(err error, got string) error {
 	return err
 }
 
-// withField sets the field's key on the parse error err, and returns it.
-func withField(err error, name string) error {
-	if e, ok := errors.AsType[*ParseError](err); ok {
-		e.Field = name
-	}
-	return err
-}
-
 // joinErrors returns list as an error, or nil if it is empty.
 func joinErrors(list []*ParseError) error {
 	if len(list) == 0 {
@@ -226,15 +221,164 @@ func joinErrors(list []*ParseError) error {
 	return &errs
 }
 
-// specError returns a parser error for spec as Parse returns it. An error
-// about the parser, not the spec, stays as it is.
-func specError(spec string, err error) error {
-	e, ok := errors.AsType[*ParseError](err)
-	if !ok {
+// appendErrors adds the parse errors in err to list, their offsets moved right
+// by off. A nil err adds nothing.
+func appendErrors(list []*ParseError, err error, off int) []*ParseError {
+	if err == nil {
+		return list
+	}
+	return appendMoved(list, err, off)
+}
+
+// appendMoved is appendErrors for an error. Apart, so that the check for nil
+// is inlined, which keeps parsing a valid spec fast.
+func appendMoved(list []*ParseError, err error, off int) []*ParseError {
+	var added []*ParseError
+	if errs, ok := errors.AsType[*ParseErrors](err); ok {
+		added = *errs
+	} else if e, ok := errors.AsType[*ParseError](err); ok {
+		added = append(added, e)
+	} else {
+		// Not a parse error, but an error: the spec must not pass.
+		added = append(added, newParseError(ErrMalformed, "", err))
+	}
+	for _, e := range added {
+		e.Offset += off
+	}
+	return append(list, added...)
+}
+
+// appendFieldErrors adds the parse errors in err to list, as errors of the
+// field called name.
+func appendFieldErrors(list []*ParseError, err error, name string) []*ParseError {
+	if err == nil {
+		return list
+	}
+	return appendNamed(list, err, name)
+}
+
+// appendNamed is appendFieldErrors for an error, apart as appendMoved is.
+func appendNamed(list []*ParseError, err error, name string) []*ParseError {
+	n := len(list)
+	list = appendErrors(list, err, 0)
+	for _, e := range list[n:] {
+		e.Field = name
+	}
+	return list
+}
+
+// offsets returns where each of parts starts in s. They appear in s in order,
+// with only separators between them.
+func offsets(s string, parts []string) []int {
+	starts := make([]int, len(parts))
+	pos := 0
+	for i, part := range parts {
+		pos += strings.Index(s[pos:], part)
+		starts[i] = pos
+		pos += len(part)
+	}
+	return starts
+}
+
+// eachItem calls parse for every item of field's comma-separated list and
+// returns all the errors, with offsets from the start of field. It reports an
+// H item itself when hashEnabled is false.
+func eachItem(field, name string, hashEnabled bool, parse func(item string) error) error {
+	items, err := splitList(field, name)
+	if err != nil {
 		return err
 	}
-	e.Spec = spec
-	return joinErrors([]*ParseError{e})
+	var list []*ParseError
+	var starts []int
+	for i, item := range items {
+		var err error
+		if !hashEnabled && strings.HasPrefix(item, "H") {
+			err = hashOptionError(item)
+		} else {
+			err = parse(item)
+		}
+		if err == nil {
+			continue
+		}
+		if starts == nil {
+			starts = offsets(field, items)
+		}
+		list = appendErrors(list, err, starts[i])
+	}
+	return joinErrors(list)
+}
+
+// placeErrors finishes the errors in list and returns them as an error. It
+// sets Spec, turns an offset within a field into one within spec, and sorts:
+// a wrong number of fields first, because it can put every field after it in
+// the wrong place, and the rest by offset.
+func (p Parser) placeErrors(spec string, list []*ParseError) error {
+	var starts map[string]int
+	for _, e := range list {
+		e.Spec = spec
+		if e.Field == "" {
+			continue
+		}
+		if starts == nil {
+			starts = p.fieldStarts(spec)
+		}
+		e.Offset += starts[e.Field]
+	}
+	slices.SortStableFunc(list, func(a, b *ParseError) int {
+		if (a.Kind == ErrFieldCount) != (b.Kind == ErrFieldCount) {
+			if a.Kind == ErrFieldCount {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.Offset, b.Offset)
+	})
+	return joinErrors(list)
+}
+
+// fieldStarts returns where each field of spec starts, by its key.
+func (p Parser) fieldStarts(spec string) map[string]int {
+	base, tokens := specTokens(spec)
+	at := offsets(spec[base:], tokens)
+	starts := map[string]int{}
+	if len(tokens) > 0 {
+		starts[fieldYear] = base + at[len(at)-1]
+	}
+	for i, place := range p.tokenPlaces(tokens) {
+		starts[fieldNames[place]] = base + at[i]
+	}
+	return starts
+}
+
+// specTokens returns the words of spec after its time zone, and where in spec
+// the first of them can start.
+func specTokens(spec string) (base int, tokens []string) {
+	_, rest, err := splitTimezone(spec)
+	if err != nil {
+		return len(spec), nil
+	}
+	// rest ends where spec does, less any space, so the last match is the one.
+	return strings.LastIndex(spec, rest), strings.Fields(rest)
+}
+
+// tokenPlaces returns the field that each of a spec's words is, as indexes of
+// places. A year, and words past the last field, have none. When there are
+// too few words, the fields that are missing are the last ones.
+func (p Parser) tokenPlaces(tokens []string) []int {
+	written, _, err := p.handleYearExtraction(tokens)
+	if err != nil {
+		written = tokens
+	}
+	options, _, _ := processOptionalFlags(p.options)
+	n := min(len(written), countConfiguredFields(options))
+	taken := writtenPlaces(p.options, n)
+	var indexes []int
+	for i, place := range places {
+		if taken&place != 0 && len(indexes) < n {
+			indexes = append(indexes, i)
+		}
+	}
+	return indexes
 }
 
 // copyError returns err, or a deep copy if it is a *ParseErrors. A caller that
