@@ -86,14 +86,20 @@ type ParseError struct {
 // Error returns one line: the spec, the field if there is one, and what is
 // wrong.
 func (e *ParseError) Error() string {
+	if e.Kind == ErrTooLong {
+		return e.Message() // the spec is too long to quote
+	}
+	return fmt.Sprintf("%q: %s", e.Spec, e.Message())
+}
+
+// Message returns the text of Error without the spec: the field if there is
+// one, and what is wrong.
+func (e *ParseError) Message() string {
 	text := e.message()
 	if e.Field != "" {
 		text = fieldWords(e.Field) + ": " + text
 	}
-	if e.Kind == ErrTooLong {
-		return text // the spec is too long to quote
-	}
-	return fmt.Sprintf("%q: %s", e.Spec, text)
+	return text
 }
 
 // Unwrap returns the kind and the cause.
@@ -490,7 +496,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 	ErrMalformed:          malformedMessage,
 }
 
-// message says what is wrong, without the spec and the field.
+// message says what is wrong, without the field.
 func (e *ParseError) message() string {
 	if text, ok := messages[e.Kind]; ok {
 		return text(e)
