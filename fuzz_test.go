@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"unicode"
 )
 
 // FuzzParseStandard tests the standard 5-field parser against arbitrary input.
@@ -223,15 +224,50 @@ func checkParseError(t *testing.T, spec string, err error) {
 	}
 }
 
+// checkSuggestions checks that each suggestion in err, the error from p for
+// spec, removes the error it is for, and that Detail prints on any terminal.
+func checkSuggestions(t *testing.T, p Parser, spec string, err error) {
+	t.Helper()
+	var errs *ParseErrors
+	if !errors.As(err, &errs) {
+		return
+	}
+	for _, e := range *errs {
+		if e.Suggestion == "" {
+			continue
+		}
+		fixed := spec[:e.Offset] + e.Suggestion + spec[e.Offset+e.Len:]
+		_, err := p.Parse(fixed)
+		var left *ParseErrors
+		if !errors.As(err, &left) {
+			continue
+		}
+		for _, l := range *left {
+			if l.Kind == e.Kind && l.Offset == e.Offset {
+				t.Errorf("Parse(%q): the suggestion in %q gives %v", spec, e.Message(), l)
+			}
+		}
+	}
+	for _, r := range errs.Detail() {
+		if r != '\n' && !unicode.IsPrint(r) {
+			t.Errorf("Parse(%q): Detail has the character %q", spec, r)
+		}
+	}
+}
+
 // FuzzParseErrors checks the errors of a parser with most options on.
 func FuzzParseErrors(f *testing.F) {
 	for _, tt := range parseErrorList {
 		f.Add(tt.spec)
 	}
+	for _, spec := range []string{"@dayly", "@evry 5 min", "@every 1 hour, 30 mins", "0 0 * Sept MONDAY-FRIDAY"} {
+		f.Add(spec)
+	}
 	p := NewParser(SecondOptional | Minute | Hour | Dom | Month | Dow | YearOptional | Extended | Hash | StrictDays | Descriptor)
 	f.Fuzz(func(t *testing.T, spec string) {
 		_, err := p.Parse(spec)
 		checkParseError(t, spec, err)
+		checkSuggestions(t, p, spec, err)
 		_, err = p.WithHashKey("key").Parse(spec)
 		checkParseError(t, spec, err)
 	})

@@ -77,6 +77,9 @@ type ParseError struct {
 	Month string
 	// Options names the parse options that the text needs, such as "DomL".
 	Options []string
+	// Suggestion is text that the parser accepts in place of Got, such as
+	// "@daily" for "@dayly". It is empty when there is no likely one.
+	Suggestion string
 	// Err is the cause. Parse always sets it.
 	Err error
 
@@ -98,6 +101,9 @@ func (e *ParseError) Message() string {
 	text := e.message()
 	if e.Field != "" {
 		text = fieldWords(e.Field) + ": " + text
+	}
+	if e.Suggestion != "" {
+		text += fmt.Sprintf(", did you mean %q?", e.Suggestion)
 	}
 	return text
 }
@@ -331,13 +337,14 @@ func eachItem(field, name string, hashEnabled bool, parse func(item string) erro
 }
 
 // placeErrors finishes the errors in list and returns them as an error. It
-// sets Spec, turns an offset within a field into one within spec, and sorts:
+// sets Spec and Suggestion, turns an offset within a field into one within spec, and sorts:
 // a wrong number of fields first, because it can put every field after it in
 // the wrong place, and the rest by offset.
 func (p Parser) placeErrors(spec string, list []*ParseError) error {
 	var starts map[string]int
 	for _, e := range list {
 		e.Spec = spec
+		e.Suggestion = p.suggestion(e)
 		if e.Field == "" {
 			continue
 		}
@@ -496,7 +503,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 	ErrMalformed:          malformedMessage,
 }
 
-// message says what is wrong, without the field.
+// message says what is wrong, without the field and the suggestion.
 func (e *ParseError) message() string {
 	if text, ok := messages[e.Kind]; ok {
 		return text(e)
