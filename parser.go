@@ -621,7 +621,7 @@ func (p Parser) missingHashKey(fields []string) []*ParseError {
 	for i, f := range fields {
 		pos := 0
 		for item := range strings.SplitSeq(f, ",") {
-			if strings.HasPrefix(item, "H") {
+			if isHashItem(item) {
 				e := newParseError(ErrHashKeyRequired, item, errHashKeyRequired)
 				e.Field, e.Offset = fieldNames[i], pos
 				return []*ParseError{e}
@@ -811,6 +811,13 @@ func containsHashExpr(fields []string) bool {
 		}
 	}
 	return false
+}
+
+// isHashItem reports whether item has the form of a hash expression: H or
+// H(...), with or without a step.
+func isHashItem(item string) bool {
+	item, _, _ = strings.Cut(item, "/")
+	return item == "H" || strings.HasPrefix(item, "H(") && strings.HasSuffix(item, ")")
 }
 
 // hashOptionError returns the error for a hash expression without the Hash option.
@@ -1282,7 +1289,7 @@ func parseDowConstraint(expr string, idx int, r bounds, allowNth, allowLast bool
 	last := strings.EqualFold(nthPart, "L")
 	n := -1 // -1 indicates "last occurrence"
 	switch {
-	case !allowNth && !allowLast:
+	case !allowNth && !allowLast && (last || isInt(nthPart)):
 		option := optDowNth
 		if last {
 			option = optDowLast
@@ -1291,7 +1298,7 @@ func parseDowConstraint(expr string, idx int, r bounds, allowNth, allowLast bool
 	case last && !allowLast:
 		errs = append(errs, optionError(expr, optDowLast, fmt.Errorf("#L syntax requires DowLast option: %q", expr)))
 	case last:
-	case !allowNth && nthPart != "":
+	case !allowNth && isInt(nthPart):
 		errs = append(errs, optionError(expr, optDowNth, fmt.Errorf("#n syntax requires DowNth option: %q", expr)))
 	default:
 		n, err = parseOccurrence(nthPart, expr)
@@ -1374,50 +1381,67 @@ func getDomFieldWithConstraints(field string, r bounds, allowL, allowW bool, has
 // if expr is not one.
 func parseDomConstraint(expr string, allowL, allowW bool) (constraint DomConstraint, special bool, err error) {
 	exprUpper := strings.ToUpper(expr)
-	hasL, hasW := strings.Contains(exprUpper, "L"), strings.Contains(exprUpper, "W")
-
-	// Route expression to appropriate handler
+	option := domOption(exprUpper)
 	switch {
-	case !hasL && !hasW:
-		return DomConstraint{}, false, nil
-	case !allowL && !allowW:
-		option := optDomL
-		if hasW {
-			option = optDomW
-		}
-		err = optionError(expr, option, errors.New("extended day-of-month syntax requires DomL option (for L, L-n) or DomW option (for nW, LW) to be enabled"))
-	case strings.HasPrefix(exprUpper, "L"):
-		// L expressions: L, L-n, LW
-		constraint, err = parseDomLConstraint(expr, exprUpper, allowL, allowW)
+	case option == optDomL && !allowL, option == optDomW && !allowW:
+		err = domOptionError(expr, exprUpper, option, !allowL && !allowW)
+	case exprUpper == "LW", allowL && strings.HasPrefix(exprUpper, "L"):
+		constraint, err = parseDomLConstraint(expr, exprUpper)
 	case allowW && strings.HasSuffix(exprUpper, "W"):
-		// nW expression (e.g., 15W)
 		constraint, err = parseDomWConstraint(expr, exprUpper)
-	case hasW:
-		// Field contains W but not in a valid position or option not enabled
-		err = optionError(expr, optDomW, fmt.Errorf("extended syntax W requires DomW option: %q", expr))
 	default:
 		return DomConstraint{}, false, nil
 	}
 	return constraint, true, err
 }
 
+// domOption returns the parse option that accepts exprUpper: DomL for L and
+// L-n, DomW for LW and nW, and "" for anything else.
+func domOption(exprUpper string) string {
+	if exprUpper == "L" {
+		return optDomL
+	}
+	if exprUpper == "LW" {
+		return optDomW
+	}
+	if n, ok := strings.CutPrefix(exprUpper, "L-"); ok && isInt(n) {
+		return optDomL
+	}
+	if n, ok := strings.CutSuffix(exprUpper, "W"); ok && isInt(n) {
+		return optDomW
+	}
+	return ""
+}
+
+// isInt reports whether mustParseInt reads text.
+func isInt(text string) bool {
+	_, err := mustParseInt(text)
+	return err == nil
+}
+
+// domOptionError returns the error for an L, L-n, LW or nW expression that
+// needs option. neither means that both DomL and DomW are off.
+func domOptionError(expr, exprUpper, option string, neither bool) error {
+	syntax := "extended syntax W"
+	switch {
+	case neither:
+		return optionError(expr, option, errors.New("extended day-of-month syntax requires DomL option (for L, L-n) or DomW option (for nW, LW) to be enabled"))
+	case strings.HasPrefix(exprUpper, "L-"):
+		syntax = "syntax L-n"
+	case strings.HasPrefix(exprUpper, "L"):
+		syntax = "syntax " + exprUpper
+	}
+	return optionError(expr, option, fmt.Errorf("%s requires %s option: %q", syntax, option, expr))
+}
+
 // parseDomLConstraint parses L, L-n, or LW expressions.
-func parseDomLConstraint(expr, exprUpper string, allowL, allowW bool) (DomConstraint, error) {
+func parseDomLConstraint(expr, exprUpper string) (DomConstraint, error) {
 	switch {
 	case exprUpper == "L":
-		if !allowL {
-			return DomConstraint{}, optionError(expr, optDomL, fmt.Errorf("syntax L requires DomL option: %q", expr))
-		}
 		return DomConstraint{Type: DomLast}, nil
 	case exprUpper == "LW":
-		if !allowW {
-			return DomConstraint{}, optionError(expr, optDomW, fmt.Errorf("syntax LW requires DomW option: %q", expr))
-		}
 		return DomConstraint{Type: DomLastWeekday}, nil
 	case strings.HasPrefix(exprUpper, "L-"):
-		if !allowL {
-			return DomConstraint{}, optionError(expr, optDomL, fmt.Errorf("syntax L-n requires DomL option: %q", expr))
-		}
 		offsetStr := expr[2:] // Skip "L-"
 		offset, err := mustParseInt(offsetStr)
 		if err != nil {
@@ -1593,15 +1617,9 @@ func getRange(expr string, r bounds) (uint64, error) {
 // second Sunday is re-drawn (dowHashSunday7). A step at or above the range
 // size selects one value of the range.
 func getRangeWithHash(expr string, r bounds, hashKey string, hashEnabled bool) (uint64, error) {
-	// Check for H expression
-	if !strings.HasPrefix(expr, "H") {
+	if !hashEnabled || !strings.HasPrefix(expr, "H") {
 		return getRange(expr, r)
 	}
-
-	if !hashEnabled {
-		return 0, hashOptionError(expr)
-	}
-
 	return hashExprBits(expr, r, computeHash(hashKey))
 }
 
@@ -1610,7 +1628,7 @@ func hashExprRange(hashPart, expr string, r bounds) (start, end uint, err error)
 	if hashPart == "H" {
 		return r.min, r.max, nil
 	}
-	if !strings.HasPrefix(hashPart, "H(") || !strings.HasSuffix(hashPart, ")") {
+	if !isHashItem(hashPart) {
 		return 0, 0, newParseError(ErrMalformed, expr, fmt.Errorf("invalid H expression syntax: %q", expr))
 	}
 	rangeParts := strings.Split(hashPart[2:len(hashPart)-1], "-")
@@ -1782,8 +1800,10 @@ func parseIntOrName(expr string, names map[string]uint) (uint, error) {
 		}
 	}
 	num, err := mustParseInt(expr)
-	if e, ok := errors.AsType[*ParseError](err); ok {
-		e.names = names != nil
+	if err != nil && names != nil {
+		if e, ok := errors.AsType[*ParseError](err); ok {
+			e.names = true
+		}
 	}
 	return num, err
 }

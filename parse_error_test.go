@@ -358,6 +358,21 @@ var parseErrorList = []struct {
 	{stdFields, "", "0 0 * * 9,5#3,5#L", "out_of_range@8+1 day_of_week; option_required@10+3 day_of_week DowNth; option_required@14+3 day_of_week DowLast"},
 	{stdFields | DowNth, "", "0 0 * * x#L", "unknown_value@8+1 day_of_week weekday; option_required@8+3 day_of_week DowLast"},
 
+	{stdFields, "", "0 0 l-3,32W,15w * *", "option_required@4+3 day_of_month DomL; option_required@8+3 day_of_month DomW; option_required@12+3 day_of_month DomW"},
+	{stdFields, "", "H(1-5)/2 * * * *", "option_required@0+8 minute Hash"},
+
+	// Text that no option accepts is a wrong value.
+	{stdFields, "", "0 0 JUL,hello,1L * *", "unknown_value@4+3 day_of_month; unknown_value@8+5 day_of_month; unknown_value@14+2 day_of_month"},
+	{stdFields, "", "0 0 WED,Lx,xW,L-x * *", "unknown_value@4+3 day_of_month; unknown_value@8+2 day_of_month; unknown_value@11+2 day_of_month; unknown_value@14+1 day_of_month start; unknown_value@16+1 day_of_month end"},
+	{extOption, "", "0 0 WED,1W5 * *", "unknown_value@4+3 day_of_month; unknown_value@8+3 day_of_month"},
+	{stdFields | DomL, "", "0 0 WED,xW,15W * *", "unknown_value@4+3 day_of_month; unknown_value@8+2 day_of_month; option_required@11+3 day_of_month DomW"},
+	{stdFields, "", "Hello,H(1,H5 * * * *", "unknown_value@0+5 minute; unknown_value@6+3 minute; unknown_value@10+2 minute"},
+	{stdFields, "", "0 0 HW * H#3", "unknown_value@4+2 day_of_month; unknown_value@9+1 day_of_week weekday; option_required@9+3 day_of_week DowNth"},
+	{stdFields, "", "0 0 * * 5#x,5#", "unknown_value@10+1 day_of_week occurrence; missing_part@14+0 day_of_week occurrence"},
+	{stdFields | DowLast, "", "0 0 * * 5#x", "unknown_value@10+1 day_of_week occurrence"},
+	{hashOption, "", "Hello * * * *", "malformed@0+5 minute"},
+	{hashOption, "", "Hello H/x * * *", "malformed@0+5 minute; hash_key_required@6+3 hour; unknown_value@8+1 hour step"},
+
 	// Extended syntax and H.
 	{extOption, "", "0 0 70,L-40,x * *", "out_of_range@4+2 day_of_month; out_of_range@9+2 day_of_month offset; unknown_value@12+1 day_of_month"},
 	{extOption, "", "0 0 * * x#9", "unknown_value@8+1 day_of_week weekday; out_of_range@10+1 day_of_week occurrence"},

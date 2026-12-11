@@ -307,7 +307,7 @@ func eachItem(field, name string, hashEnabled bool, parse func(item string) erro
 	var starts []int
 	for i, item := range items {
 		var err error
-		if !hashEnabled && strings.HasPrefix(item, "H") {
+		if !hashEnabled && strings.HasPrefix(item, "H") && isHashItem(item) {
 			err = hashOptionError(item)
 		} else {
 			err = parse(item)

@@ -47,7 +47,9 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   line with the spec, the field and what would be valid: `"60 * * * *": minute:
   60 is out of range, valid values are 0 through 59`. Code that looks for the
   old text should use `errors.Is` with a kind; the old text is still in the
-  `Err` of each `ParseError` (#298)
+  `Err` of each `ParseError`. An error no longer asks for a parse option that
+  would not accept the text: `JUL` in the day of month is "not a number", where
+  the old text asked for `DomL` (#298)
 - **Behavior change:** `AnalyzeSpec("").Error` is no longer `ErrEmptySpec`
   itself. `errors.Is(err, ErrEmptySpec)` matches it, and now matches the error
   from `Parse("")` too (#298)
