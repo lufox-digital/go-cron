@@ -38,10 +38,14 @@ const (
 
 	clauseRepeat clauseKind = "interval"
 	clauseOrigin clauseKind = "start"
+	clauseZone   clauseKind = "time zone"
 )
 
 // clock is a time of the day.
 type clock struct{ hour, minute, second int }
+
+// wordFrom leads to where a repeat counts from, and to the months of a shift.
+const wordFrom = "from"
 
 // item is a part of a cron field, and the words that stand for it.
 type item struct {
@@ -73,12 +77,11 @@ type reader struct {
 func read(text string) (*phrase, error) {
 	prefix := zonePrefix.FindString(text)
 	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, len(prefix))}
-	if prefix != "" {
-		_, zone, _ := strings.Cut(prefix, "=")
-		r.zone = strings.TrimSpace(zone)
+	if err := r.prefixZone(prefix); err != nil {
+		return nil, err
 	}
-	for len(r.clauses) == 0 || r.pos < len(r.words) {
-		if len(r.clauses) > 0 {
+	for r.isOpen() || r.pos < len(r.words) {
+		if r.pos > 0 {
 			r.take(",")
 		}
 		start := r.pos
@@ -91,6 +94,12 @@ func read(text string) (*phrase, error) {
 		}
 	}
 	return &r.phrase, nil
+}
+
+// isOpen reports whether the text says nothing about times or days yet.
+func (r *reader) isOpen() bool {
+	_, zone := r.clauses[clauseZone]
+	return len(r.clauses) == 0 || zone && len(r.clauses) == 1
 }
 
 // splitWords returns the words of text from off on.
@@ -179,8 +188,13 @@ func (r *reader) clause() (clauseKind, error) {
 		return clauseTime, r.times()
 	case "in":
 		r.pos++
-		return clauseMonth, r.months()
-	case "starting", "from":
+		if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
+			return clauseMonth, r.months()
+		}
+		return clauseZone, r.zoneClause()
+	case "utc":
+		return clauseZone, r.zoneClause()
+	case "starting", wordFrom:
 		if r.repeat == nil {
 			return "", r.unexpected()
 		}
@@ -193,6 +207,9 @@ func (r *reader) clause() (clauseKind, error) {
 	}
 	if _, ok := adverbs[r.next(0)]; ok {
 		return clauseRepeat, r.every()
+	}
+	if r.cityWords() > 0 {
+		return clauseZone, r.zoneClause()
 	}
 	return clauseDays, r.days()
 }
@@ -470,8 +487,8 @@ func nameIndex(names []string, name string) (int, bool) {
 // words that mean something in a schedule, besides names.
 var knownWords = []string{
 	"and", "at", "am", "daily", "each", "epoch", "every", "from", "in", "last", "midnight", "nearest", "noon", "of",
-	"on", "other", "over", "past", "pm", "scheduling", "started", "starting", "the", "through", "thru", "to", "top",
-	"unix", "weekday", "weekdays", "weekend", "weekends", "when", ",",
+	"on", "other", "over", "past", "pm", "scheduling", "started", "starting", "the", "through", "thru", "time", "to", "top",
+	"unix", "utc", "weekday", "weekdays", "weekend", "weekends", "when", ",",
 }
 
 // isKnown reports whether a word can be in a schedule.
