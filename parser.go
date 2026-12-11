@@ -1866,7 +1866,7 @@ func mustParseInt(expr string) (uint, error) {
 		switch {
 		case expr == "":
 			kind = ErrMissingPart
-		case strings.Trim(expr, "+-0123456789") != "": // Atoi reads no further than the digit that is too many
+		case strings.Trim(expr[1:], "0123456789") != "": // Atoi reads no further than the digit that is too many
 		case errors.Is(err, strconv.ErrRange) && expr[0] == '-':
 			kind = ErrNegative
 		case errors.Is(err, strconv.ErrRange):
