@@ -37,8 +37,21 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   hour range wraps past midnight on a day that is not every day, where it
   names two schedules for the night into the next day when they are exact
   (#205)
+- The error from `Parse` lists everything that is wrong with a spec, as
+  `*ParseErrors`: the kind of each mistake, its field, the wrong text and where
+  it is in the spec, and the valid values. `errors.Is` finds each kind, such as
+  `ErrOutOfRange` (#298)
 
 ### Changed
+- **Behavior change:** the text of every parse error is different. It is one
+  line with the spec, the field and what would be valid: `"60 * * * *": minute:
+  60 is out of range, valid values are 0 through 59`. Code that looks for the
+  old text should use `errors.Is` with a kind; the old text is still in the
+  `Err` of each `ParseError` (#298)
+- **Behavior change:** `AnalyzeSpec("").Error` is no longer `ErrEmptySpec`
+  itself. `errors.Is(err, ErrEmptySpec)` matches it, and now matches the error
+  from `Parse("")` too (#298)
+- The error from `ParseUnion` quotes the spec once, not twice (#298)
 - Describing a spec with a written zone loads the zone once, not three times,
   and `AnalyzeSpec` loads it twice, not five times: both take about 60% less
   time for such a spec
