@@ -508,6 +508,9 @@ func (e *ParseError) message() string {
 	if text, ok := messages[e.Kind]; ok {
 		return text(e)
 	}
+	if e.Err != nil {
+		return e.Err.Error() // a kind from another package
+	}
 	return string(e.Kind)
 }
 

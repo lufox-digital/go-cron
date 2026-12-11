@@ -143,6 +143,14 @@ type ScheduleParser interface {
 	Parse(spec string) (Schedule, error)
 }
 
+// NamedParser is an optional interface for a ScheduleParser that can use the
+// name of a job as the hash key of an H expression, as Parser does.
+type NamedParser interface {
+	ScheduleParser
+	// ParseNamed parses spec for the job called name, which is not empty.
+	ParseNamed(spec, name string) (Schedule, error)
+}
+
 // Job is an interface for submitted cron jobs.
 type Job interface {
 	Run()
@@ -845,11 +853,11 @@ func (c *Cron) ValidateSpec(spec string) error {
 	return err
 }
 
-// parseNamed parses spec for the entry called name. With the built-in Parser,
-// the name is the hash key of a spec with an H expression; an unnamed entry
-// uses the parser's own key. Any other ScheduleParser gets Parse: a type
-// assertion on ParseWithHashKey would also match a wrapper that embeds Parser
-// and bypass the wrapper's own Parse.
+// parseNamed parses spec for the entry called name. With the built-in Parser or
+// a NamedParser, the name is the hash key of a spec with an H expression; an
+// unnamed entry uses the parser's own key. Any other ScheduleParser gets Parse:
+// a type assertion on ParseWithHashKey would also match a wrapper that embeds
+// Parser and bypass the wrapper's own Parse.
 func (c *Cron) parseNamed(spec, name string) (Schedule, error) {
 	if name == "" || !containsHashExpr(strings.Fields(spec)) {
 		return c.parser.Parse(spec)
@@ -859,6 +867,8 @@ func (c *Cron) parseNamed(spec, name string) (Schedule, error) {
 		return p.ParseWithHashKey(spec, name)
 	case *Parser:
 		return p.ParseWithHashKey(spec, name)
+	case NamedParser:
+		return p.ParseNamed(spec, name)
 	}
 	return c.parser.Parse(spec)
 }
