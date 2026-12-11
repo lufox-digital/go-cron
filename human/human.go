@@ -79,10 +79,11 @@ func (p Parser) englishSpec(text string) (string, error) {
 		return "", oneError(text, span{}, ErrNoStandardFields,
 			"English schedules need a parser with the fields minute, hour, day of the month, month and day of the week")
 	}
-	prefix := zonePrefix.FindString(text)
-	word := strings.Fields(text[len(prefix):])[0]
-	off := len(prefix) + strings.Index(text[len(prefix):], word)
-	return "", oneError(text, span{off, len(word)}, ErrUnknownWord, "%q is not a word for a schedule", word)
+	ph, err := read(text)
+	if err != nil {
+		return "", err
+	}
+	return p.specFor(ph)
 }
 
 // zonePrefix matches a time zone in front of a text.
