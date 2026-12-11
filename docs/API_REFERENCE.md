@@ -1933,7 +1933,7 @@ parser := cron.NewParser(
 func (p Parser) Parse(spec string) (Schedule, error)
 ```
 
-Parse returns a Schedule from a cron spec or error if invalid. The error is a [`*ParseErrors`](#parseerrors), which lists everything that is wrong with the spec.
+Parse returns a Schedule from a cron spec or error if invalid. The error is a [`*ParseErrors`](#parseerrors), which lists every error the parser can find in the spec.
 
 A range cannot start with `*` or `?`: `0 *-5 * * *` returns `"0 *-5 * * *": hour: "*" cannot start a range`. robfig/cron reads such a range as the wildcard alone.
 
@@ -2734,8 +2734,8 @@ scheduler's zone.
 type ParseErrors []*ParseError
 ```
 
-ParseErrors lists what is wrong with a spec. `Parse`, and every function that
-returns its error, returns it as `*ParseErrors`:
+ParseErrors lists what is wrong with a spec. `Parse` returns it as
+`*ParseErrors`. Other functions may wrap it, so look for it with `errors.As`:
 
 ```go
 _, err := cron.ParseStandard("60 * 32 13 *")
@@ -2778,7 +2778,7 @@ type ParseError struct {
     MinInterval time.Duration  // the shortest interval the parser accepts
     Part        string         // "start", "end", "step", "weekday", "occurrence" or "offset"
     Month       string         // the month field, for ErrNeverOccurs
-    Options     []string       // the parse options that accept Got
+    Options     []string       // the parse options that Got needs
     Err         error          // the cause
 }
 ```
@@ -2814,7 +2814,7 @@ if errors.Is(err, cron.ErrOutOfRange) { ... }
 | `ErrDurationInvalid` | `duration_invalid` | `@every 5 minutes` |
 | `ErrIntervalTooShort` | `interval_too_short` | `@every 10ms` |
 | `ErrOptionRequired` | `option_required` | `0 0 L * *` without `DomL` |
-| `ErrHashKeyRequired` | `hash_key_required` | `H * * * *` without a hash key |
+| `ErrHashKeyRequired` | `hash_key_required` | `H * * * *` with `Hash` and no hash key |
 | `ErrNeverOccurs` | `never_occurs` | `0 0 31 2 *` with `StrictDays` |
 | `ErrOutOfRange` | `out_of_range` | `60 * * * *` |
 | `ErrReversedRange` | `reversed_range` | `0 0 1 1 * 2030-2020` with `Year` |

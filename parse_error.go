@@ -13,7 +13,8 @@ import (
 	"time"
 )
 
-// ParseErrors lists what is wrong with a spec. Parse returns it as *ParseErrors:
+// ParseErrors lists what is wrong with a spec. Parse returns it as
+// *ParseErrors, and other functions may wrap it:
 //
 //	var errs *cron.ParseErrors
 //	if errors.As(err, &errs) {
@@ -74,7 +75,7 @@ type ParseError struct {
 	Part string
 	// Month is the month field of a spec whose day of the month never occurs.
 	Month string
-	// Options names the parse options that accept the text, such as "DomL".
+	// Options names the parse options that the text needs, such as "DomL".
 	Options []string
 	// Err is the cause. Parse always sets it.
 	Err error
@@ -425,7 +426,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 	},
 	ErrFieldCount: fieldCountMessage,
 	ErrYearNotRecognized: func(e *ParseError) string {
-		return fmt.Sprintf("%q is not a year, expected 100 or more", e.Got)
+		return fmt.Sprintf("%q is not a year, expected %d or more", e.Got, minWrittenYear)
 	},
 	ErrTimeZoneInvalid: func(e *ParseError) string {
 		if cause := errors.Unwrap(e.Err); cause != nil {
@@ -451,7 +452,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 		return fmt.Sprintf("%q matches no day when the month is %q", e.Got, e.Month)
 	},
 	ErrOutOfRange: func(e *ParseError) string {
-		if e.Field == fieldNames[5] && e.Part != partOccurrence {
+		if e.Field == fieldNames[5] && e.names {
 			return e.Got + " is out of range, valid values are SUN through SAT" // 0 and 7 are both Sunday
 		}
 		return fmt.Sprintf("%s is out of range, valid values are %d through %d", e.Got, e.Min, e.Max)

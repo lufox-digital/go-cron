@@ -37,7 +37,7 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   hour range wraps past midnight on a day that is not every day, where it
   names two schedules for the night into the next day when they are exact
   (#205)
-- The error from `Parse` lists everything that is wrong with a spec, as
+- The error from `Parse` lists every error the parser can find in a spec, as
   `*ParseErrors`: the kind of each mistake, its field, the wrong text and where
   it is in the spec, and the valid values. `errors.Is` finds each kind, such as
   `ErrOutOfRange` (#298)

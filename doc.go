@@ -378,8 +378,8 @@ shifted by the length of the gap (2:30 runs at 3:30).
 
 # Parse errors
 
-The error for a spec that does not parse lists everything that is wrong with
-the spec: the kind of mistake, the field, the wrong text and where it is.
+The error for a spec that does not parse lists every error the parser can find
+in it: the kind of mistake, the field, the wrong text and where it is.
 
 	var errs *cron.ParseErrors
 	if errors.As(err, &errs) {

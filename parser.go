@@ -464,7 +464,7 @@ func zoneError(kind ParseKindError, spec, tzName string, err error) error {
 
 // Parse returns a new crontab schedule representing the given spec.
 // If the spec is not valid, the error is a *ParseErrors, which lists
-// everything that is wrong with it.
+// every error that Parse can find in it.
 // It accepts crontab specs and features configured by NewParser.
 //
 // If caching is enabled via WithCache(), repeated calls with the same spec
@@ -551,7 +551,7 @@ func (p Parser) parse(spec string) (Schedule, error) {
 func (p Parser) scheduleFields(fields []string, yearField string) (*SpecSchedule, []*ParseError) {
 	hashEnabled := p.options&Hash != 0
 	errs := p.missingHashKey(fields)
-	hasKey := len(errs) == 0
+	needsKey := len(errs) > 0
 
 	field := func(i int, r bounds) uint64 {
 		bits, err := getFieldWithHash(fields[i], p.fieldBounds(r), p.hashKey, hashEnabled)
@@ -596,7 +596,7 @@ func (p Parser) scheduleFields(fields []string, yearField string) (*SpecSchedule
 
 	// Days that could not be read, or that a missing hash key would choose,
 	// are not known to be wrong together.
-	if p.options&StrictDays != 0 && hasKey && len(errs) == before {
+	if p.options&StrictDays != 0 && len(errs) == before && (!needsKey || !containsHashExpr(fields[3:])) {
 		errs = appendFieldErrors(errs, neverOccurs(s, fields), fieldNames[3])
 	}
 	return s, errs
@@ -987,10 +987,10 @@ func extractOptionalYearField(fields []string, options ParseOption) (remainingFi
 		lastField := fields[len(fields)-1]
 		if !looksLikeYear(lastField) {
 			e := newParseError(ErrYearNotRecognized, lastField,
-				fmt.Errorf("last field %q does not appear to be a year (expected value >= 100)", lastField))
+				fmt.Errorf("last field %q does not appear to be a year (expected value >= %d)", lastField, minWrittenYear))
 			e.Field = fieldYear
 			if _, err := mustParseInt(lastField); errors.Is(err, ErrOutOfRange) { // too large for an int
-				e.Kind, e.Min, e.Max = ErrOutOfRange, YearBase, YearMax
+				e.Kind, e.Min, e.Max = ErrOutOfRange, minWrittenYear, YearMax
 			}
 			return nil, "", e
 		}
@@ -1059,7 +1059,7 @@ func FullParser() Parser {
 // standardSpec (https://en.wikipedia.org/wiki/Cron). It requires 5 entries
 // representing: minute, hour, day of month, month and day of week, in that
 // order. If the spec is not valid, the error is a *ParseErrors, which lists
-// everything that is wrong with it.
+// every error that ParseStandard can find in it.
 //
 // It accepts
 //   - Standard crontab specs, e.g. "* * * * ?"
@@ -1328,7 +1328,9 @@ func parseWeekday(text, expr string, r bounds) (uint, error) {
 	case err != nil:
 		err = withCause(err, "invalid weekday", expr)
 	case weekday < r.min || weekday > r.max:
-		err = newParseError(ErrOutOfRange, text, fmt.Errorf("weekday %d out of range [%d,%d] in %q", weekday, r.min, r.max, expr))
+		e := newParseError(ErrOutOfRange, text, fmt.Errorf("weekday %d out of range [%d,%d] in %q", weekday, r.min, r.max, expr))
+		e.names = true
+		err = e
 	default:
 		return weekday, nil
 	}
@@ -1556,6 +1558,9 @@ func parseBound(text, part, expr string, r bounds) (uint, error) {
 		err = newParseError(ErrOutOfRange, text, fmt.Errorf("%s of range (%d) above maximum (%d): %q", which, v, r.max, expr))
 	default:
 		return v, nil
+	}
+	if e, ok := errors.AsType[*ParseError](err); ok {
+		e.names = r.names != nil
 	}
 	return 0, withLimits(err, part, r.min, r.max)
 }

@@ -425,6 +425,9 @@ func writtenPlaces(options ParseOption, n int) ParseOption {
 	}
 }
 
+// minWrittenYear is the smallest number that YearOptional reads as a year.
+const minWrittenYear = 100
+
 // looksLikeYear returns true if the field appears to be a year value or year expression.
 // A field "looks like a year" if it contains a number >= 100, which distinguishes it
 // from seconds (0-59), minutes (0-59), hours (0-23), days (1-31), months (1-12), dow (0-7).
@@ -437,7 +440,7 @@ func looksLikeYear(field string) bool {
 	for _, part := range strings.FieldsFunc(field, func(r rune) bool {
 		return r == ',' || r == '-' || r == '/'
 	}) {
-		if year, err := strconv.Atoi(part); err == nil && year >= 100 {
+		if year, err := strconv.Atoi(part); err == nil && year >= minWrittenYear {
 			return true
 		}
 	}

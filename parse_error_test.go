@@ -383,6 +383,7 @@ var parseErrorList = []struct {
 
 	// Days that never occur.
 	{strictDays, "", "0 0 31 2 *", "never_occurs@4+2 day_of_month"},
+	{strictDays | Hash, "", "0 H 31 2 *", "hash_key_required@2+1 hour; never_occurs@4+2 day_of_month"},
 	{strictDays, "", "60 0 31 2 *", "out_of_range@0+2 minute; never_occurs@5+2 day_of_month"},
 	{strictDays, "", "0 0 31 2 9", "out_of_range@9+1 day_of_week"},
 }
@@ -506,8 +507,10 @@ func TestParseErrorText(t *testing.T) {
 		{stdFields | LenientSteps, "", "*/99999999999999999999 * * * *", `"*/99999999999999999999 * * * *": minute: step 99999999999999999999 is too large`},
 		{Descriptor, "", "60 * * * *", `"60 * * * *": the parser accepts only descriptors such as @daily`},
 		{Descriptor, "", "TZ=UTC", `"TZ=UTC": the parser accepts only descriptors such as @daily`},
-		{yearOption, "", "0 0 1 1 * 99999999999999999999", `"0 0 1 1 * 99999999999999999999": year: 99999999999999999999 is out of range, valid values are 1 through 2147483647`},
+		{yearOption, "", "0 0 1 1 * 99999999999999999999", `"0 0 1 1 * 99999999999999999999": year: 99999999999999999999 is out of range, valid values are 100 through 2147483647`},
 		{stdFields, "", "* * * * 8", `"* * * * 8": day of the week: 8 is out of range, valid values are SUN through SAT`},
+		{hashOption, "k", "0 0 * * H(0-8)", `"0 0 * * H(0-8)": day of the week: 8 is out of range, valid values are 0 through 7`},
+		{stdFields, "", "0 0 * * 99999999999999999999", `"0 0 * * 99999999999999999999": day of the week: 99999999999999999999 is out of range, valid values are SUN through SAT`},
 		{extOption, "", "0 0 * * 8#1", `"0 0 * * 8#1": day of the week: 8 is out of range, valid values are SUN through SAT`},
 		{extOption, "", "0 0 * * 5#6", `"0 0 * * 5#6": day of the week: 6 is out of range, valid values are 1 through 5`},
 		{yearOption, "", "0 0 1 1 * 2030-2020", `"0 0 1 1 * 2030-2020": year: 2030-2020 ends before it starts`},
@@ -575,6 +578,13 @@ type specParser struct{}
 
 func (specParser) Parse(string) (Schedule, error) { return nil, errors.New("no") }
 
+// otherSpecParser is a ScheduleParser whose errors are about another spec.
+type otherSpecParser struct{}
+
+func (otherSpecParser) Parse(string) (Schedule, error) {
+	return nil, &ParseErrors{{Kind: ErrEmpty, Spec: "y"}}
+}
+
 func TestParseErrorCallers(t *testing.T) {
 	_, err := ParseUnion(NewParser(stdFields), "* * * * *", "61 * * * *")
 	if want := `cron: union spec 1: "61 * * * *": minute: 61 is out of range, valid values are 0 through 59`; err == nil || err.Error() != want {
@@ -583,6 +593,11 @@ func TestParseErrorCallers(t *testing.T) {
 	_, err = ParseUnion(specParser{}, "x")
 	if want := `cron: union spec 0 "x": no`; err == nil || err.Error() != want {
 		t.Errorf("ParseUnion with a custom parser:\n got %v\nwant %s", err, want)
+	}
+
+	_, err = ParseUnion(otherSpecParser{}, "x")
+	if want := `cron: union spec 0 "x": "y": the spec is empty`; err == nil || err.Error() != want {
+		t.Errorf("ParseUnion with another spec's error:\n got %v\nwant %s", err, want)
 	}
 
 	// A cached spec's zone can stop loading.
