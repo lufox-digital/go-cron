@@ -536,6 +536,8 @@ func TestParseErrorText(t *testing.T) {
 		{hashOption, "k", "H(1 * * * *", `"H(1 * * * *": minute: "H(1" is not a valid H expression`},
 		{extOption, "", "0 0 Lx * *", `"0 0 Lx * *": day of the month: "Lx" is not a valid L expression`},
 		{stdFields, "", "\x1b * * * *", `"\x1b * * * *": minute: "\x1b" is not a number`},
+		{stdFields, "", "99999999999999999999\x1b * * * *", `"99999999999999999999\x1b * * * *": minute: "99999999999999999999\x1b" is not a number`},
+		{stdFields, "", "*/-99999999999999999999\x1b * * * *", `"*/-99999999999999999999\x1b * * * *": minute: "-99999999999999999999\x1b" is not a number`},
 	}
 	for _, tt := range tests {
 		_, err := NewParser(tt.options).WithHashKey(tt.hashKey).Parse(tt.spec)
