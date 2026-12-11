@@ -42,19 +42,20 @@ const (
 
 var units = []string{unitSecond, unitMinute, unitHour, unitDay, unitWeek, unitMonth, unitYear}
 
-const (
-	day  = 24 * time.Hour
-	week = 7 * day
-)
-
-// durations has the units of a fixed length, longest first. A week is not
-// among them, as only one is a unit of its own: 2 weeks are 14 days.
-var durations = []struct {
-	unit   string
-	length time.Duration
-}{
-	{unitDay, day}, {unitHour, time.Hour}, {unitMinute, time.Minute}, {unitSecond, time.Second},
+// unitLengths has how long a unit is, at most.
+var unitLengths = map[string]time.Duration{
+	unitSecond: time.Second,
+	unitMinute: time.Minute,
+	unitHour:   time.Hour,
+	unitDay:    24 * time.Hour,
+	unitWeek:   7 * 24 * time.Hour,
+	unitMonth:  31 * 24 * time.Hour,
+	unitYear:   366 * 24 * time.Hour,
 }
+
+// wholeUnits are the units that a duration is turned into, longest first. A
+// week is not among them, as only one is a unit of its own: 2 weeks are 14 days.
+var wholeUnits = []string{unitDay, unitHour, unitMinute, unitSecond}
 
 // wholes has the unit that a unit starts over in, and how many fill it. No
 // number of days fills every month.
@@ -160,7 +161,7 @@ func (r *reader) amount() (*repeat, error) {
 			return nil, r.unexpected()
 		}
 	}
-	if err := r.checkAmount(n, r.words[start].at, int(math.MaxInt64/unitLength(unit))); err != nil {
+	if err := r.checkAmount(n, r.words[start].at, int(math.MaxInt64/unitLengths[unit])); err != nil {
 		return nil, err
 	}
 	return newRepeat(n, unit), nil
@@ -180,22 +181,6 @@ func (r *reader) checkAmount(n int, s span, most int) error {
 	return nil
 }
 
-// unitLength returns how long a unit is at most.
-func unitLength(unit string) time.Duration {
-	switch unit {
-	case unitWeek:
-		return week
-	case unitMonth, unitYear:
-		return 366 * day
-	}
-	for _, d := range durations {
-		if d.unit == unit {
-			return d.length
-		}
-	}
-	return 0
-}
-
 // newRepeat returns the repeat for n units.
 func newRepeat(n int, unit string) *repeat {
 	switch {
@@ -204,17 +189,17 @@ func newRepeat(n int, unit string) *repeat {
 	case unit == unitYear:
 		return &repeat{n: 12 * n, unit: unitMonth}
 	case unit == unitWeek && n == 1:
-		return &repeat{n: 1, unit: unitWeek, duration: week}
+		return &repeat{n: 1, unit: unitWeek, duration: unitLengths[unitWeek]}
 	default:
-		return newDuration(time.Duration(n) * unitLength(unit))
+		return newDuration(time.Duration(n) * unitLengths[unit])
 	}
 }
 
 // newDuration returns the repeat for a duration.
 func newDuration(length time.Duration) *repeat {
-	for _, d := range durations {
-		if length%d.length == 0 {
-			return &repeat{n: int(length / d.length), unit: d.unit, duration: length}
+	for _, unit := range wholeUnits {
+		if l := unitLengths[unit]; length%l == 0 {
+			return &repeat{n: int(length / l), unit: unit, duration: length}
 		}
 	}
 	return &repeat{duration: length}

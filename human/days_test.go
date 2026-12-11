@@ -47,6 +47,9 @@ func TestEveryDaysErrors(t *testing.T) {
 		{"every 2 days at 9 am and 5 pm", human.ErrMisplacedWord, "at 9 am and 5 pm"},
 		{"every 2 days from Unix epoch at 9 am", human.ErrMisplacedWord, "at 9 am"},
 	})
+	checkErrors(t, cron.StandardParser(), []errorTest{
+		{"every 2 days at 9:00:30 am", cron.ErrOptionRequired, "at 9:00:30 am"},
+	})
 	if spec, err := human.New(cron.StandardParser()).Spec("every 2 days at 9 am"); spec != "" || !errors.Is(err, human.ErrNoCronForm) {
 		t.Errorf("Spec = %q, %v", spec, err)
 	}

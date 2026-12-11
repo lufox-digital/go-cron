@@ -377,9 +377,6 @@ func (r *reader) days() error {
 	if _, ok := dayNumber(r.next(0)); ok {
 		return r.names(fieldDow, &r.dow, dayNumber)
 	}
-	if every {
-		return r.unexpected()
-	}
 	return r.monthDays()
 }
 

@@ -62,6 +62,7 @@ func TestZoneErrors(t *testing.T) {
 		{"TZ=UTC daily New York time", human.ErrMisplacedWord, "New York time"},
 		{"daily UTC New York time", human.ErrMisplacedWord, "New York time"},
 		{"daily New York time, 5 hours", human.ErrMisplacedWord, "5"},
+		{"daily New York time, 5 days behind UTC", human.ErrMisplacedWord, "5"},
 		{"daily, 5 hours behind UTC", human.ErrMisplacedWord, "5"},
 	})
 }

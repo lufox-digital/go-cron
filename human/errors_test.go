@@ -112,6 +112,7 @@ func TestSuggestions(t *testing.T) {
 		"every 5 minuets":   "minutes",
 		"every 5 mniutes":   "minutes",
 		"daily in Jannuary": "January",
+		"daily in Juny":     "", // June or July
 		"dayly":             "daily",
 		"every 30 secnds":   "seconds",
 		"the secnd Friday":  "second",

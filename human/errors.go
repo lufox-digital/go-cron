@@ -86,9 +86,6 @@ func (ph *phrase) wordsFor(e *cron.ParseError) span {
 	if s, ok := ph.fieldWords(e.Field); ok {
 		return s
 	}
-	if s, ok := ph.clauses[clauseZone]; ok && (e.Kind == cron.ErrTimeZoneInvalid || e.Kind == cron.ErrTimeZoneUnknown) {
-		return s
-	}
 	if ph.repeat != nil {
 		return ph.repeat.words
 	}

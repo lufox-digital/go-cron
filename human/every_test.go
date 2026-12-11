@@ -128,6 +128,11 @@ func TestEveryErrors(t *testing.T) {
 		{"every 0s", cron.ErrStepNotPositive, "0s"},
 		{"every 99999999999999999999 minutes", cron.ErrOutOfRange, "99999999999999999999"},
 		{"every 999999999999 weeks", cron.ErrOutOfRange, "999999999999"},
+		{"every 5x", human.ErrUnknownWord, "5x"},
+		{"every month from Unix epoch", human.ErrMisplacedWord, "from Unix epoch"},
+		{"daily from Unix epoch", human.ErrMisplacedWord, "from"},
+		{"at 15 minutes after the hour", human.ErrUnknownWord, "after"},
+		{"at the top of the day", human.ErrMisplacedWord, "day"},
 		{"at 60 minutes past the hour", cron.ErrOutOfRange, "60"},
 	})
 	checkErrors(t, cron.StandardParser(), []errorTest{
