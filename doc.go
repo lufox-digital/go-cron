@@ -390,6 +390,15 @@ in it: the kind of mistake, the field, the wrong text and where it is.
 
 Each kind is also an error for errors.Is, such as cron.ErrOutOfRange.
 
+Detail shows every error at its place:
+
+	60 * 32 13 *
+	|    |  |- month: 13 is out of range, valid values are 1 through 12
+	|    |
+	|    |- day of the month: 32 is out of range, valid values are 1 through 31
+	|
+	|- minute: 60 is out of range, valid values are 0 through 59
+
 # Daylight Saving Time (DST) Handling
 
 This library handles DST transitions as described below. Understanding these edge
