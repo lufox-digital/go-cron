@@ -45,8 +45,13 @@ const (
 // clock is a time of the day.
 type clock struct{ hour, minute, second int }
 
-// wordFrom leads to where a repeat counts from, and to the months of a shift.
-const wordFrom = "from"
+// Words that start a clause, or something in one.
+const (
+	wordEvery    = "every"
+	wordFrom     = "from"
+	wordStarting = "starting"
+	wordUTC      = "utc"
+)
 
 // item is a part of a cron field, and the words that stand for it.
 type item struct {
@@ -72,6 +77,9 @@ type reader struct {
 	phrase
 	words []word
 	pos   int // of the next word
+
+	bare span // a time that could be in the morning or in the evening
+	half bool // a time has "am" or "pm"
 }
 
 // read returns what text, which is in English, says.
@@ -195,14 +203,11 @@ func (r *reader) clause() (clauseKind, error) {
 			return clauseMonth, r.months()
 		}
 		return clauseZone, r.zoneClause()
-	case "utc":
+	case wordUTC:
 		return clauseZone, r.zoneClause()
-	case "starting", wordFrom:
-		if r.repeat == nil {
-			return "", r.unexpected()
-		}
+	case wordStarting, wordFrom:
 		return clauseOrigin, r.origin()
-	case "every":
+	case wordEvery:
 		_, isDay := dayNumber(r.next(1))
 		if !isDay && !slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)) {
 			return clauseRepeat, r.every()
@@ -247,6 +252,9 @@ func (r *reader) times() error {
 	if err := r.list(r.time); err != nil {
 		return err
 	}
+	if r.half && r.bare.n > 0 {
+		return r.bareError(r.bare) // "5:00 and 6:00 pm"
+	}
 	if _, _, _, ok := r.clockFields(); !ok {
 		s := r.since(start)
 		return oneError(r.text, s, ErrNoCronForm, "%q needs more than one schedule, because the minutes differ", r.at(s))
@@ -266,7 +274,7 @@ func (r *reader) time() (bool, error) {
 	case r.take("midnight"):
 		r.clocks = append(r.clocks, clock{})
 		return true, nil
-	case w == "" || w[0] < '0' || w[0] > '9':
+	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w):
 		return false, nil
 	}
 	m := clockPattern.FindStringSubmatch(r.next(0))
@@ -277,11 +285,22 @@ func (r *reader) time() (bool, error) {
 	if !ok {
 		return false, oneError(r.text, s, ErrTimeInvalid, "%q is not a time", r.at(s))
 	}
-	if m[2] == "" && m[4] == "" && half == "" {
-		return false, oneError(r.text, s, ErrTimeInvalid, "%q could be in the morning or in the evening, write \"%[1]s am\" or \"%[1]s pm\"", r.at(s))
+	switch {
+	case m[4] != "" || half != "":
+		r.half = true
+	case m[2] == "":
+		return false, r.bareError(s)
+	case c.hour >= 1 && c.hour <= 12 && r.bare.n == 0:
+		r.bare = s
 	}
 	r.clocks = append(r.clocks, c)
 	return true, nil
+}
+
+// bareError returns the error for a time, at s, that could be one of two.
+func (r *reader) bareError(s span) error {
+	return oneError(r.text, s, ErrTimeInvalid,
+		"%q could be in the morning or in the evening, write \"%[1]s am\" or \"%[1]s pm\"", r.at(s))
 }
 
 // parseClock returns the time for a match of clockPattern and a half of the
@@ -361,7 +380,7 @@ func (r *reader) addItem(field string, to *string, text string, start int) {
 
 // days reads a choice of days.
 func (r *reader) days() error {
-	every := r.take("every")
+	every := r.take(wordEvery)
 	on := !every && r.take("on")
 	start := r.pos
 	switch {
@@ -406,7 +425,7 @@ func (r *reader) monthDays() error {
 	if err != nil || !r.take("of") {
 		return err
 	}
-	r.takeAny("the", "every")
+	r.takeAny("the", wordEvery)
 	if !r.take("month") {
 		return r.unexpected()
 	}
@@ -437,17 +456,30 @@ func (r *reader) monthDay() (bool, error) {
 	return true, nil
 }
 
-var ordinalPattern = regexp.MustCompile(`^(\d+)(?:st|nd|rd|th)$`)
+var ordinalPattern = regexp.MustCompile(`^(\d+)(st|nd|rd|th)$`)
+
+// ordinalNumber returns the number of an ordinal such as "15th".
+func ordinalNumber(low string) (int, bool) {
+	m := ordinalPattern.FindStringSubmatch(low)
+	if len(m) == 0 || m[1] != "0" && m[1][0] == '0' {
+		return 0, false
+	}
+	n := number(m[1])
+	suffix := "th"
+	if tens := n / 10 % 10; tens != 1 && n%10 >= 1 && n%10 <= 3 {
+		suffix = []string{"st", "nd", "rd"}[n%10-1]
+	}
+	return n, m[2] == suffix
+}
 
 // ordinal reads a day of the month such as "15th", and adds it with suffix as
 // the words from start on.
 func (r *reader) ordinal(suffix string, start int) (bool, error) {
-	m := ordinalPattern.FindStringSubmatch(r.next(0))
-	if m == nil {
+	day, ok := ordinalNumber(r.next(0))
+	if !ok {
 		return false, nil
 	}
 	r.pos++
-	day := number(m[1])
 	if day < 1 || day > 31 {
 		return false, &cron.ParseErrors{limitError(r.text, r.words[r.pos-1].at, fieldDom, 1, 31)}
 	}
@@ -489,9 +521,9 @@ func nameIndex(names []string, name string) (int, bool) {
 
 // words that mean something in a schedule, besides names.
 var knownWords = []string{
-	"and", "at", "am", "daily", "each", "epoch", "every", "from", "in", "last", "midnight", "nearest", "noon", "of",
-	"on", "other", "over", "past", "pm", "scheduling", "started", "starting", "the", "through", "thru", "time", "to", "top",
-	"unix", "utc", "weekday", "weekdays", "weekend", "weekends", "when", ",",
+	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", "last", "midnight", "nearest", "noon", "of",
+	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
+	"unix", wordUTC, "weekday", "weekdays", "weekend", "weekends", "when", ",",
 }
 
 // suggestions are the words that a misspelled word is compared with.
@@ -511,6 +543,7 @@ func isKnown(low string) bool {
 	_, day := dayNumber(low)
 	_, month := monthNumber(low)
 	_, unit := unitName(low)
+	_, ordinal := ordinalNumber(low)
 	return day || month || unit || adverbs[low] != "" || slices.Contains(knownWords, low) || slices.Contains(ordinals, low) ||
-		clockPattern.MatchString(low) || ordinalPattern.MatchString(low)
+		ordinal || clockPattern.MatchString(low)
 }

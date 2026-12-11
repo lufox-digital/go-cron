@@ -39,10 +39,14 @@ p := cron.FullParser().WithMinEveryInterval(time.Minute)
 c := cron.New(cron.WithParser(human.New(p)))
 ```
 
+The minimum applies to texts that stand for `@every`, as it does in cron specs:
+"every 7 seconds from Unix epoch" is rejected here, "every 5 seconds" is not.
+
 ## What you can write
 
-Upper and lower case don't matter. The parts of a text can be in any order, each
-of them once.
+Upper and lower case don't matter, except in the name of a time zone that has an
+unusual one, such as "McMurdo", and in a duration such as "1h30m". The parts of a
+text can be in any order, each of them once.
 
 ### Times
 
@@ -56,7 +60,7 @@ of them once.
 | `at 9 am, 1 pm, and 5 pm` | `0 9,13,17 * * *` |
 
 Without a time, a day starts at midnight. "at 9" alone is an error, as it could
-be 9 am or 9 pm. Times such as "9 am and 5:30 pm" need two jobs, because a cron
+be 9 am or 9 pm. So is "at 5:00 and 6:00 pm". Times such as "9 am and 5:30 pm" need two jobs, because a cron
 spec runs at each of its minutes in each of its hours.
 
 ### Days and months
@@ -94,6 +98,8 @@ is an error. Write "mon and fri".
 | `monthly`, `monthly on the 15th` | `0 0 1 * *`, `0 0 15 * *` |
 | `every 2 months` | `0 0 1 */2 *` |
 | `yearly` | `0 0 1 1 *` |
+
+"yearly" with a day needs a month too, as in "yearly on the 15th in June".
 
 Seconds, minutes, hours and months have to come out even: 5 minutes fill an hour
 12 times. 7 minutes don't, so "every 7 minutes" is an error. Say from where it

@@ -833,9 +833,9 @@ func WithPriority(p int) JobOption {
 //	}
 //
 // A spec with H passes without a hash key if the parser is the built-in Parser
-// with the Hash option, because a named job provides the key; it is checked with
-// a stand-in key then. An unnamed job still needs the parser's key, and any other
-// ScheduleParser needs its own key. With StrictDays, a spec whose
+// with the Hash option, or a NamedParser, because a named job provides the key;
+// it is checked with a stand-in key then. An unnamed job still needs the parser's
+// key, and any other ScheduleParser needs its own key. With StrictDays, a spec whose
 // validity depends on the chosen value can pass or fail for another key.
 func (c *Cron) ValidateSpec(spec string) error {
 	if c == nil {
@@ -941,7 +941,7 @@ func (c *Cron) AddOnceJob(spec string, cmd Job, opts ...JobOption) (EntryID, err
 //
 // The name of a named job is the hash key of its H expressions, so named jobs
 // with the same H spec are spread over the field. This needs the built-in
-// Parser; another ScheduleParser gets Parse.
+// Parser or a NamedParser; another ScheduleParser gets Parse.
 //
 // Returns ErrMaxEntriesReached if the maximum entry limit has been reached.
 // Returns ErrDuplicateName if a name is provided and already exists.

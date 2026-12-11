@@ -4,6 +4,8 @@
 package human
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,10 +24,7 @@ const maxCityWords = 4
 
 // findZone returns the name of the time zone called name in the tz database.
 func findZone(name string) (string, bool) {
-	upper, lower := strings.ToUpper(name), strings.ToLower(name)
-	if name == upper || name == lower {
-		name = capitalize(lower)
-	}
+	name = capitalize(name)
 	names := []string{name}
 	if !strings.Contains(name, "/") {
 		names = names[:0]
@@ -41,16 +40,21 @@ func findZone(name string) (string, bool) {
 	return "", false
 }
 
-// capitalize returns name, which is in lower case, with a capital at the start
-// of each word.
+var zoneWord = regexp.MustCompile(`[^/_-]+`)
+
+// capitalize returns name with capitals as in the tz database, which matter on
+// most systems. A word that has both capitals and small letters, such as
+// McMurdo, stays as it is.
 func capitalize(name string) string {
-	text := []byte(name)
-	for i, c := range text {
-		if c >= 'a' && c <= 'z' && (i == 0 || text[i-1] == '/' || text[i-1] == '_') {
-			text[i] = c - 'a' + 'A'
-		}
+	if name == strings.ToUpper(name) {
+		name = strings.ToLower(name)
 	}
-	return string(text)
+	return zoneWord.ReplaceAllStringFunc(name, func(word string) string {
+		if word != strings.ToLower(word) || slices.Contains([]string{"of", "es", "au"}, word) {
+			return word
+		}
+		return strings.ToUpper(word[:1]) + word[1:]
+	})
 }
 
 // unknownZone returns the error for a time zone, at s in text, that isn't one.
@@ -110,7 +114,7 @@ func (r *reader) zoneClause() error {
 	start := r.pos
 	n := r.cityWords()
 	switch {
-	case r.take("utc"):
+	case r.take(wordUTC):
 		r.take("time")
 		r.zone = "UTC"
 		return r.shifts()
@@ -133,18 +137,19 @@ func (r *reader) zoneClause() error {
 // UTC, 4 hours from March to November". The zone itself says that, so it has
 // no effect.
 func (r *reader) shifts() error {
-	for {
+	for first := true; ; first = false {
 		mark := r.pos
 		r.take(",")
-		if !r.shift() {
+		if !r.shift(first) {
 			r.pos = mark
 			return nil
 		}
 	}
 }
 
-// shift reads one shift, and reports whether it did.
-func (r *reader) shift() bool {
+// shift reads one shift, and reports whether it did. Only the ones behind the
+// first can leave out from what the shift is.
+func (r *reader) shift(first bool) bool {
 	r.take("and")
 	same := r.take("the", "same", "as")
 	if !same && !r.hours() {
@@ -152,7 +157,7 @@ func (r *reader) shift() bool {
 	}
 	far := r.takeAny("behind", "ahead") != ""
 	r.take("of")
-	named := r.take("utc") || r.take("the", "scheduler's", "time")
+	named := r.take(wordUTC) || r.take("the", "scheduler's", "time")
 	if n := r.cityWords(); !named && n > 0 {
 		r.pos += n + 1 // and "time"
 		named = true
@@ -163,7 +168,7 @@ func (r *reader) shift() bool {
 	if season {
 		r.pos += 4
 	}
-	return far || season || same && named
+	return named && (far || same) || season && !first
 }
 
 // hours reads "5 hours", "30 minutes" or "5 hours 30 minutes", and reports

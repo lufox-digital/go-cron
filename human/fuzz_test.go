@@ -18,6 +18,7 @@ func FuzzParse(f *testing.F) {
 		"every 5 minutes", "every 7 minutes, starting over each hour", "every 1h30m from Unix epoch",
 		"every 2 days at 9 am", "every 18 months", "monthly on the 15th", "at 15 minutes past the hour",
 		"at 9 am every day New York time, 5 hours behind UTC, 4 hours from March to November",
+		"yearly, starting over each year", "every second on Friday", "every 250ms from Unix epoch", "at 5:00 and 6:00 pm",
 		// odd characters
 		"every 5 minuteſ", "evry – 5", "daily \xff", "İ daily", "daily\x00", "every 9223372036854775807 minutes",
 	} {

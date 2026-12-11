@@ -18,9 +18,10 @@ import (
 // minutes are 2 hours.
 type repeat struct {
 	n        int
-	unit     string        // empty if not even a second comes out whole
+	unit     string
 	duration time.Duration // 0 for months
 	minute   int           // the minute of the hour, for hours
+	past     bool          // "past the hour", which has nothing to count from
 	origin   string        // the descriptor for an interval, or originRestart
 	words    span          // without the origin
 }
@@ -100,10 +101,10 @@ func (r *reader) minutePast() (bool, error) {
 			return false, r.unexpected()
 		}
 	}
-	if r.takeAny("the", "every") == "" || !r.take(unitHour) {
+	if r.takeAny("the", wordEvery) == "" || !r.take(unitHour) {
 		return false, r.unexpected()
 	}
-	r.repeat = &repeat{n: 1, unit: unitHour, duration: time.Hour, minute: minute, words: r.since(start)}
+	r.repeat = &repeat{n: 1, unit: unitHour, duration: time.Hour, minute: minute, past: true, words: r.since(start)}
 	return true, nil
 }
 
@@ -130,22 +131,17 @@ func (r *reader) amount() (*repeat, error) {
 		r.pos++
 		return newRepeat(1, unit), nil
 	}
-	r.take("every")
+	r.take(wordEvery)
 	start := r.pos
 	n, counted := 1, true
 	switch w := r.next(0); {
 	case r.take("other"):
-		n = 2
+		n, counted = 2, false
 	case isNumber(w):
 		r.pos++
 		n = number(w)
 	case w != "" && w[0] >= '0' && w[0] <= '9':
-		d, err := time.ParseDuration(w)
-		if err != nil {
-			return nil, r.unexpected()
-		}
-		r.pos++
-		return newDuration(d), r.checkAmount(int(min(d, 1)), r.words[start].at, 1)
+		return r.duration()
 	default:
 		counted = false
 	}
@@ -154,17 +150,37 @@ func (r *reader) amount() (*repeat, error) {
 		return nil, r.unexpected()
 	}
 	r.pos++
-	if !counted && unit == unitSecond {
-		// "every second Friday" is not every second.
-		_, isUnit := unitName(r.next(0))
-		if _, isDay := dayNumber(r.next(0)); isDay || isUnit {
-			return nil, r.unexpected()
-		}
+	if !counted && unit == unitSecond && !r.isClauseEnd() {
+		return nil, r.unexpected() // "every second Friday" is not every second
 	}
 	if err := r.checkAmount(n, r.words[start].at, int(math.MaxInt64/unitLengths[unit])); err != nil {
 		return nil, err
 	}
 	return newRepeat(n, unit), nil
+}
+
+// duration reads a duration such as 1h30m.
+func (r *reader) duration() (*repeat, error) {
+	s := r.words[r.pos].at
+	d, err := time.ParseDuration(r.at(s)) // as it is written: M is not m
+	if err != nil {
+		return nil, r.unexpected()
+	}
+	r.pos++
+	if d%time.Second != 0 {
+		return nil, oneError(r.text, s, ErrNoCronForm, "%q is not a whole number of seconds", r.at(s))
+	}
+	return newDuration(d), r.checkAmount(int(min(d, 1)), s, 1)
+}
+
+// isClauseEnd reports whether the next word starts a clause, whatever comes
+// before it, or there is none.
+func (r *reader) isClauseEnd() bool {
+	mark := r.pos
+	defer func() { r.pos = mark }()
+	r.take(",")
+	return r.cityWords() > 0 ||
+		slices.Contains([]string{"", "at", wordEvery, wordFrom, "in", "on", wordStarting, wordUTC}, r.next(0))
 }
 
 // checkAmount returns the error for a number of units, at s, that is not from 1
@@ -195,30 +211,31 @@ func newRepeat(n int, unit string) *repeat {
 	}
 }
 
-// newDuration returns the repeat for a duration.
+// newDuration returns the repeat for a duration of whole seconds.
 func newDuration(length time.Duration) *repeat {
-	for _, unit := range wholeUnits {
-		if l := unitLengths[unit]; length%l == 0 {
-			return &repeat{n: int(length / l), unit: unit, duration: length}
-		}
-	}
-	return &repeat{duration: length}
+	unit := wholeUnits[slices.IndexFunc(wholeUnits, func(unit string) bool {
+		return length%unitLengths[unit] == 0
+	})]
+	return &repeat{n: int(length / unitLengths[unit]), unit: unit, duration: length}
 }
 
 // origin reads from where the repeat counts.
 func (r *reader) origin() error {
 	start, rep := r.pos, r.repeat
+	if rep == nil || rep.past {
+		return r.unexpected()
+	}
 	switch {
-	case r.take("starting", "over", "each"):
+	case r.take(wordStarting, "over", "each"):
 		if unit, ok := unitName(r.next(0)); !ok || unit != wholes[rep.unit].unit {
 			return r.unexpected()
 		}
 		r.pos++
 		rep.origin = originRestart
 		return nil
-	case r.take("from", "when", "scheduling", "started"):
+	case r.take(wordFrom, "when", "scheduling", "started"):
 		rep.origin = "@every_start"
-	case r.take("from", "unix", "epoch"):
+	case r.take(wordFrom, "unix", "epoch"):
 		rep.origin = "@every_aligned"
 	default:
 		r.pos++
@@ -256,9 +273,7 @@ func (rep *repeat) isEven() bool {
 	case rep.n == 1:
 		return true
 	case rep.origin == originRestart:
-		return rep.n < size
-	case rep.unit == unitDay, rep.unit == "":
-		return false
+		return rep.n < size || rep.isYearly()
 	default:
 		return rep.n <= size && size%rep.n == 0
 	}
@@ -290,7 +305,7 @@ func (ph *phrase) repeatFields(f fields) (fields, error) {
 			f.dom = starOr(f.dom, "1")
 		}
 		switch {
-		case rep.n == wholes[unitMonth].size:
+		case rep.isYearly():
 			f.month = starOr(f.month, "1")
 		case rep.n > 1:
 			f.month = step
@@ -309,7 +324,17 @@ func (ph *phrase) checkRepeat() error {
 			return oneError(ph.text, s, ErrMisplacedWord, "%q does not go with %q", ph.at(s), ph.at(ph.repeat.words))
 		}
 	}
+	days, hasDays := ph.clauses[clauseDays]
+	if hasDays && ph.month == "" && ph.repeat.isYearly() {
+		// The last day of January, or of the year?
+		return oneError(ph.text, days, ErrMissingWord, "%q needs a month to go with %q", ph.at(days), ph.at(ph.repeat.words))
+	}
 	return nil
+}
+
+// isYearly reports whether rep is once a year.
+func (rep *repeat) isYearly() bool {
+	return rep.unit == unitMonth && rep.n == wholes[unitMonth].size
 }
 
 // goesWithRepeat reports whether a clause of ph goes with its repeat.
@@ -332,7 +357,7 @@ func (ph *phrase) goesWithRepeat(kind clauseKind) bool {
 		case clauseDays:
 			return ph.dom != "" || counted
 		case clauseMonth:
-			return rep.n == 1 || rep.n == wholes[unitMonth].size
+			return rep.n == 1 || rep.isYearly()
 		default:
 			return true
 		}
@@ -370,12 +395,8 @@ func (ph *phrase) unevenError() error {
 
 // article returns unit with "a" or "an" in front.
 func article(unit string) string {
-	switch unit {
-	case "":
-		return "a second"
-	case unitHour:
-		return "an hour"
-	default:
-		return "a " + unit
+	if unit == unitHour {
+		return "an " + unit
 	}
+	return "a " + unit
 }
