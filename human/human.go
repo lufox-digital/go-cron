@@ -52,7 +52,8 @@ func (p Parser) ParseNamed(text, name string) (cron.Schedule, error) {
 }
 
 // Spec returns the cron spec that text stands for, such as "0 18 * * 1-5" for
-// "weekdays at 6pm". It returns a cron spec as it is.
+// "weekdays at 6pm". It returns a cron spec as it is. "Every 2 days at 9 am"
+// has no cron spec, which is an error.
 func (p Parser) Spec(text string) (string, error) {
 	_, err := p.cron.Parse(text)
 	if err == nil {
@@ -61,29 +62,36 @@ func (p Parser) Spec(text string) (string, error) {
 	if looksLikeCron(text) {
 		return "", err
 	}
-	return p.englishSpec(text)
+	ph, err := p.read(text)
+	if err != nil {
+		return "", err
+	}
+	return p.specFor(ph)
 }
 
 // english is Parse for a text in English.
 func (p Parser) english(text string) (cron.Schedule, error) {
-	spec, err := p.englishSpec(text)
+	ph, err := p.read(text)
+	if err != nil {
+		return nil, err
+	}
+	if ph.repeat.isCountedDays() && len(ph.clocks) > 0 {
+		return p.everyDays(ph)
+	}
+	spec, err := p.specFor(ph)
 	if err != nil {
 		return nil, err
 	}
 	return p.cron.Parse(spec)
 }
 
-// englishSpec is Spec for a text in English.
-func (p Parser) englishSpec(text string) (string, error) {
+// read returns what text, which is in English, says.
+func (p Parser) read(text string) (*phrase, error) {
 	if !p.plain.ok {
-		return "", oneError(text, span{}, ErrNoStandardFields,
+		return nil, oneError(text, span{}, ErrNoStandardFields,
 			"English schedules need a parser with the fields minute, hour, day of the month, month and day of the week")
 	}
-	ph, err := read(text)
-	if err != nil {
-		return "", err
-	}
-	return p.specFor(ph)
+	return read(text)
 }
 
 // zonePrefix matches a time zone in front of a text.

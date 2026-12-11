@@ -40,7 +40,11 @@ func (p Parser) zonelessSpec(ph *phrase) (string, error) {
 	if err := ph.checkRepeat(); err != nil {
 		return "", err
 	}
-	if ph.repeat.isInterval() {
+	if ph.repeat.isCountedDays() && len(ph.clocks) > 0 {
+		s := ph.repeat.words
+		return "", oneError(ph.text, s, ErrNoCronForm, "%q at a time of the day has no cron spec", ph.at(s))
+	}
+	if ph.repeat.isInterval() || ph.repeat.isCountedDays() {
 		return ph.repeat.interval(), nil
 	}
 	f := fields{dom: cmp.Or(ph.dom, "*"), month: cmp.Or(ph.month, "*"), dow: cmp.Or(ph.dow, "*")}

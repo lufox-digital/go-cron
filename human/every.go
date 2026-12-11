@@ -4,6 +4,7 @@
 package human
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -108,7 +109,7 @@ func isNumber(low string) bool {
 	return low != "" && strings.Trim(low, "0123456789") == ""
 }
 
-// every reads "every N units", and from where they count.
+// every reads "every N units".
 func (r *reader) every() error {
 	start := r.pos
 	rep, err := r.amount()
@@ -117,7 +118,7 @@ func (r *reader) every() error {
 	}
 	rep.words = r.since(start)
 	r.repeat = rep
-	return r.origin(rep)
+	return nil
 }
 
 // amount reads "every N units" or a word that stands for it.
@@ -217,10 +218,9 @@ func newDuration(length time.Duration) *repeat {
 	return &repeat{duration: length}
 }
 
-// origin reads from where rep counts, if the text says so.
-func (r *reader) origin(rep *repeat) error {
-	mark := r.pos
-	r.take(",")
+// origin reads from where the repeat counts.
+func (r *reader) origin() error {
+	start, rep := r.pos, r.repeat
 	switch {
 	case r.take("starting", "over", "each"):
 		if unit, ok := unitName(r.next(0)); !ok || unit != wholes[rep.unit].unit {
@@ -233,14 +233,12 @@ func (r *reader) origin(rep *repeat) error {
 		rep.origin = "@every_start"
 	case r.take("from", "unix", "epoch"):
 		rep.origin = "@every_aligned"
-	case r.takeAny("starting", "from") != "":
-		return r.unexpected()
 	default:
-		r.pos = mark
-		return nil
+		r.pos++
+		return r.unexpected()
 	}
 	if rep.duration == 0 {
-		s := r.since(mark)
+		s := r.since(start)
 		return oneError(r.text, s, ErrMisplacedWord, "%q does not go with %q", r.at(s), r.at(rep.words))
 	}
 	return nil
@@ -261,7 +259,7 @@ func (rep *repeat) interval() string {
 	case d%time.Minute == 0:
 		text = strconv.Itoa(int(d/time.Minute)) + "m"
 	}
-	return rep.origin + " " + text
+	return cmp.Or(rep.origin, "@every_start") + " " + text
 }
 
 // isEven reports whether a cron spec can say rep.
@@ -336,6 +334,9 @@ func (ph *phrase) goesWithRepeat(kind clauseKind) bool {
 	counted := strings.Contains(ph.dow, "#") // such as the third Friday
 	switch rep.unit {
 	case unitDay:
+		if rep.isCountedDays() {
+			return kind == clauseTime && len(ph.clocks) == 1
+		}
 		return kind != clauseDays
 	case unitWeek:
 		return kind != clauseDays || ph.dow != "" && !counted

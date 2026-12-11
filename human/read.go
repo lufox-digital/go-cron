@@ -37,6 +37,7 @@ const (
 	clauseMonth clauseKind = "choice of months"
 
 	clauseRepeat clauseKind = "interval"
+	clauseOrigin clauseKind = "start"
 )
 
 // clock is a time of the day.
@@ -179,6 +180,11 @@ func (r *reader) clause() (clauseKind, error) {
 	case "in":
 		r.pos++
 		return clauseMonth, r.months()
+	case "starting", "from":
+		if r.repeat == nil {
+			return "", r.unexpected()
+		}
+		return clauseOrigin, r.origin()
 	case "every":
 		_, isDay := dayNumber(r.next(1))
 		if !isDay && !slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)) {
