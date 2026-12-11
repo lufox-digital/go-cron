@@ -4,6 +4,8 @@
 package cron
 
 import (
+	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -68,7 +70,8 @@ func FuzzParseStandard(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, spec string) {
 		// Should not panic regardless of input
-		_, _ = ParseStandard(spec)
+		_, err := ParseStandard(spec)
+		checkParseError(t, spec, err)
 	})
 }
 
@@ -95,7 +98,8 @@ func FuzzParseWithSeconds(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, spec string) {
 		// Should not panic regardless of input
-		_, _ = parser.Parse(spec)
+		_, err := parser.Parse(spec)
+		checkParseError(t, spec, err)
 	})
 }
 
@@ -119,7 +123,8 @@ func FuzzParseOptionalSeconds(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, spec string) {
 		// Should not panic regardless of input
-		_, _ = parser.Parse(spec)
+		_, err := parser.Parse(spec)
+		checkParseError(t, spec, err)
 	})
 }
 
@@ -177,5 +182,57 @@ func FuzzConstantDelaySchedule(f *testing.F) {
 		schedule := ConstantDelaySchedule{Delay: time.Duration(delayNanos)}
 		// Should not panic
 		_ = schedule.Next(tm)
+	})
+}
+
+// checkParseError checks that a non-nil err from Parse is a list of errors
+// that point at their own text in spec, in order.
+func checkParseError(t *testing.T, spec string, err error) {
+	t.Helper()
+	if err == nil {
+		return
+	}
+	var errs *ParseErrors
+	if !errors.As(err, &errs) || len(*errs) == 0 {
+		t.Fatalf("Parse(%q) error is %T with no errors: %v", spec, err, err)
+	}
+	last := -1
+	for i, e := range *errs {
+		if !slices.Contains(allKinds, e.Kind) || e.Err == nil || e.Spec != spec {
+			t.Errorf("Parse(%q) error %d: kind %q, cause %v, spec %q", spec, i, e.Kind, e.Err, e.Spec)
+		}
+		if e.Field != "" && e.Field != fieldYear && !slices.Contains(fieldNames, e.Field) {
+			t.Errorf("Parse(%q) error %d: field %q", spec, i, e.Field)
+		}
+		if e.Offset == -1 {
+			if e.Kind != ErrEmpty {
+				t.Errorf("Parse(%q) error %d: %s has no position", spec, i, e.Kind)
+			}
+			continue
+		}
+		if e.Offset < 0 || e.Offset+e.Len > len(spec) || spec[e.Offset:e.Offset+e.Len] != e.Got {
+			t.Errorf("Parse(%q) error %d: %s at %d+%d is not %q", spec, i, e.Kind, e.Offset, e.Len, e.Got)
+		}
+		if e.Kind == ErrFieldCount && i == 0 {
+			continue
+		}
+		if e.Offset < last || e.Kind == ErrFieldCount {
+			t.Errorf("Parse(%q) error %d: %s at %d is out of order", spec, i, e.Kind, e.Offset)
+		}
+		last = e.Offset
+	}
+}
+
+// FuzzParseErrors checks the errors of a parser with most options on.
+func FuzzParseErrors(f *testing.F) {
+	for _, tt := range parseErrorList {
+		f.Add(tt.spec)
+	}
+	p := NewParser(SecondOptional | Minute | Hour | Dom | Month | Dow | YearOptional | Extended | Hash | StrictDays | Descriptor)
+	f.Fuzz(func(t *testing.T, spec string) {
+		_, err := p.Parse(spec)
+		checkParseError(t, spec, err)
+		_, err = p.WithHashKey("key").Parse(spec)
+		checkParseError(t, spec, err)
 	})
 }

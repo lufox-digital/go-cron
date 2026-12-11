@@ -376,6 +376,20 @@ The prefix "TZ=(TIME ZONE)" is also supported for legacy compatibility.
 Jobs scheduled during daylight-savings leap-ahead transitions run once,
 shifted by the length of the gap (2:30 runs at 3:30).
 
+# Parse errors
+
+The error for a spec that does not parse lists every error the parser can find
+in it: the kind of mistake, the field, the wrong text and where it is.
+
+	var errs *cron.ParseErrors
+	if errors.As(err, &errs) {
+		for _, e := range *errs {
+			fmt.Println(e.Kind, e.Field, e.Offset, e.Got)
+		}
+	}
+
+Each kind is also an error for errors.Is, such as cron.ErrOutOfRange.
+
 # Daylight Saving Time (DST) Handling
 
 This library handles DST transitions as described below. Understanding these edge

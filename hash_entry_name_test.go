@@ -158,7 +158,7 @@ func TestUnnamedJobHashKey(t *testing.T) {
 
 	c = New(WithParser(hashParser()))
 	if _, err := c.AddFunc("H * * * *", func() {}); err == nil ||
-		!strings.Contains(err.Error(), "require a hash key") {
+		!strings.Contains(err.Error(), "needs a hash key") {
 		t.Errorf("unnamed job without a key: err = %v", err)
 	}
 }
@@ -278,7 +278,7 @@ func TestJobOptionsWithoutHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := c.AddFunc("bogus", func() {}, nil); err == nil ||
-		!strings.Contains(err.Error(), "expected exactly 5 fields") {
+		!strings.Contains(err.Error(), "found 1 field, expected 5") {
 		t.Errorf("invalid spec with a nil option: err = %v", err)
 	}
 	if _, err := c.AddFunc("H bogus", func() {}, nil); err == nil {

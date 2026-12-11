@@ -76,37 +76,37 @@ func TestValidateSpec(t *testing.T) {
 			name:    "invalid minute value",
 			spec:    "60 * * * *",
 			wantErr: true,
-			errMsg:  "above maximum",
+			errMsg:  "minute: 60 is out of range, valid values are 0 through 59",
 		},
 		{
 			name:    "invalid hour value",
 			spec:    "0 25 * * *",
 			wantErr: true,
-			errMsg:  "above maximum",
+			errMsg:  "hour: 25 is out of range, valid values are 0 through 23",
 		},
 		{
 			name:    "invalid day of month",
 			spec:    "0 0 32 * *",
 			wantErr: true,
-			errMsg:  "above maximum",
+			errMsg:  "day of the month: 32 is out of range, valid values are 1 through 31",
 		},
 		{
 			name:    "invalid month",
 			spec:    "0 0 1 13 *",
 			wantErr: true,
-			errMsg:  "above maximum",
+			errMsg:  "month: 13 is out of range, valid values are 1 through 12",
 		},
 		{
 			name:    "invalid day of week",
 			spec:    "0 0 * * 8",
 			wantErr: true,
-			errMsg:  "above maximum",
+			errMsg:  "day of the week: 8 is out of range, valid values are SUN through SAT",
 		},
 		{
 			name:    "invalid step larger than range",
 			spec:    "0-2/5 * * * *",
 			wantErr: true,
-			errMsg:  "step (5) must be less than range size (3)",
+			errMsg:  "step 5 is too large, the maximum is 2",
 		},
 		{
 			name:    "invalid timezone",
@@ -118,19 +118,19 @@ func TestValidateSpec(t *testing.T) {
 			name:    "invalid descriptor",
 			spec:    "@invalid",
 			wantErr: true,
-			errMsg:  "unrecognized descriptor",
+			errMsg:  "unknown descriptor",
 		},
 		{
 			name:    "invalid every duration",
 			spec:    "@every invalid",
 			wantErr: true,
-			errMsg:  "parse duration",
+			errMsg:  "is not a duration",
 		},
 		{
 			name:    "negative value",
 			spec:    "-1 * * * *",
 			wantErr: true,
-			errMsg:  "failed to parse",
+			errMsg:  "the range has no start",
 		},
 
 		// With seconds option
@@ -145,7 +145,7 @@ func TestValidateSpec(t *testing.T) {
 			spec:    "60 0 * * * *",
 			options: []ParseOption{Second | Minute | Hour | Dom | Month | Dow},
 			wantErr: true,
-			errMsg:  "above maximum",
+			errMsg:  "second: 60 is out of range, valid values are 0 through 59",
 		},
 	}
 
@@ -270,7 +270,7 @@ func TestAnalyzeSpec(t *testing.T) {
 			name:       "invalid range",
 			spec:       "0 25 * * *",
 			wantValid:  false,
-			wantErrMsg: "above maximum",
+			wantErrMsg: "hour: 25 is out of range, valid values are 0 through 23",
 		},
 		{
 			name:        "check fields for standard expression",
@@ -690,8 +690,8 @@ func TestValidateSpecsErrorMessages(t *testing.T) {
 
 	// Check error at index 0 mentions the value issue
 	if err, ok := errors[0]; ok {
-		if !strings.Contains(err.Error(), "above maximum") {
-			t.Errorf("expected 'above maximum' in error, got: %v", err)
+		if !strings.Contains(err.Error(), "minute: 60 is out of range") {
+			t.Errorf("expected 'minute: 60 is out of range' in error, got: %v", err)
 		}
 	}
 

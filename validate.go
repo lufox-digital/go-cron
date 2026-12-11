@@ -184,12 +184,6 @@ func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis {
 		Fields: make(map[string]string),
 	}
 
-	// Handle empty spec early
-	if len(spec) == 0 {
-		result.Error = ErrEmptySpec
-		return result
-	}
-
 	// Parse the spec
 	schedule, err := p.Parse(spec)
 	if err != nil {
@@ -390,6 +384,9 @@ func (r *SpecAnalysis) analyzeDescriptor() {
 // fieldNames are the Fields keys of places, in the same order.
 var fieldNames = []string{unitSecond, unitMinute, unitHour, "day_of_month", unitMonth, "day_of_week"}
 
+// fieldYear is the Fields key of the year, which is not in places.
+const fieldYear = "year"
+
 // parseFields names the fields of spec as p parses them: the year as p's
 // options split it off (handleYearExtraction), then p's places in order,
 // less an optional field the spec left out (writtenPlaces).
@@ -409,7 +406,7 @@ func (r *SpecAnalysis) parseFields(spec string, p Parser) {
 		r.Fields[name] = fields[i]
 	}
 	if year != "" {
-		r.Fields["year"] = year
+		r.Fields[fieldYear] = year
 	}
 }
 
@@ -428,6 +425,9 @@ func writtenPlaces(options ParseOption, n int) ParseOption {
 	}
 }
 
+// minWrittenYear is the smallest number that YearOptional reads as a year.
+const minWrittenYear = 100
+
 // looksLikeYear returns true if the field appears to be a year value or year expression.
 // A field "looks like a year" if it contains a number >= 100, which distinguishes it
 // from seconds (0-59), minutes (0-59), hours (0-23), days (1-31), months (1-12), dow (0-7).
@@ -440,7 +440,7 @@ func looksLikeYear(field string) bool {
 	for _, part := range strings.FieldsFunc(field, func(r rune) bool {
 		return r == ',' || r == '-' || r == '/'
 	}) {
-		if year, err := strconv.Atoi(part); err == nil && year >= 100 {
+		if year, err := strconv.Atoi(part); err == nil && year >= minWrittenYear {
 			return true
 		}
 	}
@@ -478,12 +478,9 @@ func tryParserForOptions(options []ParseOption) (Parser, error) {
 	return TryNewParser(opts)
 }
 
-// emptySpecMessage is the package-shared error text used when a spec string
-// is empty. It backs both ErrEmptySpec here and the parser.parse() error.
-const emptySpecMessage = "empty spec string"
-
-// ErrEmptySpec is returned when an empty spec string is provided.
-var ErrEmptySpec = &ValidationError{Message: emptySpecMessage}
+// ErrEmptySpec matches the error for an empty spec. Check for it with
+// errors.Is: the error is a *ParseErrors that wraps it, so == does not match.
+var ErrEmptySpec = &ValidationError{Message: "empty spec string"}
 
 // ValidationError represents a cron expression validation error.
 type ValidationError struct {
@@ -543,9 +540,12 @@ func (p Parser) wrappedMorning(field string) (items []string, morning uint64) {
 	for item := range strings.SplitSeq(field, ",") {
 		rng, _, _ := strings.Cut(item, "/")
 		lo, hi, found := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(rng, "H("), ")"), "-")
+		if !found {
+			continue
+		}
 		a, errA := mustParseInt(lo)
 		b, errB := mustParseInt(hi)
-		if !found || errA != nil || errB != nil || a <= b {
+		if errA != nil || errB != nil || a <= b {
 			continue
 		}
 		// The field parsed, so the item does.

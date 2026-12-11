@@ -175,10 +175,17 @@ func (p Parser) hashDateFields(pick, s *SpecSchedule, fields []string) []hashDat
 	domPlain, domItems := splitItems(fields[3], hashItemSyntax)
 	monthPlain, monthItems := splitItems(fields[4], hashItemSyntax)
 	dowPlain, dowItems := splitItems(fields[5], hashItemSyntax)
-	// The spec parsed, so the only error here is an empty list, which is no values.
-	domBits, _, _ := p.parseDomField(strings.Join(domPlain, ","), false)
-	monthBits, _ := getField(strings.Join(monthPlain, ","), p.fieldBounds(months))
-	dowBits, _, _ := p.parseDowField(strings.Join(dowPlain, ","), false)
+	// The spec parsed, so there are no errors.
+	var domBits, monthBits, dowBits uint64
+	if len(domPlain) > 0 {
+		domBits, _, _ = p.parseDomField(strings.Join(domPlain, ","), false)
+	}
+	if len(monthPlain) > 0 {
+		monthBits, _ = getField(strings.Join(monthPlain, ","), p.fieldBounds(months))
+	}
+	if len(dowPlain) > 0 {
+		dowBits, _, _ = p.parseDowField(strings.Join(dowPlain, ","), false)
+	}
 	return []hashDateField{
 		{&pick.Dom, domBits | s.Dom&starBit, p.fieldBounds(dom), domItems, fields[3]},
 		{&pick.Month, monthBits, p.fieldBounds(months), monthItems, fields[4]},

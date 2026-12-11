@@ -331,10 +331,10 @@ func TestHashFieldConcurrent(t *testing.T) {
 func TestHashFieldMalformed(t *testing.T) {
 	parser := NewParser(Minute | Hour | Dom | Month | Dow | Hash)
 	for _, tt := range []struct{ spec, want string }{
-		{"H(5 * * * *", "invalid H expression syntax"},
-		{"H(5) * * * *", "invalid H range syntax"},
-		{"H(a-5) * * * *", "invalid range start"},
-		{"H(5-b) * * * *", "invalid range end"},
+		{"H(5 * * * *", `"H(5" is not a valid H expression`},
+		{"H(5) * * * *", `"H(5)" is not a valid H expression`},
+		{"H(a-5) * * * *", `"a" is not a number`},
+		{"H(5-b) * * * *", `"b" is not a number`},
 	} {
 		_, err := parser.ParseWithHashKey(tt.spec, "job1")
 		if err == nil || !strings.Contains(err.Error(), tt.want) {

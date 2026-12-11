@@ -37,6 +37,9 @@
   - [Workflow](#workflow)
   - [ObservabilityHooks](#observabilityhooks)
   - [SpecAnalysis](#specanalysis)
+  - [ParseErrors](#parseerrors)
+  - [ParseError](#parseerror)
+  - [ParseKindError](#parsekinderror)
   - [ValidationError](#validationerror)
   - [PanicError](#panicerror)
   - [Logger](#logger)
@@ -1930,11 +1933,11 @@ parser := cron.NewParser(
 func (p Parser) Parse(spec string) (Schedule, error)
 ```
 
-Parse returns a Schedule from a cron spec or error if invalid.
+Parse returns a Schedule from a cron spec or error if invalid. The error is a [`*ParseErrors`](#parseerrors), which lists every error the parser can find in the spec.
 
-A range cannot start with `*` or `?`: `0 *-5 * * *` returns `hour field: "*" cannot start a range: "*-5"`. robfig/cron reads such a range as the wildcard alone.
+A range cannot start with `*` or `?`: `0 *-5 * * *` returns `"0 *-5 * * *": hour: "*" cannot start a range`. robfig/cron reads such a range as the wildcard alone.
 
-A field needs at least one value: `* , * * *` returns `hour field has no values: ","`. Empty items inside a list that has values are dropped, so `1,,5` is `1,5`. robfig/cron accepts a field of commas only and never runs it.
+A field needs at least one value: `* , * * *` returns `"* , * * *": hour: "," has no values`. Empty items inside a list that has values are dropped, so `1,,5` is `1,5`. robfig/cron accepts a field of commas only and never runs it.
 
 #### func (Parser) WithHashKey
 
@@ -2725,6 +2728,112 @@ scheduler's zone.
 
 ---
 
+### ParseErrors
+
+```go
+type ParseErrors []*ParseError
+```
+
+ParseErrors lists what is wrong with a spec. `Parse` returns it as
+`*ParseErrors`. Other functions may wrap it, so look for it with `errors.As`:
+
+```go
+_, err := cron.ParseStandard("60 * 32 13 *")
+var errs *cron.ParseErrors
+if errors.As(err, &errs) {
+    for _, e := range *errs {
+        fmt.Println(e.Field, e.Offset, e.Got)
+    }
+}
+// minute 0 60
+// day_of_month 5 32
+// month 8 13
+```
+
+The errors are in the order of their position in the spec. An error about the
+number of fields comes first, because a missing or extra field can put every
+field after it in the wrong place. An empty spec, a spec that is too long, a
+wrong time zone and a wrong descriptor are reported alone.
+
+`Error()` is one line, with the first error and the number of others:
+
+```
+"60 * 32 13 *": minute: 60 is out of range, valid values are 0 through 59 (and 2 more)
+```
+
+---
+
+### ParseError
+
+```go
+type ParseError struct {
+    Kind        ParseKindError // what is wrong
+    Spec        string         // the whole spec
+    Field       string         // key as in SpecAnalysis.Fields; "" when not about one field
+    Offset      int            // where Got starts in Spec, in bytes; -1 for no position
+    Len         int            // the length of Got in bytes; 0 where text is missing
+    Got         string         // the wrong text, as written
+    Min, Max    int            // the smallest and largest valid values; Max 0: a step has no largest
+    Found       int            // the number of fields in the spec
+    MinInterval time.Duration  // the shortest interval the parser accepts
+    Part        string         // "start", "end", "step", "weekday", "occurrence" or "offset"
+    Month       string         // the month field, for ErrNeverOccurs
+    Options     []string       // the parse options that Got needs
+    Err         error          // the cause
+}
+```
+
+ParseError is one thing that is wrong with a spec. `errors.Is` and `errors.As`
+reach both its `Kind` and its `Err`. The fields after `Got` are set for the
+kinds that have them.
+
+---
+
+### ParseKindError
+
+```go
+type ParseKindError string
+```
+
+ParseKindError says what is wrong with a spec. Each kind is an error that
+`errors.Is` finds in the error from `Parse`:
+
+```go
+if errors.Is(err, cron.ErrOutOfRange) { ... }
+```
+
+| Constant | Text of the kind | A spec with it |
+|---|---|---|
+| `ErrEmpty` | `empty` | an empty string |
+| `ErrTooLong` | `too_long` | more than `MaxSpecLength` bytes |
+| `ErrFieldCount` | `field_count` | `* * * *` |
+| `ErrYearNotRecognized` | `year_not_recognized` | `0 0 1 1 * 0` with `YearOptional` |
+| `ErrTimeZoneInvalid` | `time_zone_invalid` | `TZ=a!b * * * * *` |
+| `ErrTimeZoneUnknown` | `time_zone_unknown` | `TZ=Foo/Bar * * * * *` |
+| `ErrDescriptorUnknown` | `descriptor_unknown` | `@dayly` |
+| `ErrDurationInvalid` | `duration_invalid` | `@every 5 minutes` |
+| `ErrIntervalTooShort` | `interval_too_short` | `@every 10ms` |
+| `ErrOptionRequired` | `option_required` | `0 0 L * *` without `DomL` |
+| `ErrHashKeyRequired` | `hash_key_required` | `H * * * *` with `Hash` and no hash key |
+| `ErrNeverOccurs` | `never_occurs` | `0 0 31 2 *` with `StrictDays` |
+| `ErrOutOfRange` | `out_of_range` | `60 * * * *` |
+| `ErrReversedRange` | `reversed_range` | `0 0 1 1 * 2030-2020` with `Year` |
+| `ErrStepNotPositive` | `step_not_positive` | `*/0 * * * *` |
+| `ErrStepTooLarge` | `step_too_large` | `*/90 * * * *` |
+| `ErrTooManyValues` | `too_many_values` | `0 0 1 1 * 1-200000` with `Year` |
+| `ErrUnknownValue` | `unknown_value` | `x * * * *` |
+| `ErrNegative` | `negative` | `*/-5 * * * *` |
+| `ErrExtraSeparator` | `extra_separator` | `1-2-3 * * * *` |
+| `ErrMissingPart` | `missing_part` | `5- * * * *` |
+| `ErrEmptyItem` | `empty_item` | `, * * * *` |
+| `ErrWildcardRangeStart` | `wildcard_range_start` | `*-5 * * * *` |
+| `ErrMalformed` | `malformed` | `H(5 * * * *` with `Hash` |
+
+The text of a kind never changes, so a program can switch on it or look up a
+translation by it.
+
+---
+
 ### ValidationError
 
 ```go
@@ -3356,8 +3465,10 @@ Returned when adding an entry with a name that already exists.
 var ErrEmptySpec = &ValidationError{Message: "empty spec string"}
 ```
 
-Set as the `Error` field on the `SpecAnalysis` result returned by `AnalyzeSpec`
-and `AnalyzeSpecWithHash` when an empty spec string is provided.
+Matches the error for an empty spec, from `Parse` and every function that calls
+it, and in the `Error` field of a `SpecAnalysis`. Check for it with `errors.Is`:
+the error is a [`*ParseErrors`](#parseerrors) that wraps it, so `==` does not
+match.
 
 ### ErrCycleDetected
 

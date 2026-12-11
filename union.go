@@ -63,6 +63,9 @@ func ParseUnion(p ScheduleParser, specs ...string) (*UnionSchedule, error) {
 	for i, spec := range specs {
 		s, err := p.Parse(spec)
 		if err != nil {
+			if errs, ok := errors.AsType[*ParseErrors](err); ok && len(*errs) > 0 && (*errs)[0].Spec == spec { // quotes the spec itself
+				return nil, fmt.Errorf("cron: union spec %d: %w", i, err)
+			}
 			return nil, fmt.Errorf("cron: union spec %d %q: %w", i, spec, err)
 		}
 		schedules[i] = s

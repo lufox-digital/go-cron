@@ -82,13 +82,13 @@ c.AddFunc("TZ=America/New_York", myFunc)  // Timezone only, no schedule
 ```go
 // These return errors instead of panicking:
 _, err := c.AddFunc("TZ= 0 6 * * *", myFunc)
-// err: "empty time zone specification"
+// err: "TZ= 0 6 * * *": time zone "": empty timezone string
 
 _, err := c.AddFunc("CRON_TZ=Invalid/Zone 0 6 * * *", myFunc)
-// err: "unknown time zone Invalid/Zone"
+// err: "CRON_TZ=Invalid/Zone 0 6 * * *": unknown time zone "Invalid/Zone"
 
 _, err := c.AddFunc("TZ=America/New_York", myFunc)
-// err: "empty schedule specification"
+// err: "TZ=America/New_York": found 0 fields, expected 5
 ```
 
 #### Entry.Run() Chain Behavior (#551)
@@ -185,7 +185,7 @@ c.AddFunc("*/60 * * * *", myFunc) // Step 60 in 0-59 range
 **After (netresearch/go-cron):**
 ```go
 _, err := c.AddFunc("*/60 * * * *", myFunc)
-// err: "step (60) must be less than range size (60)"
+// err: "*/60 * * * *": minute: step 60 is too large, the maximum is 59
 ```
 
 To keep the robfig/cron behavior, where such a step selects only the start of
@@ -204,7 +204,7 @@ as `*/2 * * * *`. go-cron rejects such a range, also with `RobfigCompat`:
 
 ```go
 _, err := c.AddFunc("0 *-5 * * *", myFunc)
-// err: hour field: "*" cannot start a range: "*-5"
+// err: "0 *-5 * * *": hour: "*" cannot start a range
 ```
 
 Write the range you mean (`0 0-5 * * *`) or the wildcard alone (`0 * * * *`).
@@ -217,7 +217,7 @@ runs every Monday. go-cron rejects such a field, also with `RobfigCompat`:
 
 ```go
 _, err := c.AddFunc("* , * * *", myFunc)
-// err: hour field has no values: ","
+// err: "* , * * *": hour: "," has no values
 ```
 
 Empty items inside a list that has values are still dropped: `1,,5` is `1,5`.
@@ -232,7 +232,7 @@ c.AddFunc("@every 100ms", myFunc) // Allowed, but could overwhelm system
 **After (netresearch/go-cron):**
 ```go
 _, err := c.AddFunc("@every 100ms", myFunc)
-// err: "@every duration must be at least 1s: @every 100ms"
+// err: "@every 100ms": 100ms is shorter than the minimum, 1s
 
 // To allow sub-second intervals (e.g., for testing):
 c := cron.New(cron.WithMinEveryInterval(0))

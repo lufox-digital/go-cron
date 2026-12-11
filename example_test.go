@@ -5,6 +5,7 @@ package cron_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -668,7 +669,7 @@ func ExampleWithMinEveryInterval_rateLimit() {
 
 	c.Start()
 	defer c.Stop()
-	// Output: Error: @every duration must be at least 1m0s: "@every 30s"
+	// Output: Error: "@every 30s": 30s is shorter than the minimum, 1m0s
 }
 
 // This example demonstrates RetryWithBackoff for jobs that may fail transiently.
@@ -1517,4 +1518,20 @@ func ExampleDescribeSpec() {
 	// at midnight, 2 am, and 10 pm every day
 	// from 9 am thru 5:56 pm every day, at minutes 0, 7, 14, … 56 past each hour (every 7 minutes, starting over each hour)
 	// at 9 am on the 13th of the month when it falls on Friday
+}
+
+// This example lists everything that is wrong with a spec.
+func ExampleParseErrors() {
+	_, err := cron.ParseStandard("60 * 32 13 *")
+
+	var errs *cron.ParseErrors
+	if errors.As(err, &errs) {
+		for _, e := range *errs {
+			fmt.Println(e.Field, e.Offset, e.Got)
+		}
+	}
+	// Output:
+	// minute 0 60
+	// day_of_month 5 32
+	// month 8 13
 }
