@@ -139,7 +139,7 @@ func WithObservability(hooks ObservabilityHooks) Option {
 //
 //	// Enforce minimum 1-minute intervals
 //	c := cron.New(cron.WithMinEveryInterval(time.Minute))
-//	c.AddFunc("@every 30s", func() { ... }) // Error: must be at least 1 minute
+//	c.AddFunc("@every 30s", func() { ... }) // Error: shorter than the minimum
 func WithMinEveryInterval(d time.Duration) Option {
 	return func(c *Cron) {
 		c.parser = StandardParser().WithMinEveryInterval(d)

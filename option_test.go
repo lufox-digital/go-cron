@@ -118,7 +118,7 @@ func TestWithMinEveryInterval(t *testing.T) {
 			minInterval: time.Second,
 			spec:        "@every 500ms",
 			wantErr:     true,
-			errContains: "at least 1s",
+			errContains: "500ms is shorter than the minimum, 1s",
 		},
 		{
 			name:        "sub-second allowed with 0 minimum",
@@ -137,14 +137,14 @@ func TestWithMinEveryInterval(t *testing.T) {
 			minInterval: 100 * time.Millisecond,
 			spec:        "@every 50ms",
 			wantErr:     true,
-			errContains: "at least 100ms",
+			errContains: "50ms is shorter than the minimum, 100ms",
 		},
 		{
 			name:        "larger minimum enforced",
 			minInterval: time.Minute,
 			spec:        "@every 30s",
 			wantErr:     true,
-			errContains: "at least 1m",
+			errContains: "30s is shorter than the minimum, 1m0s",
 		},
 		{
 			name:        "larger minimum - valid",

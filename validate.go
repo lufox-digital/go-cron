@@ -184,12 +184,6 @@ func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis {
 		Fields: make(map[string]string),
 	}
 
-	// Handle empty spec early
-	if len(spec) == 0 {
-		result.Error = ErrEmptySpec
-		return result
-	}
-
 	// Parse the spec
 	schedule, err := p.Parse(spec)
 	if err != nil {
@@ -481,12 +475,9 @@ func tryParserForOptions(options []ParseOption) (Parser, error) {
 	return TryNewParser(opts)
 }
 
-// emptySpecMessage is the package-shared error text used when a spec string
-// is empty.
-const emptySpecMessage = "empty spec string"
-
-// ErrEmptySpec is returned when an empty spec string is provided.
-var ErrEmptySpec = &ValidationError{Message: emptySpecMessage}
+// ErrEmptySpec matches the error for an empty spec. Check for it with
+// errors.Is: the error is a *ParseErrors that wraps it, so == does not match.
+var ErrEmptySpec = &ValidationError{Message: "empty spec string"}
 
 // ValidationError represents a cron expression validation error.
 type ValidationError struct {

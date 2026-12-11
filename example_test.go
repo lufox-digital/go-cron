@@ -668,7 +668,7 @@ func ExampleWithMinEveryInterval_rateLimit() {
 
 	c.Start()
 	defer c.Stop()
-	// Output: Error: @every duration must be at least 1m0s: "@every 30s"
+	// Output: Error: "@every 30s": 30s is shorter than the minimum, 1m0s
 }
 
 // This example demonstrates RetryWithBackoff for jobs that may fail transiently.

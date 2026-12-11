@@ -29,7 +29,7 @@ func TestRange(t *testing.T) {
 		{"5-6", 0, 7, 1<<5 | 1<<6, ""},
 		{"5-7", 0, 7, 1<<5 | 1<<6 | 1<<7, ""},
 
-		{"5-6/2", 0, 7, zero, "step (2) must be less than range size (2)"},
+		{"5-6/2", 0, 7, zero, "step 2 is too large, the maximum is 1"},
 		{"5-7/2", 0, 7, 1<<5 | 1<<7, ""},
 		{"5-7/1", 0, 7, 1<<5 | 1<<6 | 1<<7, ""},
 
@@ -37,21 +37,21 @@ func TestRange(t *testing.T) {
 		{"*/2", 1, 3, 1<<1 | 1<<3, ""},
 
 		{"5--5", 0, 0, zero, "too many hyphens"},
-		{"jan-x", 0, 0, zero, "failed to parse int from"},
-		{"2-x", 1, 5, zero, "failed to parse int from"},
-		{"*/-12", 0, 0, zero, "negative number"},
+		{"jan-x", 0, 0, zero, `"jan" is not a number`},
+		{"2-x", 1, 5, zero, `"x" is not a number`},
+		{"*/-12", 0, 0, zero, "-12 is negative"},
 		{"*//2", 0, 0, zero, "too many slashes"},
-		{"1", 3, 5, zero, "below minimum"},
-		{"6", 3, 5, zero, "above maximum"},
-		{"5-3", 3, 5, zero, "beyond end of range"},
-		{"*/0", 0, 0, zero, "must be a positive number"},
+		{"1", 3, 5, zero, "1 is out of range, valid values are 3 through 5"},
+		{"6", 3, 5, zero, "6 is out of range, valid values are 3 through 5"},
+		{"5-3", 3, 5, zero, "5-3 ends before it starts"},
+		{"*/0", 0, 0, zero, "step 0 is too small, the minimum is 1"},
 
 		// Step validation: step must be less than range size
-		{"0-5/10", 0, 59, zero, "step (10) must be less than range size (6)"},
-		{"0-5/6", 0, 59, zero, "step (6) must be less than range size (6)"},
-		{"0-2/5", 0, 59, zero, "step (5) must be less than range size (3)"},
-		{"*/60", 0, 59, zero, "step (60) must be less than range size (60)"},
-		{"*/100", 0, 59, zero, "step (100) must be less than range size (60)"},
+		{"0-5/10", 0, 59, zero, "step 10 is too large, the maximum is 5"},
+		{"0-5/6", 0, 59, zero, "step 6 is too large, the maximum is 5"},
+		{"0-2/5", 0, 59, zero, "step 5 is too large, the maximum is 2"},
+		{"*/60", 0, 59, zero, "step 60 is too large, the maximum is 59"},
+		{"*/100", 0, 59, zero, "step 100 is too large, the maximum is 59"},
 		// Valid step cases (step < rangeSize)
 		{"0-10/5", 0, 59, 1<<0 | 1<<5 | 1<<10, ""},
 		{"*/30", 0, 59, 1<<0 | 1<<30, ""},
@@ -523,16 +523,16 @@ func TestBits(t *testing.T) {
 
 func TestParseScheduleErrors(t *testing.T) {
 	tests := []struct{ expr, err string }{
-		{"* 5 j * * *", "failed to parse int from"},
-		{"@every Xm", "failed to parse duration"},
-		{"@unrecognized", "unrecognized descriptor"},
-		{"* * * *", "expected 5 to 6 fields"},
-		{"", "empty spec string"},
+		{"* 5 j * * *", `hour: "j" is not a number`},
+		{"@every Xm", `"Xm" is not a duration`},
+		{"@unrecognized", "unknown descriptor"},
+		{"* * * *", "found 4 fields, expected 5 or 6"},
+		{"", "the spec is empty"},
 		// @every minimum duration validation (must be >= 1 second)
-		{"@every 500ms", "@every duration must be at least 1s"},
-		{"@every 100ms", "@every duration must be at least 1s"},
-		{"@every 999ms", "@every duration must be at least 1s"},
-		{"@every 1ns", "@every duration must be at least 1s"},
+		{"@every 500ms", "500ms is shorter than the minimum, 1s"},
+		{"@every 100ms", "100ms is shorter than the minimum, 1s"},
+		{"@every 999ms", "999ms is shorter than the minimum, 1s"},
+		{"@every 1ns", "1ns is shorter than the minimum, 1s"},
 	}
 	for _, c := range tests {
 		actual, err := secondParser.Parse(c.expr)
@@ -550,7 +550,7 @@ func TestParseSpecLengthLimit(t *testing.T) {
 	atLimit := strings.Repeat("*", MaxSpecLength-10) // Leave room for structure
 	_, err := standardParser.Parse(atLimit)
 	// Will fail validation but not due to length
-	if err != nil && strings.Contains(err.Error(), "spec too long") {
+	if errors.Is(err, ErrTooLong) {
 		t.Errorf("spec at limit should not trigger length error")
 	}
 
@@ -560,8 +560,8 @@ func TestParseSpecLengthLimit(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for spec over length limit")
 	}
-	if err != nil && !strings.Contains(err.Error(), "spec too long") {
-		t.Errorf("expected 'spec too long' error, got: %v", err)
+	if err != nil && !errors.Is(err, ErrTooLong) {
+		t.Errorf("expected an ErrTooLong error, got: %v", err)
 	}
 
 	// Test that normal specs work fine
@@ -765,11 +765,11 @@ func TestStandardSpecSchedule(t *testing.T) {
 		},
 		{
 			expr: "5 j * * *",
-			err:  "failed to parse int from",
+			err:  `hour: "j" is not a number`,
 		},
 		{
 			expr: "* * * *",
-			err:  "expected exactly 5 fields",
+			err:  "found 4 fields, expected 5",
 		},
 	}
 
@@ -1007,27 +1007,27 @@ func TestTimezoneParsingPanic(t *testing.T) {
 		{
 			name: "TZ_without_space",
 			spec: "TZ=0",
-			err:  "missing fields after timezone",
+			err:  "found 0 fields, expected 5",
 		},
 		{
 			name: "TZ_equals_only",
 			spec: "TZ=",
-			err:  "missing fields after timezone",
+			err:  "found 0 fields, expected 5",
 		},
 		{
 			name: "CRON_TZ_without_space",
 			spec: "CRON_TZ=UTC",
-			err:  "missing fields after timezone",
+			err:  "found 0 fields, expected 5",
 		},
 		{
 			name: "TZ_with_only_spaces",
 			spec: "TZ=UTC   ",
-			err:  "missing fields after timezone",
+			err:  "found 0 fields, expected 5",
 		},
 		{
 			name: "TZ_valid_timezone_no_fields",
 			spec: "TZ=America/New_York",
-			err:  "missing fields after timezone",
+			err:  "found 0 fields, expected 5",
 		},
 	}
 
@@ -2358,7 +2358,7 @@ func TestParseSpecLengthLimit_ExactBoundary(t *testing.T) {
 	spec := strings.Repeat("*", MaxSpecLength)
 	_, err := standardParser.Parse(spec)
 	// May fail validation for other reasons, but NOT "spec too long"
-	if err != nil && strings.Contains(err.Error(), "spec too long") {
+	if errors.Is(err, ErrTooLong) {
 		t.Errorf("spec of exactly MaxSpecLength (%d) chars should not trigger length error", MaxSpecLength)
 	}
 }
@@ -2514,8 +2514,8 @@ func TestWraparoundRangeOutOfBounds(t *testing.T) {
 				t.Errorf("Parse(%q) with options %b accepted an out-of-range start", spec, p.options)
 				continue
 			}
-			if !strings.Contains(err.Error(), "above maximum") {
-				t.Errorf("Parse(%q): got %v, want an \"above maximum\" error", spec, err)
+			if want := "is out of range, valid values are 0 through"; !strings.Contains(err.Error(), want) {
+				t.Errorf("Parse(%q): got %v, want an error with %q", spec, err, want)
 			}
 		}
 	}
@@ -2523,8 +2523,8 @@ func TestWraparoundRangeOutOfBounds(t *testing.T) {
 	// start at 1) is named as such.
 	for _, spec := range []string{"0 0 5-0 * *", "0 0 * 12-0 *"} {
 		_, err := NewParser(opts).Parse(spec)
-		if err == nil || !strings.Contains(err.Error(), "below minimum") {
-			t.Errorf("Parse(%q): got %v, want a \"below minimum\" error", spec, err)
+		if err == nil || !strings.Contains(err.Error(), ": 0 is out of range, valid values are 1 through") {
+			t.Errorf("Parse(%q): got %v, want an out-of-range error", spec, err)
 		}
 	}
 	// A valid wraparound range still parses.
@@ -2621,18 +2621,18 @@ func TestWildcardCannotStartRange(t *testing.T) {
 		spec    string
 		wantErr string
 	}{
-		{"star to number", standard, "0 *-5 * * *", `hour field: "*" cannot start a range: "*-5"`},
-		{"star to junk", standard, "0 *-zzz * * *", `hour field: "*" cannot start a range: "*-zzz"`},
-		{"star to nothing with step", standard, "*-/2 * * * *", `minute field: "*" cannot start a range: "*-/2"`},
-		{"star to star", standard, "*-* * * * *", `minute field: "*" cannot start a range: "*-*"`},
-		{"question mark in dom", standard, "0 0 ?-3 * 1", `day of month field: "?" cannot start a range: "?-3"`},
-		{"question mark in dow", standard, "0 0 * * ?-FRI", `day of week field: "?" cannot start a range: "?-FRI"`},
-		{"star in month", standard, "0 0 1 *-3 *", `month field: "*" cannot start a range: "*-3"`},
-		{"star in list", standard, "0 1,*-5 * * *", `hour field: "*" cannot start a range: "*-5"`},
-		{"star in second", seconds, "*-5 * * * * *", `second field: "*" cannot start a range: "*-5"`},
-		{"dom with L", extended, "0 0 *-5,L * *", `day of month field: "*" cannot start a range: "*-5"`},
-		{"dow with #", extended, "0 0 * * *-2,FRI#3", `day of week field: "*" cannot start a range: "*-2"`},
-		{"with hash", hashed, "H *-5 * * *", `hour field: "*" cannot start a range: "*-5"`},
+		{"star to number", standard, "0 *-5 * * *", `"0 *-5 * * *": hour: "*" cannot start a range`},
+		{"star to junk", standard, "0 *-zzz * * *", `"0 *-zzz * * *": hour: "*" cannot start a range (and 1 more)`},
+		{"star to nothing with step", standard, "*-/2 * * * *", `"*-/2 * * * *": minute: "*" cannot start a range (and 1 more)`},
+		{"star to star", standard, "*-* * * * *", `"*-* * * * *": minute: "*" cannot start a range (and 1 more)`},
+		{"question mark in dom", standard, "0 0 ?-3 * 1", `"0 0 ?-3 * 1": day of the month: "?" cannot start a range`},
+		{"question mark in dow", standard, "0 0 * * ?-FRI", `"0 0 * * ?-FRI": day of the week: "?" cannot start a range`},
+		{"star in month", standard, "0 0 1 *-3 *", `"0 0 1 *-3 *": month: "*" cannot start a range`},
+		{"star in list", standard, "0 1,*-5 * * *", `"0 1,*-5 * * *": hour: "*" cannot start a range`},
+		{"star in second", seconds, "*-5 * * * * *", `"*-5 * * * * *": second: "*" cannot start a range`},
+		{"dom with L", extended, "0 0 *-5,L * *", `"0 0 *-5,L * *": day of the month: "*" cannot start a range`},
+		{"dow with #", extended, "0 0 * * *-2,FRI#3", `"0 0 * * *-2,FRI#3": day of the week: "*" cannot start a range`},
+		{"with hash", hashed, "H *-5 * * *", `"H *-5 * * *": hour: "*" cannot start a range`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2699,16 +2699,16 @@ func TestFieldWithoutValues(t *testing.T) {
 		spec    string
 		wantErr string
 	}{
-		{"minute", standard, ", * * * *", `minute field has no values: ","`},
-		{"hour", standard, "* , * * *", `hour field has no values: ","`},
-		{"day of month", standard, "0 0 ,, * *", `day of month field has no values: ",,"`},
-		{"month", standard, "0 0 1 , *", `month field has no values: ","`},
-		{"day of week", standard, "0 0 * * ,", `day of week field has no values: ","`},
-		{"second", seconds, ", * * * * *", `second field has no values: ","`},
-		{"year", withYear, "0 0 1 1 * ,", `year field has no values: ","`},
-		{"day of month with DowOrDom", dowOrDom, "0 0 , * 1", `day of month field has no values: ","`},
-		{"day of month with Extended", extended, "0 0 , * *", `day of month field has no values: ","`},
-		{"with hash", hashed, "H , * * *", `hour field has no values: ","`},
+		{"minute", standard, ", * * * *", `", * * * *": minute: "," has no values`},
+		{"hour", standard, "* , * * *", `"* , * * *": hour: "," has no values`},
+		{"day of month", standard, "0 0 ,, * *", `"0 0 ,, * *": day of the month: ",," has no values`},
+		{"month", standard, "0 0 1 , *", `"0 0 1 , *": month: "," has no values`},
+		{"day of week", standard, "0 0 * * ,", `"0 0 * * ,": day of the week: "," has no values`},
+		{"second", seconds, ", * * * * *", `", * * * * *": second: "," has no values`},
+		{"year", withYear, "0 0 1 1 * ,", `"0 0 1 1 * ,": year: "," has no values`},
+		{"day of month with DowOrDom", dowOrDom, "0 0 , * 1", `"0 0 , * 1": day of the month: "," has no values`},
+		{"day of month with Extended", extended, "0 0 , * *", `"0 0 , * *": day of the month: "," has no values`},
+		{"with hash", hashed, "H , * * *", `"H , * * *": hour: "," has no values`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2727,14 +2727,22 @@ func TestFieldWithoutValues(t *testing.T) {
 func TestFieldParsersRejectNoValues(t *testing.T) {
 	t.Parallel()
 
-	if _, _, err := getDomFieldWithConstraints(",", dom, true, true, "", false); err == nil || err.Error() != `day of month field has no values: ","` {
-		t.Errorf("getDomFieldWithConstraints(\",\") error = %v", err)
-	}
-	if _, _, err := getDowFieldWithConstraints(",", dow, true, true, "", false); err == nil || err.Error() != `day of week field has no values: ","` {
-		t.Errorf("getDowFieldWithConstraints(\",\") error = %v", err)
-	}
-	if _, err := getField(",", minutes); err == nil || err.Error() != `minute field has no values: ","` {
-		t.Errorf("getField(\",\") error = %v", err)
+	_, _, domErr := getDomFieldWithConstraints(",", dom, true, true, "", false)
+	_, _, dowErr := getDowFieldWithConstraints(",", dow, true, true, "", false)
+	_, fieldErr := getField(",", minutes)
+	for _, tt := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"getDomFieldWithConstraints", domErr, `day of month field has no values: ","`},
+		{"getDowFieldWithConstraints", dowErr, `day of week field has no values: ","`},
+		{"getField", fieldErr, `minute field has no values: ","`},
+	} {
+		var e *ParseError
+		if !errors.As(tt.err, &e) || e.Kind != ErrEmptyItem || e.Err.Error() != tt.want {
+			t.Errorf("%s(\",\") error = %v, want %s", tt.name, tt.err, tt.want)
+		}
 	}
 }
 

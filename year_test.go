@@ -471,8 +471,8 @@ func TestYearLimitErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.field, func(t *testing.T) {
 			t.Parallel()
-			_, err := FullParser().Parse("0 0 1 1 * " + tt.field)
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
+			err := parseErrors(t, FullParser(), "0 0 1 1 * "+tt.field)[0].Err
+			if !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("err = %v, want %q", err, tt.want)
 			}
 		})
@@ -671,7 +671,7 @@ func TestSpecFieldsYearWritten(t *testing.T) {
 // returns its error from Parse and from DescribeSpec.
 func TestYearFieldExtractionError(t *testing.T) {
 	parser := NewParser(Minute | Hour | Dom | Month | Dow | YearOptional)
-	const spec, want = "0 0 * * * abc", "does not appear to be a year"
+	const spec, want = "0 0 * * * abc", `year: "abc" is not a year`
 	if _, err := parser.Parse(spec); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("Parse(%q) error = %v, want one containing %q", spec, err, want)
 	}

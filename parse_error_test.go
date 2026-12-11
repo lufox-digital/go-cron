@@ -123,8 +123,8 @@ func TestParseErrorKinds(t *testing.T) {
 			if e.Err == nil || e.Err.Error() != tt.text {
 				t.Errorf("Err = %v, want %s", e.Err, tt.text)
 			}
-			if len(errs) != 1 || err.Error() != tt.text {
-				t.Errorf("got %d errors with text %q, want 1 with %q", len(errs), err, tt.text)
+			if len(errs) != 1 {
+				t.Errorf("got %d errors, want 1: %v", len(errs), errs)
 			}
 			var one *ParseError
 			if !errors.Is(err, tt.kind) || !errors.As(err, &one) || one != (*asList(t, err))[0] {
@@ -291,6 +291,8 @@ var parseErrorList = []struct {
 	{stdFields, "", "x-5 * * * *", "unknown_value@0+1 minute start"},
 	{stdFields, "", "x-y/z * * * *", "unknown_value@0+1 minute start; unknown_value@2+1 minute end; unknown_value@4+1 minute step"},
 	{stdFields, "", "60/5 * * * *", "out_of_range@0+2 minute"},
+	{stdFields, "", "61-0/2 * * * *", "out_of_range@0+2 minute start"},
+	{stdFields, "", "x-5/10 * * * *", "unknown_value@0+1 minute start"},
 	{stdFields, "", "0-70/59 * * * *", "out_of_range@2+2 minute end"},
 	{stdFields, "", "60/90 * * * *", "out_of_range@0+2 minute; step_too_large@3+2 minute step"},
 	{stdFields, "", "-1 * * * *", "missing_part@0+0 minute start"},
@@ -299,7 +301,7 @@ var parseErrorList = []struct {
 	{stdFields, "", "*/ * * * *", "missing_part@2+0 minute step"},
 	{stdFields, "", "*/-5 * * * *", "negative@2+2 minute step"},
 	{stdFields, "", "*-70/90 * * * *", "wildcard_range_start@0+1 minute; out_of_range@2+2 minute end; step_too_large@5+2 minute step"},
-	{stdFields, "", "1-2-3/90 * * * *", "extra_separator@0+8 minute; step_too_large@6+2 minute step"},
+	{stdFields, "", "1-2-3/90 * * * *", "extra_separator@0+5 minute; step_too_large@6+2 minute step"},
 	{stdFields, "", "x-2-3 * * * *", "extra_separator@0+5 minute; unknown_value@0+1 minute start"},
 	{stdFields, "", "60/2/3 * * * *", "extra_separator@0+6 minute; out_of_range@0+2 minute"},
 	{stdFields, "", "* * * foo-13 *", "unknown_value@6+3 month start; out_of_range@10+2 month end"},
@@ -411,8 +413,8 @@ func TestParseErrorListLimits(t *testing.T) {
 	}{
 		{"99999999999999999999 * * * *", 0, 59, "99999999999999999999", ""},
 		{"*/99999999999999999999 * * * *", 1, 59, "99999999999999999999", "step"},
-		{"5-70/90 * * * *", 1, 54, "90", "step"},
-		{"x-5/90 * * * *", 1, 5, "90", "step"},
+		{"5-70/90 * * * *", 1, 59, "90", "step"},
+		{"x-5/90 * * * *", 1, 59, "90", "step"},
 	}
 	for _, tt := range tests {
 		errs := parseErrors(t, NewParser(stdFields), tt.spec)
@@ -457,5 +459,124 @@ func TestOffsets(t *testing.T) {
 		if got := offsets(tt.s, tt.parts); !slices.Equal(got, tt.want) {
 			t.Errorf("offsets(%q, %q) = %v, want %v", tt.s, tt.parts, got, tt.want)
 		}
+	}
+}
+
+func TestParseErrorText(t *testing.T) {
+	const optionalSecondAndYear = stdFields | SecondOptional | YearOptional
+	tests := []struct {
+		options       ParseOption
+		hashKey, spec string
+		want          string
+	}{
+		{stdFields, "", "60 * 32 13 *", `"60 * 32 13 *": minute: 60 is out of range, valid values are 0 through 59 (and 2 more)`},
+		{stdFields, "", "0 30 14 * * *", `"0 30 14 * * *": found 6 fields, expected 5 (and 1 more)`},
+		{stdFields, "", "*", `"*": found 1 field, expected 5`},
+		{stdFields, "", "TZ=UTC", `"TZ=UTC": found 0 fields, expected 5`},
+		{stdFields | SecondOptional, "", "* * * *", `"* * * *": found 4 fields, expected 5 or 6`},
+		{optionalSecondAndYear, "", "* * * *", `"* * * *": found 4 fields, expected 5 through 7`},
+		{stdFields, "", "", `"": the spec is empty`},
+		{stdFields, "", strings.Repeat("*", 1030), `the spec is 1030 bytes long, the limit is 1024: the excess starts "******"`},
+		{stdFields, "", strings.Repeat("*", 2000), `the spec is 2000 bytes long, the limit is 1024: the excess starts "********************"`},
+		{yearOption, "", "0 0 1 1 * 0", `"0 0 1 1 * 0": year: "0" is not a year, expected 100 or more`},
+		{stdFields, "", "TZ=a!b * * * * *", `"TZ=a!b * * * * *": time zone "a!b": invalid character '!' at position 1 in timezone`},
+		{stdFields, "", "TZ= * * * * *", `"TZ= * * * * *": time zone "": empty timezone string`},
+		{stdFields, "", "TZ=Foo/Bar * * * * *", `"TZ=Foo/Bar * * * * *": unknown time zone "Foo/Bar"`},
+		{stdFields, "", "@dayly", `"@dayly": unknown descriptor "@dayly"`},
+		{stdFields, "", "@every 5 minutes", `"@every 5 minutes": "5 minutes" is not a duration such as 1h30m`},
+		{stdFields, "", "@every 10ms", `"@every 10ms": 10ms is shorter than the minimum, 1s`},
+		{stdFields, "", "0 0 L * *", `"0 0 L * *": day of the month: "L" needs the parse option DomL`},
+		{stdFields, "", "H * * * *", `"H * * * *": minute: "H" needs the parse option Hash`},
+		{hashOption, "", "H * * * *", `"H * * * *": minute: "H" needs a hash key: use ParseWithHashKey or WithHashKey`},
+		{strictDays, "", "0 0 31 2 *", `"0 0 31 2 *": day of the month: 31 never occurs in month 2`},
+		{stdFields, "", "* * * * 8", `"* * * * 8": day of the week: 8 is out of range, valid values are SUN through SAT`},
+		{extOption, "", "0 0 * * 8#1", `"0 0 * * 8#1": day of the week: 8 is out of range, valid values are SUN through SAT`},
+		{extOption, "", "0 0 * * 5#6", `"0 0 * * 5#6": day of the week: 6 is out of range, valid values are 1 through 5`},
+		{yearOption, "", "0 0 1 1 * 2030-2020", `"0 0 1 1 * 2030-2020": year: 2030-2020 ends before it starts`},
+		{yearOption, "", "0 0 1 1 * 2030-2020/x", `"0 0 1 1 * 2030-2020/x": year: 2030-2020 ends before it starts (and 1 more)`},
+		{stdFields, "", "*/0 * * * *", `"*/0 * * * *": minute: step 0 is too small, the minimum is 1`},
+		{stdFields, "", "*/90 * * * *", `"*/90 * * * *": minute: step 90 is too large, the maximum is 59`},
+		{yearOption, "", "0 0 1 1 * 1-200000", `"0 0 1 1 * 1-200000": year: selects more than 100000 years`},
+		{stdFields, "", "x * * * *", `"x * * * *": minute: "x" is not a number`},
+		{stdFields, "", "* * * x *", `"* * * x *": month: "x" is not a number or a name`},
+		{stdFields, "", "* * * */x *", `"* * * */x *": month: "x" is not a number`},
+		{extOption, "", "0 0 * * x#1", `"0 0 * * x#1": day of the week: "x" is not a number or a name`},
+		{hashOption, "k", "0 0 * * H(MON-5)", `"0 0 * * H(MON-5)": day of the week: "MON" is not a number`},
+		{extOption, "", "0 0 * * 5#-1", `"0 0 * * 5#-1": day of the week: -1 is negative`},
+		{stdFields, "", "1-2-3 * * * *", `"1-2-3 * * * *": minute: "1-2-3" has too many hyphens`},
+		{stdFields, "", "1/2/3 * * * *", `"1/2/3 * * * *": minute: "1/2/3" has too many slashes`},
+		{stdFields, "", "1-2-3/4/5 * * * *", `"1-2-3/4/5 * * * *": minute: "1-2-3/4/5" has too many slashes (and 1 more)`},
+		{stdFields, "", "-1 * * * *", `"-1 * * * *": minute: the range has no start`},
+		{stdFields, "", "1- * * * *", `"1- * * * *": minute: the range has no end`},
+		{stdFields, "", "*/ * * * *", `"*/ * * * *": minute: the step is missing`},
+		{extOption, "", "0 0 * * 5#", `"0 0 * * 5#": day of the week: the occurrence after # is missing`},
+		{extOption, "", "0 0 * * #3", `"0 0 * * #3": day of the week: the weekday before # is missing`},
+		{extOption, "", "0 0 L- * *", `"0 0 L- * *": day of the month: the offset is missing`},
+		{extOption, "", "0 0 W * *", `"0 0 W * *": day of the month: the value is missing`},
+		{stdFields, "", ", * * * *", `", * * * *": minute: "," has no values`},
+		{stdFields, "", "*-5 * * * *", `"*-5 * * * *": minute: "*" cannot start a range`},
+		{hashOption, "k", "H(1 * * * *", `"H(1 * * * *": minute: "H(1" is not a valid H expression`},
+		{extOption, "", "0 0 Lx * *", `"0 0 Lx * *": day of the month: "Lx" is not a valid L expression`},
+		{stdFields, "", "\x1b * * * *", `"\x1b * * * *": minute: "\x1b" is not a number`},
+	}
+	for _, tt := range tests {
+		_, err := NewParser(tt.options).WithHashKey(tt.hashKey).Parse(tt.spec)
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("%.40q:\n got %v\nwant %s", tt.spec, err, tt.want)
+		}
+	}
+
+	errs := parseErrors(t, NewParser(stdFields), "60 * 32 13 *")
+	if got, want := errs[1].Error(), `"60 * 32 13 *": day of the month: 32 is out of range, valid values are 1 through 31`; got != want {
+		t.Errorf("second error:\n got %s\nwant %s", got, want)
+	}
+}
+
+// Errors that Parse doesn't return still have a text.
+func TestParseErrorTextFallback(t *testing.T) {
+	tests := []struct {
+		err  error
+		want string
+	}{
+		{&ParseErrors{}, "no errors"},
+		{&ParseError{Spec: "x", Kind: "new"}, `"x": new`},
+		{&ParseError{Spec: "x", Kind: ErrMalformed, Err: errors.New("plain")}, `"x": plain`},
+		{&ParseError{Spec: "x", Kind: ErrTimeZoneInvalid, Got: "y"}, `"x": time zone "y" is not valid`},
+	}
+	for _, tt := range tests {
+		if got := tt.err.Error(); got != tt.want {
+			t.Errorf("got %s, want %s", got, tt.want)
+		}
+	}
+}
+
+// specParser is a ScheduleParser with errors of its own.
+type specParser struct{}
+
+func (specParser) Parse(string) (Schedule, error) { return nil, errors.New("no") }
+
+func TestParseErrorCallers(t *testing.T) {
+	_, err := ParseUnion(NewParser(stdFields), "* * * * *", "61 * * * *")
+	if want := `cron: union spec 1: "61 * * * *": minute: 61 is out of range, valid values are 0 through 59`; err == nil || err.Error() != want {
+		t.Errorf("ParseUnion:\n got %v\nwant %s", err, want)
+	}
+	_, err = ParseUnion(specParser{}, "x")
+	if want := `cron: union spec 0 "x": no`; err == nil || err.Error() != want {
+		t.Errorf("ParseUnion with a custom parser:\n got %v\nwant %s", err, want)
+	}
+
+	// A cached spec's zone can stop loading.
+	p := NewParser(stdFields).WithCache()
+	const gone = "TZ=Gone/Zone 0 0 * * *"
+	p.cache.Store(p.cacheKey(gone), cacheEntry{schedule: &SpecSchedule{}})
+	_, err = p.DescribeSpec(gone)
+	if want := `"TZ=Gone/Zone 0 0 * * *": unknown time zone "Gone/Zone"`; err == nil || err.Error() != want {
+		t.Errorf("DescribeSpec:\n got %v\nwant %s", err, want)
+	}
+
+	err = AnalyzeSpec("").Error
+	var errs *ParseErrors
+	if !errors.Is(err, ErrEmptySpec) || !errors.Is(err, ErrEmpty) || !errors.As(err, &errs) {
+		t.Errorf("AnalyzeSpec(\"\") error is %T (%v), want *ParseErrors that matches ErrEmptySpec", err, err)
 	}
 }

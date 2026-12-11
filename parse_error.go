@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,12 +23,16 @@ import (
 //	}
 type ParseErrors []*ParseError
 
-// Error returns the first error's text.
+// Error returns one line: the first error's text, and how many more there are.
 func (e *ParseErrors) Error() string {
-	if len(*e) == 0 {
+	switch n := len(*e); n {
+	case 0:
 		return "no errors"
+	case 1:
+		return (*e)[0].Error()
+	default:
+		return fmt.Sprintf("%s (and %d more)", (*e)[0], n-1)
 	}
-	return (*e)[0].Error()
 }
 
 // Unwrap returns the errors in the list.
@@ -71,13 +76,23 @@ type ParseError struct {
 	Month string
 	// Options names the parse options that accept the text, such as "DomL".
 	Options []string
-	// Err is the cause. It is never nil.
+	// Err is the cause. Parse always sets it.
 	Err error
+
+	names bool // the value could have been a name, such as MON
 }
 
-// Error describes the error.
+// Error returns one line: the spec, the field if there is one, and what is
+// wrong.
 func (e *ParseError) Error() string {
-	return e.Err.Error()
+	text := e.message()
+	if e.Field != "" {
+		text = fieldWords(e.Field) + ": " + text
+	}
+	if e.Kind == ErrTooLong {
+		return text // the spec is too long to quote
+	}
+	return fmt.Sprintf("%q: %s", e.Spec, text)
 }
 
 // Unwrap returns the kind and the cause.
@@ -395,4 +410,143 @@ func copyError(err error) error {
 		list[i] = &one
 	}
 	return joinErrors(list)
+}
+
+// maxExcess is how much of a too long spec's excess its error quotes, in bytes.
+const maxExcess = 20
+
+// messages has the text for each kind of error. A value goes without quotes
+// only where the parser has read it, so that it holds nothing unprintable.
+var messages = map[ParseKindError]func(*ParseError) string{
+	ErrEmpty: func(*ParseError) string { return "the spec is empty" },
+	ErrTooLong: func(e *ParseError) string {
+		return fmt.Sprintf("the spec is %d bytes long, the limit is %d: the excess starts %q",
+			len(e.Spec), MaxSpecLength, e.Got[:min(len(e.Got), maxExcess)])
+	},
+	ErrFieldCount: fieldCountMessage,
+	ErrYearNotRecognized: func(e *ParseError) string {
+		return fmt.Sprintf("%q is not a year, expected 100 or more", e.Got)
+	},
+	ErrTimeZoneInvalid: func(e *ParseError) string {
+		if cause := errors.Unwrap(e.Err); cause != nil {
+			return fmt.Sprintf("time zone %q: %v", e.Got, cause)
+		}
+		return fmt.Sprintf("time zone %q is not valid", e.Got)
+	},
+	ErrTimeZoneUnknown:   func(e *ParseError) string { return fmt.Sprintf("unknown time zone %q", e.Got) },
+	ErrDescriptorUnknown: func(e *ParseError) string { return fmt.Sprintf("unknown descriptor %q", e.Got) },
+	ErrDurationInvalid: func(e *ParseError) string {
+		return fmt.Sprintf("%q is not a duration such as 1h30m", e.Got)
+	},
+	ErrIntervalTooShort: func(e *ParseError) string {
+		return fmt.Sprintf("%s is shorter than the minimum, %v", e.Got, e.MinInterval)
+	},
+	ErrOptionRequired: func(e *ParseError) string {
+		return fmt.Sprintf("%q needs the parse option %s", e.Got, strings.Join(e.Options, " or "))
+	},
+	ErrHashKeyRequired: func(e *ParseError) string {
+		return fmt.Sprintf("%q needs a hash key: use ParseWithHashKey or WithHashKey", e.Got)
+	},
+	ErrNeverOccurs: func(e *ParseError) string {
+		return fmt.Sprintf("%s never occurs in month %s", e.Got, e.Month)
+	},
+	ErrOutOfRange: func(e *ParseError) string {
+		if e.Field == fieldNames[5] && e.Part != partOccurrence {
+			return e.Got + " is out of range, valid values are SUN through SAT" // 0 and 7 are both Sunday
+		}
+		return fmt.Sprintf("%s is out of range, valid values are %d through %d", e.Got, e.Min, e.Max)
+	},
+	ErrReversedRange: func(e *ParseError) string {
+		ends, _, _ := strings.Cut(e.Got, "/")
+		return ends + " ends before it starts"
+	},
+	ErrStepNotPositive: func(e *ParseError) string {
+		return fmt.Sprintf("step %s is too small, the minimum is %d", e.Got, e.Min)
+	},
+	ErrStepTooLarge: func(e *ParseError) string {
+		return fmt.Sprintf("step %s is too large, the maximum is %d", e.Got, e.Max)
+	},
+	ErrTooManyValues: func(*ParseError) string { return fmt.Sprintf("selects more than %d years", maxYearsPerField) },
+	ErrUnknownValue: func(e *ParseError) string {
+		if e.names {
+			return fmt.Sprintf("%q is not a number or a name", e.Got)
+		}
+		return fmt.Sprintf("%q is not a number", e.Got)
+	},
+	ErrNegative: func(e *ParseError) string { return e.Got + " is negative" },
+	ErrExtraSeparator: func(e *ParseError) string {
+		if strings.Count(e.Got, "/") > 1 {
+			return fmt.Sprintf("%q has too many slashes", e.Got)
+		}
+		return fmt.Sprintf("%q has too many hyphens", e.Got)
+	},
+	ErrMissingPart:        missingPartMessage,
+	ErrEmptyItem:          func(e *ParseError) string { return fmt.Sprintf("%q has no values", e.Got) },
+	ErrWildcardRangeStart: func(e *ParseError) string { return fmt.Sprintf("%q cannot start a range", e.Got) },
+	ErrMalformed:          malformedMessage,
+}
+
+// message says what is wrong, without the spec and the field.
+func (e *ParseError) message() string {
+	if text, ok := messages[e.Kind]; ok {
+		return text(e)
+	}
+	return string(e.Kind)
+}
+
+// fieldCountMessage is the text for ErrFieldCount.
+func fieldCountMessage(e *ParseError) string {
+	fields := "fields"
+	if e.Found == 1 {
+		fields = "field"
+	}
+	expected := strconv.Itoa(e.Max)
+	switch e.Max - e.Min {
+	case 0:
+	case 1:
+		expected = fmt.Sprintf("%d or %d", e.Min, e.Max)
+	default:
+		expected = fmt.Sprintf("%d through %d", e.Min, e.Max)
+	}
+	return fmt.Sprintf("found %d %s, expected %s", e.Found, fields, expected)
+}
+
+// missingPartMessage is the text for ErrMissingPart.
+func missingPartMessage(e *ParseError) string {
+	switch e.Part {
+	case partStart, partEnd:
+		return "the range has no " + e.Part
+	case partWeekday:
+		return "the weekday before # is missing"
+	case partOccurrence:
+		return "the occurrence after # is missing"
+	case "":
+		return "the value is missing"
+	default:
+		return "the " + e.Part + " is missing"
+	}
+}
+
+// malformedMessage is the text for ErrMalformed.
+func malformedMessage(e *ParseError) string {
+	switch {
+	case strings.HasPrefix(e.Got, "H"):
+		return fmt.Sprintf("%q is not a valid H expression", e.Got)
+	case e.Got == "" && e.Err != nil:
+		return e.Err.Error()
+	default:
+		return fmt.Sprintf("%q is not a valid L expression", e.Got)
+	}
+}
+
+// fieldWords returns the words for a field's key.
+func fieldWords(field string) string {
+	switch field {
+	case fieldNames[3]:
+		return "day of the month"
+	case fieldNames[5]:
+		return "day of the week"
+	default:
+		return field
+	}
 }

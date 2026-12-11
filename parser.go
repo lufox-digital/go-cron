@@ -1176,7 +1176,7 @@ func parseYearBounds(text, expr string) (start, end uint, err error) {
 	start, err = parseYear(lowAndHigh[0], partStart, expr)
 	errs := appendErrors(nil, err, 0)
 	if len(lowAndHigh) > 2 {
-		return 0, 0, joinErrors(slices.Insert(errs, 0, tooManyHyphens(expr, expr)))
+		return 0, 0, joinErrors(slices.Insert(errs, 0, tooManyHyphens(text, expr)))
 	}
 	end, err = parseYear(lowAndHigh[1], partEnd, expr)
 	errs = appendErrors(errs, err, len(lowAndHigh[0])+1)
@@ -1224,9 +1224,10 @@ func parseStep(text, expr string, rangeSize uint, notPositive string) (uint, err
 	return 0, withLimits(err, partStep, 1, most)
 }
 
-// tooManyHyphens returns the error for text in expr with more than one hyphen.
-func tooManyHyphens(expr, text string) *ParseError {
-	return newParseError(ErrExtraSeparator, expr, fmt.Errorf("too many hyphens: %q", text))
+// tooManyHyphens returns the error for text, a range in expr with more than
+// one hyphen.
+func tooManyHyphens(text, expr string) *ParseError {
+	return newParseError(ErrExtraSeparator, text, fmt.Errorf("too many hyphens: %q", expr))
 }
 
 // tooManySlashes returns the error for an item with more than one slash.
@@ -1468,8 +1469,8 @@ func getField(field string, r bounds) (uint64, error) {
 // A wildcard stands for the whole field, so it cannot start a range: "*-5" is
 // an error, not "*".
 //
-// A wrong start counts as the field's minimum and a wrong end as its maximum,
-// so that the step can still be checked.
+// A range with an error counts as the whole field, so that the step can still
+// be checked against the largest range it could have had.
 func parseRangeBounds(expr string, lowAndHigh []string, r bounds) (start, end uint, extra uint64, err error) {
 	low := lowAndHigh[0]
 	wildcard := low == "*" || low == "?"
@@ -1478,35 +1479,41 @@ func parseRangeBounds(expr string, lowAndHigh []string, r bounds) (start, end ui
 			return r.min, r.max, starBit, nil
 		}
 		start, err = parseBound(low, "", expr, r)
-		return start, start, 0, err
+		if err != nil {
+			return r.min, r.max, 0, err
+		}
+		return start, start, 0, nil
 	}
 
 	if wildcard {
-		start, err = r.min, newParseError(ErrWildcardRangeStart, low, fmt.Errorf("%s field: %q cannot start a range: %q", r.name, low, expr))
+		err = newParseError(ErrWildcardRangeStart, low, fmt.Errorf("%s field: %q cannot start a range: %q", r.name, low, expr))
 	} else {
 		start, err = parseBound(low, partStart, expr, r)
 	}
 	errs := appendErrors(nil, err, 0)
 	if len(lowAndHigh) > 2 {
-		return start, r.max, 0, joinErrors(slices.Insert(errs, 0, tooManyHyphens(expr, strings.Join(lowAndHigh, "-"))))
+		text := strings.Join(lowAndHigh, "-")
+		return r.min, r.max, 0, joinErrors(slices.Insert(errs, 0, tooManyHyphens(text, text)))
 	}
 	end, err = parseBound(lowAndHigh[1], partEnd, expr, r)
 	errs = appendErrors(errs, err, len(low)+1)
 	if len(errs) == 0 && start > end && !r.wraparound {
 		errs = append(errs, reversedRange(start, end, expr))
 	}
-	return start, end, 0, joinErrors(errs)
+	if len(errs) > 0 {
+		return r.min, r.max, 0, joinErrors(errs)
+	}
+	return start, end, 0, nil
 }
 
 // parseBound parses text, one end of the range in expr, and checks it against
 // both of the field's limits. Ranges, single values and H(min-max) share it.
 // A wraparound range needs every check: 61-1 would otherwise pass and
-// underflow the range size. The value returned with an error is the limit
-// that stands in for it.
+// underflow the range size.
 func parseBound(text, part, expr string, r bounds) (uint, error) {
-	which, standIn := "beginning", r.min
+	which := "beginning"
 	if part == partEnd {
-		which, standIn = "end", r.max
+		which = "end"
 	}
 	v, err := parseIntOrName(text, r.names)
 	switch {
@@ -1518,7 +1525,7 @@ func parseBound(text, part, expr string, r bounds) (uint, error) {
 	default:
 		return v, nil
 	}
-	return standIn, withLimits(err, part, r.min, r.max)
+	return 0, withLimits(err, part, r.min, r.max)
 }
 
 // getRange returns the bits indicated by the given expression:
@@ -1774,7 +1781,11 @@ func parseIntOrName(expr string, names map[string]uint) (uint, error) {
 			return namedInt, nil
 		}
 	}
-	return mustParseInt(expr)
+	num, err := mustParseInt(expr)
+	if e, ok := errors.AsType[*ParseError](err); ok {
+		e.names = names != nil
+	}
+	return num, err
 }
 
 // mustParseInt parses the given expression as an int or returns an error.
