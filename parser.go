@@ -463,7 +463,8 @@ func zoneError(kind ParseKindError, spec, tzName string, err error) error {
 }
 
 // Parse returns a new crontab schedule representing the given spec.
-// It returns a descriptive error if the spec is not valid.
+// If the spec is not valid, the error is a *ParseErrors, which lists
+// everything that is wrong with it.
 // It accepts crontab specs and features configured by NewParser.
 //
 // If caching is enabled via WithCache(), repeated calls with the same spec
@@ -642,7 +643,7 @@ func (p Parser) splitError(spec string, err error) error {
 	switch e.Kind {
 	case ErrFieldCount:
 		p.countFields(spec, e)
-	case ErrYearNotRecognized:
+	case ErrYearNotRecognized, ErrOutOfRange: // about the last field
 	default:
 		return p.placeErrors(spec, []*ParseError{e})
 	}
@@ -988,6 +989,9 @@ func extractOptionalYearField(fields []string, options ParseOption) (remainingFi
 			e := newParseError(ErrYearNotRecognized, lastField,
 				fmt.Errorf("last field %q does not appear to be a year (expected value >= 100)", lastField))
 			e.Field = fieldYear
+			if _, err := mustParseInt(lastField); errors.Is(err, ErrOutOfRange) { // too large for an int
+				e.Kind, e.Min, e.Max = ErrOutOfRange, YearBase, YearMax
+			}
 			return nil, "", e
 		}
 		return fields[:len(fields)-1], lastField, nil
@@ -1054,7 +1058,8 @@ func FullParser() Parser {
 // ParseStandard returns a new crontab schedule representing the given
 // standardSpec (https://en.wikipedia.org/wiki/Cron). It requires 5 entries
 // representing: minute, hour, day of month, month and day of week, in that
-// order. It returns a descriptive error if the spec is not valid.
+// order. If the spec is not valid, the error is a *ParseErrors, which lists
+// everything that is wrong with it.
 //
 // It accepts
 //   - Standard crontab specs, e.g. "* * * * ?"
@@ -1227,6 +1232,9 @@ func parseStep(text, expr string, rangeSize uint, notPositive string) (uint, err
 		err = newParseError(ErrStepTooLarge, text, fmt.Errorf("step (%d) must be less than range size (%d): %q", step, rangeSize, expr))
 	default:
 		return step, nil
+	}
+	if rangeSize == anyStep {
+		most = 0
 	}
 	return 0, withLimits(err, partStep, 1, most)
 }

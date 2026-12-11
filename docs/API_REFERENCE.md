@@ -2773,7 +2773,7 @@ type ParseError struct {
     Offset      int            // where Got starts in Spec, in bytes; -1 for no position
     Len         int            // the length of Got in bytes; 0 where text is missing
     Got         string         // the wrong text, as written
-    Min, Max    int            // the smallest and largest valid values
+    Min, Max    int            // the smallest and largest valid values; Max 0: a step has no largest
     Found       int            // the number of fields in the spec
     MinInterval time.Duration  // the shortest interval the parser accepts
     Part        string         // "start", "end", "step", "weekday", "occurrence" or "offset"

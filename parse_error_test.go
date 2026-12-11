@@ -172,10 +172,6 @@ func TestParseErrorSentinels(t *testing.T) {
 }
 
 func TestParseErrorLimits(t *testing.T) {
-	const (
-		maxInt = int(^uint(0) >> 1)
-		second = time.Second
-	)
 	tests := []struct {
 		p    Parser
 		spec string
@@ -188,9 +184,9 @@ func TestParseErrorLimits(t *testing.T) {
 		{NewParser(stdFields), "*/0 * * * *", ParseError{Min: 1, Max: 59, Part: "step"}},
 		{NewParser(stdFields), "1-5/9 * * * *", ParseError{Min: 1, Max: 4, Part: "step"}},
 		{NewParser(stdFields), "59/2 * * * *", ParseError{Min: 1, Max: 1, Part: "step"}},
-		{NewParser(stdFields | LenientSteps), "*/0 * * * *", ParseError{Min: 1, Max: maxInt, Part: "step"}},
 		{NewParser(yearOption), "0 0 1 1 * 0-100", ParseError{Min: YearBase, Max: YearMax, Part: "start"}},
 		{NewParser(extOption), "0 0 * * 9#1", ParseError{Min: 0, Max: 7, Part: "weekday"}},
+		{NewParser(stdFields | LenientSteps), "*/0 * * * *", ParseError{Min: 1, Part: "step"}},
 		{NewParser(extOption), "0 0 * * 5#9", ParseError{Min: 1, Max: 5, Part: "occurrence"}},
 		{NewParser(extOption), "0 0 L-31 * *", ParseError{Min: 1, Max: 30, Part: "offset"}},
 		{NewParser(extOption), "0 0 32W * *", ParseError{Min: 1, Max: 31}},
@@ -200,7 +196,7 @@ func TestParseErrorLimits(t *testing.T) {
 		{NewParser(stdFields), "0 0 * * 5#L", ParseError{Options: []string{"DowLast"}}},
 		{NewParser(stdFields), "H * * * *", ParseError{Options: []string{"Hash"}}},
 		{NewParser(Minute), "@daily", ParseError{Options: []string{"Descriptor"}}},
-		{NewParser(stdFields), "@every 10ms", ParseError{MinInterval: second}},
+		{NewParser(stdFields), "@every 10ms", ParseError{MinInterval: time.Second}},
 		{NewParser(stdFields), "* * * *", ParseError{Found: 4, Min: 5, Max: 5}},
 		{NewParser(stdFields), "TZ=UTC", ParseError{Found: 0, Min: 5, Max: 5}},
 		{NewParser(stdFields | Year | SecondOptional), "*", ParseError{Found: 1, Min: 6, Max: 7}},
@@ -318,6 +314,7 @@ var parseErrorList = []struct {
 	{yearOption, "", "0 0 1 1 * 3000000000", "out_of_range@10+10 year"},
 	{yearOption, "", "0 0 1 1 * 2030-2020/x", "reversed_range@10+11 year; unknown_value@20+1 year step"},
 	{yearOption, "", "60 0 1 1 * 0", "out_of_range@0+2 minute; year_not_recognized@11+1 year"},
+	{yearOption, "", "60 0 1 1 * 99999999999999999999", "out_of_range@0+2 minute; out_of_range@11+20 year"},
 	{stdFields | Year, "", "60 0 1 1 * 99999999999999999999,2020", "out_of_range@0+2 minute; out_of_range@11+20 year"},
 
 	// The number of fields.
@@ -503,7 +500,13 @@ func TestParseErrorText(t *testing.T) {
 		{stdFields, "", "0 0 L * *", `"0 0 L * *": day of the month: "L" needs the parse option DomL`},
 		{stdFields, "", "H * * * *", `"H * * * *": minute: "H" needs the parse option Hash`},
 		{hashOption, "", "H * * * *", `"H * * * *": minute: "H" needs a hash key: use ParseWithHashKey or WithHashKey`},
-		{strictDays, "", "0 0 31 2 *", `"0 0 31 2 *": day of the month: 31 never occurs in month 2`},
+		{strictDays, "", "0 0 31 2 *", `"0 0 31 2 *": day of the month: "31" matches no day when the month is "2"`},
+		{strictDays, "", "0 0 30,31 FEB *", `"0 0 30,31 FEB *": day of the month: "30,31" matches no day when the month is "FEB"`},
+		{hashOption, "k", "H/99999999999999999999 * * * *", `"H/99999999999999999999 * * * *": minute: step 99999999999999999999 is too large`},
+		{stdFields | LenientSteps, "", "*/99999999999999999999 * * * *", `"*/99999999999999999999 * * * *": minute: step 99999999999999999999 is too large`},
+		{Descriptor, "", "60 * * * *", `"60 * * * *": the parser accepts only descriptors such as @daily`},
+		{Descriptor, "", "TZ=UTC", `"TZ=UTC": the parser accepts only descriptors such as @daily`},
+		{yearOption, "", "0 0 1 1 * 99999999999999999999", `"0 0 1 1 * 99999999999999999999": year: 99999999999999999999 is out of range, valid values are 1 through 2147483647`},
 		{stdFields, "", "* * * * 8", `"* * * * 8": day of the week: 8 is out of range, valid values are SUN through SAT`},
 		{extOption, "", "0 0 * * 8#1", `"0 0 * * 8#1": day of the week: 8 is out of range, valid values are SUN through SAT`},
 		{extOption, "", "0 0 * * 5#6", `"0 0 * * 5#6": day of the week: 6 is out of range, valid values are 1 through 5`},

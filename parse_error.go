@@ -62,7 +62,7 @@ type ParseError struct {
 	Got string
 	// Min and Max are the smallest and largest valid values, for the kinds
 	// that have them: the values of a field, a step or an occurrence, or the
-	// number of fields.
+	// number of fields. Max is 0 for a step without a largest value.
 	Min, Max int
 	// Found is the number of fields in a spec with the wrong number of them.
 	Found int
@@ -448,7 +448,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 		return fmt.Sprintf("%q needs a hash key: use ParseWithHashKey or WithHashKey", e.Got)
 	},
 	ErrNeverOccurs: func(e *ParseError) string {
-		return fmt.Sprintf("%s never occurs in month %s", e.Got, e.Month)
+		return fmt.Sprintf("%q matches no day when the month is %q", e.Got, e.Month)
 	},
 	ErrOutOfRange: func(e *ParseError) string {
 		if e.Field == fieldNames[5] && e.Part != partOccurrence {
@@ -464,6 +464,9 @@ var messages = map[ParseKindError]func(*ParseError) string{
 		return fmt.Sprintf("step %s is too small, the minimum is %d", e.Got, e.Min)
 	},
 	ErrStepTooLarge: func(e *ParseError) string {
+		if e.Max == 0 {
+			return fmt.Sprintf("step %s is too large", e.Got)
+		}
 		return fmt.Sprintf("step %s is too large, the maximum is %d", e.Got, e.Max)
 	},
 	ErrTooManyValues: func(*ParseError) string { return fmt.Sprintf("selects more than %d years", maxYearsPerField) },
@@ -496,6 +499,9 @@ func (e *ParseError) message() string {
 
 // fieldCountMessage is the text for ErrFieldCount.
 func fieldCountMessage(e *ParseError) string {
+	if e.Max == 0 {
+		return "the parser accepts only descriptors such as @daily"
+	}
 	fields := "fields"
 	if e.Found == 1 {
 		fields = "field"
