@@ -14,21 +14,53 @@ import (
 
 // specFor returns the cron spec for ph.
 func (p Parser) specFor(ph *phrase) (string, error) {
-	second, minute, hour, _ := ph.clockFields()
-	l := p.plain
-	if second != "0" {
-		l = p.seconds
+	spec, err := p.zonelessSpec(ph)
+	if err != nil {
+		return "", err
 	}
-	if !l.ok {
-		return "", secondsError(ph.text, ph.clauses[clauseTime])
-	}
-	spec := l.spec(second, strings.Join([]string{
-		minute, hour, cmp.Or(ph.dom, "*"), cmp.Or(ph.month, "*"), cmp.Or(ph.dow, "*"),
-	}, " "))
 	if ph.zone != "" {
 		spec = "CRON_TZ=" + ph.zone + " " + spec
 	}
 	return spec, nil
+}
+
+// fields are the fields of a cron spec.
+type fields struct{ second, minute, hour, dom, month, dow string }
+
+// starOr returns text, or other if text is a star.
+func starOr(text, other string) string {
+	if text == "*" {
+		return other
+	}
+	return text
+}
+
+// zonelessSpec is specFor without the time zone.
+func (p Parser) zonelessSpec(ph *phrase) (string, error) {
+	if err := ph.checkRepeat(); err != nil {
+		return "", err
+	}
+	if ph.repeat.isInterval() {
+		return ph.repeat.interval(), nil
+	}
+	f := fields{dom: cmp.Or(ph.dom, "*"), month: cmp.Or(ph.month, "*"), dow: cmp.Or(ph.dow, "*")}
+	f.second, f.minute, f.hour, _ = ph.clockFields()
+	words := ph.clauses[clauseTime]
+	if ph.repeat != nil {
+		var err error
+		if f, err = ph.repeatFields(f); err != nil {
+			return "", err
+		}
+		words = ph.repeat.words
+	}
+	l := p.plain
+	if f.second != "0" {
+		l = p.seconds
+	}
+	if !l.ok {
+		return "", secondsError(ph.text, words)
+	}
+	return l.spec(f.second, strings.Join([]string{f.minute, f.hour, f.dom, f.month, f.dow}, " ")), nil
 }
 
 // secondsError returns the error for a schedule with seconds, at s in text, for

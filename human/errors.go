@@ -22,6 +22,9 @@ const (
 	ErrTimeInvalid cron.ParseKindError = "time_invalid"
 	// ErrNoCronForm is the kind for a schedule that no cron spec stands for.
 	ErrNoCronForm cron.ParseKindError = "no_cron_form"
+	// ErrUneven is the kind for "every N" of a unit when a larger unit is no
+	// multiple of N, so that it's not clear from where to count.
+	ErrUneven cron.ParseKindError = "uneven"
 	// ErrNoStandardFields is the kind for English in a parser without one of the
 	// five standard fields.
 	ErrNoStandardFields cron.ParseKindError = "no_standard_fields"

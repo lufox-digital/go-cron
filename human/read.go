@@ -4,6 +4,7 @@
 package human
 
 import (
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ type phrase struct {
 	dom     string // these three as in a cron spec
 	month   string
 	dow     string
+	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
 }
@@ -33,6 +35,8 @@ const (
 	clauseTime  clauseKind = "time"
 	clauseDays  clauseKind = "choice of days"
 	clauseMonth clauseKind = "choice of months"
+
+	clauseRepeat clauseKind = "interval"
 )
 
 // clock is a time of the day.
@@ -148,7 +152,7 @@ func (r *reader) since(start int) span {
 }
 
 // at returns the words at s as they are written.
-func (r *reader) at(s span) string { return r.text[s.off : s.off+s.n] }
+func (ph *phrase) at(s span) string { return ph.text[s.off : s.off+s.n] }
 
 // unexpected returns the error for the next word, or for a missing one.
 func (r *reader) unexpected() error {
@@ -167,14 +171,24 @@ func (r *reader) unexpected() error {
 func (r *reader) clause() (clauseKind, error) {
 	switch r.next(0) {
 	case "at":
+		if ok, err := r.minutePast(); ok || err != nil {
+			return clauseRepeat, err
+		}
 		r.pos++
 		return clauseTime, r.times()
 	case "in":
 		r.pos++
 		return clauseMonth, r.months()
-	default:
-		return clauseDays, r.days()
+	case "every":
+		_, isDay := dayNumber(r.next(1))
+		if !isDay && !slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)) {
+			return clauseRepeat, r.every()
+		}
 	}
+	if _, ok := adverbs[r.next(0)]; ok {
+		return clauseRepeat, r.every()
+	}
+	return clauseDays, r.days()
 }
 
 // list reads one or more items with commas or "and" between them. read reads
@@ -276,7 +290,7 @@ func number(s string) int {
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return 1 << 30
+		return math.MaxInt
 	}
 	return n
 }
@@ -449,14 +463,16 @@ func nameIndex(names []string, name string) (int, bool) {
 
 // words that mean something in a schedule, besides names.
 var knownWords = []string{
-	"and", "at", "am", "daily", "day", "every", "in", "last", "midnight", "month", "nearest", "noon", "of",
-	"on", "pm", "the", "through", "thru", "to", "weekday", "weekdays", "weekend", "weekends", ",",
+	"and", "at", "am", "daily", "each", "epoch", "every", "from", "in", "last", "midnight", "nearest", "noon", "of",
+	"on", "other", "over", "past", "pm", "scheduling", "started", "starting", "the", "through", "thru", "to", "top",
+	"unix", "weekday", "weekdays", "weekend", "weekends", "when", ",",
 }
 
 // isKnown reports whether a word can be in a schedule.
 func isKnown(low string) bool {
 	_, day := dayNumber(low)
 	_, month := monthNumber(low)
-	return day || month || slices.Contains(knownWords, low) || slices.Contains(ordinals, low) ||
+	_, unit := unitName(low)
+	return day || month || unit || adverbs[low] != "" || slices.Contains(knownWords, low) || slices.Contains(ordinals, low) ||
 		clockPattern.MatchString(low) || ordinalPattern.MatchString(low)
 }

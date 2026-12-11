@@ -1,0 +1,169 @@
+// Copyright (c) 2025-2026 Lufox Digital GmbH
+// SPDX-License-Identifier: MIT.
+
+package human_test
+
+import (
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	cron "github.com/netresearch/go-cron"
+	"github.com/netresearch/go-cron/human"
+)
+
+func TestEvery(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		{"every minute", "* * * * *"},
+		{"every 1 minute", "* * * * *"},
+		{"every 5 minutes", "*/5 * * * *"},
+		{"every 5m", "*/5 * * * *"},
+		{"every 60 seconds", "* * * * *"},
+		{"every 5 minutes on weekdays", "*/5 * * * 1-5"},
+		{"weekdays every 5 minutes in June", "*/5 * * 6 1-5"},
+		{"every 5 minutes every day", "*/5 * * * *"},
+		{"every 5 minutes on the 1st", "*/5 * 1 * *"},
+		{"every hour", "0 * * * *"},
+		{"hourly", "0 * * * *"},
+		{"every 2 hours", "0 */2 * * *"},
+		{"every other hour", "0 */2 * * *"},
+		{"every 120 minutes", "0 */2 * * *"},
+		{"every 2h", "0 */2 * * *"},
+		{"every 24 hours", "0 0 * * *"},
+		{"at the top of every hour", "0 * * * *"},
+		{"at the top of the hour on Monday", "0 * * * 1"},
+		{"at 15 minutes past the hour", "15 * * * *"},
+		{"at 1 minute past every hour", "1 * * * *"},
+		{"every second", "* * * * * *"},
+		{"every second on Friday", "* * * * * 5"},
+		{"every 30 seconds", "*/30 * * * * *"},
+		{"every 7 minutes, starting over each hour", "*/7 * * * *"},
+		{"every 7 minutes starting over each hour on Monday", "*/7 * * * 1"},
+		{"every 5 hours, starting over each day", "0 */5 * * *"},
+		{"every 7 seconds, starting over each minute", "*/7 * * * * *"},
+		{"every 7 minutes from Unix epoch", "@every_aligned 7m"},
+		{"every 7m from unix epoch", "@every_aligned 7m"},
+		{"every 1h30m from when scheduling started", "@every_start 90m"},
+		{"every 7 minutes from when scheduling started", "@every_start 7m"},
+		{"every 5 minutes from when scheduling started", "@every_start 5m"},
+		{"every 1500ms from when scheduling started", "@every_start 1.5s"},
+		{"TZ=UTC every 7 minutes from Unix epoch", "CRON_TZ=UTC @every_aligned 7m"},
+		{"weekly", "0 0 * * 0"},
+		{"every week at noon", "0 12 * * 0"},
+		{"weekly on Friday", "0 0 * * 5"},
+		{"monthly", "0 0 1 * *"},
+		{"every month", "0 0 1 * *"},
+		{"monthly on the 15th at noon", "0 12 15 * *"},
+		{"monthly on the third Friday", "0 0 * * 5#3"},
+		{"every 2 months", "0 0 1 */2 *"},
+		{"every other month", "0 0 1 */2 *"},
+		{"every 2 months on the 15th", "0 0 15 */2 *"},
+		{"every 5 months, starting over each year", "0 0 1 */5 *"},
+		{"yearly", "0 0 1 1 *"},
+		{"every year at 9 am", "0 9 1 1 *"},
+		{"every 12 months", "0 0 1 1 *"},
+		{"yearly in June", "0 0 1 6 *"},
+		{"yearly on the 15th in June", "0 0 15 6 *"},
+	})
+}
+
+// offered matches a text that an error offers.
+var offered = regexp.MustCompile(`"(every [^"]*)"`)
+
+func TestEveryUneven(t *testing.T) {
+	t.Parallel()
+	h := human.New(cron.FullParser())
+	for text, offers := range map[string][]string{
+		"every 7 minutes":  {", starting over each hour", " from Unix epoch", " from when scheduling started"},
+		"every 7m":         {", starting over each hour", " from Unix epoch", " from when scheduling started"},
+		"every 7 seconds":  {", starting over each minute", " from Unix epoch", " from when scheduling started"},
+		"every 5 hours":    {", starting over each day", " from Unix epoch", " from when scheduling started"},
+		"every 90 minutes": {" from Unix epoch", " from when scheduling started"},
+		"every 1h30m":      {" from Unix epoch", " from when scheduling started"},
+		"every 36 hours":   {" from Unix epoch", " from when scheduling started"},
+		"every 1500ms":     {" from Unix epoch", " from when scheduling started"},
+		"every 5 months":   {", starting over each year"},
+	} {
+		_, err := h.Parse(text)
+		if !errors.Is(err, human.ErrUneven) {
+			t.Errorf("%q: got %v", text, err)
+			continue
+		}
+		_, after, _ := strings.Cut(err.Error(), "write ")
+		var got []string
+		for _, m := range offered.FindAllStringSubmatch(after, -1) {
+			if _, err := h.Parse(m[1]); err != nil {
+				t.Errorf("%q offers %q: %v", text, m[1], err)
+			}
+			got = append(got, strings.TrimPrefix(m[1], text))
+		}
+		if !slices.Equal(got, offers) {
+			t.Errorf("%q: offers %q in %v", text, got, err)
+		}
+	}
+}
+
+func TestEveryErrors(t *testing.T) {
+	t.Parallel()
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every", human.ErrMissingWord, "every"},
+		{"every 5", human.ErrMissingWord, "5"},
+		{"every other", human.ErrMissingWord, "other"},
+		{"every 5 minutes from", human.ErrMissingWord, "from"},
+		{"every five minutes", human.ErrUnknownWord, "five"},
+		{"every 5 fortnights", human.ErrUnknownWord, "fortnights"},
+		{"every other Monday", human.ErrMisplacedWord, "Monday"},
+		{"every second Friday", human.ErrMisplacedWord, "Friday"},
+		{"every second week", human.ErrMisplacedWord, "week"},
+		{"every third Friday", human.ErrMisplacedWord, "third"},
+		{"every 7 minutes, starting over each day", human.ErrMisplacedWord, "day"},
+		{"every 90 minutes, starting over each hour", human.ErrUneven, "every 90 minutes"},
+		{"every 18 months", human.ErrNoCronForm, "every 18 months"},
+		{"every 2 years", human.ErrNoCronForm, "every 2 years"},
+		{"every 0 minutes", cron.ErrStepNotPositive, "0"},
+		{"every 0s", cron.ErrStepNotPositive, "0s"},
+		{"every 99999999999999999999 minutes", cron.ErrOutOfRange, "99999999999999999999"},
+		{"every 999999999999 weeks", cron.ErrOutOfRange, "999999999999"},
+		{"at 60 minutes past the hour", cron.ErrOutOfRange, "60"},
+	})
+	checkErrors(t, cron.StandardParser(), []errorTest{
+		{"every 30 seconds", cron.ErrOptionRequired, "every 30 seconds"},
+	})
+}
+
+// TestClausesThatClash verifies that no clause is dropped when two don't fit.
+func TestClausesThatClash(t *testing.T) {
+	t.Parallel()
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every 5 minutes at 9 am", human.ErrMisplacedWord, "at 9 am"},
+		{"at noon hourly", human.ErrMisplacedWord, "at noon"},
+		{"every 5 minutes every hour", human.ErrMisplacedWord, "every hour"},
+		{"every 5 minutes from Unix epoch on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"every 5 minutes from Unix epoch in June", human.ErrMisplacedWord, "in June"},
+		{"every 5 minutes from Unix epoch every day", human.ErrMisplacedWord, "every day"},
+		{"every 5 minutes from Unix epoch at noon", human.ErrMisplacedWord, "at noon"},
+		{"weekly on the 15th", human.ErrMisplacedWord, "on the 15th"},
+		{"weekly daily", human.ErrMisplacedWord, "daily"},
+		{"monthly on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"yearly on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"every 2 months in June", human.ErrMisplacedWord, "in June"},
+	})
+}
+
+// TestNamedHourly verifies a name with a text that starts with H, as H
+// expressions do.
+func TestNamedHourly(t *testing.T) {
+	t.Parallel()
+	c := cron.New(cron.WithParser(human.New(cron.FullParser())), cron.WithLocation(time.UTC))
+	id, err := c.AddFunc("Hourly", func() {}, cron.WithName("job-a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Entry(id).Schedule.Next(time.Now()).Minute(); got != 0 {
+		t.Errorf("runs at minute %d, want 0", got)
+	}
+}
