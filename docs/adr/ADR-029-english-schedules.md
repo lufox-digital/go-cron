@@ -28,9 +28,11 @@ passed to `WithParser`. Two things did not fit:
    English does not pay for it.
 2. **A text in English starts with `@lang-en`.** The parser does not guess the
    language from the words, so a mistyped cron spec gets the cron parser's error,
-   and English gets the English one. `@lang-` is followed by a language code,
-   which leaves room for other languages; another code is an error. A time zone
-   comes after the mark.
+   and English gets the English one. `@lang-` is followed by an ISO 639 code of
+   2 or 3 letters, which leaves room for other languages; another code is an
+   error of its own kind, `ErrLanguageUnsupported`, that names the code. The mark
+   is in lower case, as the descriptors of `cron` are. A time zone comes after
+   the mark.
 3. **English becomes a cron spec**, which the wrapped parser reads. Validation,
    time zones, DST and parse options are then those of the spec.
 4. **One exception:** "every 2 days at 9 am" has no cron spec, so it has a

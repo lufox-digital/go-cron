@@ -28,8 +28,10 @@ spec, err := human.New(cron.FullParser()).Spec("@lang-en weekdays at 6pm") // "0
 A text that starts with `@lang-en` and a space is read as English; white space in
 front of the mark is skipped. Any other text goes to the cron parser as it is: a
 mistyped cron spec gets the cron parser's error, and so does English without the
-mark. Another mark, such as `@lang-fr` or `@LANG-EN`, is an error that suggests
-`@lang-en`.
+mark. The mark leaves room for other languages: `@lang-` and a code of 2 or 3
+letters, as in ISO 639. Another code, such as `@lang-fr`, is the error `language
+"fr" is not supported`. The mark is in lower case, as go-cron's descriptors such
+as `@daily` are: `@LANG-EN` is an error that suggests `@lang-en`.
 
 A time zone comes after the mark, and means what it means in a cron spec. A zone
 in front of the mark is an error:
@@ -177,12 +179,13 @@ mistake:
 
 | Kind | Meaning |
 |---|---|
-| `human.ErrUnknownWord` | A word that is not about a schedule, or a mark other than `@lang-en` |
+| `human.ErrUnknownWord` | A word that is not about a schedule, a language code that is not 2 or 3 letters, or a mark in upper case |
 | `human.ErrMisplacedWord` | Words that don't fit with the rest, such as a second time, or a time zone in front of the mark |
 | `human.ErrMissingWord` | The text ends too early |
 | `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
 | `human.ErrUneven` | An interval that doesn't come out even |
 | `human.ErrNoCronForm` | A schedule that no cron spec stands for |
+| `human.ErrLanguageUnsupported` | A language mark other than `@lang-en`, such as `@lang-fr` |
 | `human.ErrNoStandardFields` | The parser inside lacks a field: English needs minute, hour, day of the month, month and day of the week |
 
 Kinds of package `cron` are used where they fit, such as `cron.ErrOutOfRange` and
