@@ -67,7 +67,7 @@ const Extended = DowNth | DowLast | DomL | DomW
 //   - The parser accepts specs robfig/cron rejects, for example 7 for
 //     Sunday, wraparound ranges like 22-2, quoted TZ= values and go-cron-only
 //     descriptors such as @triggered and @every_aligned. It rejects specs
-//     longer than 1024 characters, an empty TZ= value, a range that starts
+//     longer than 1024 bytes, an empty TZ= value, a range that starts
 //     with * or ? (such as *-5) and a field of commas only, which robfig/cron
 //     accepts.
 //   - EveryRoundUp rounds up to the parser's minimum @every interval, so
@@ -388,7 +388,7 @@ func (p Parser) WithHashKey(key string) Parser {
 	return p
 }
 
-// MaxSpecLength is the maximum allowed length for a cron spec string.
+// MaxSpecLength is the maximum allowed length for a cron spec, in bytes.
 // This limit prevents potential resource exhaustion from extremely long inputs.
 const MaxSpecLength = 1024
 
