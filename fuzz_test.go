@@ -6,6 +6,7 @@ package cron
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"unicode"
@@ -242,8 +243,10 @@ func checkSuggestions(t *testing.T, p Parser, spec string, err error) {
 		if !errors.As(err, &left) {
 			continue
 		}
+		end := e.Offset + max(len(e.Suggestion), 1)
 		for _, l := range *left {
-			if l.Kind == e.Kind && l.Offset == e.Offset {
+			sameSpot := l.Kind == e.Kind && l.Offset >= e.Offset && l.Offset < end
+			if sameSpot || l.Kind == ErrSpecTooLong {
 				t.Errorf("Parse(%q): the suggestion in %q gives %v", spec, e.Message(), l)
 			}
 		}
@@ -263,6 +266,7 @@ func FuzzParseErrors(f *testing.F) {
 	for _, spec := range []string{"@dayly", "@evry 5 min", "@every 1 hour, 30 mins", "0 0 * Sept MONDAY-FRIDAY"} {
 		f.Add(spec)
 	}
+	f.Add("@evry " + strings.Repeat("0", MaxSpecLength-8) + "1s") // a suggestion one byte too long
 	p := NewParser(SecondOptional | Minute | Hour | Dom | Month | Dow | YearOptional | Extended | Hash | StrictDays | Descriptor)
 	f.Fuzz(func(t *testing.T, spec string) {
 		_, err := p.Parse(spec)
