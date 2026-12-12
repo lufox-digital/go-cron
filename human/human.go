@@ -17,17 +17,30 @@ import (
 )
 
 // A text in English starts with langEnglish. Every text that starts with
-// langMark is read as one, so that another language gets an error that says
-// so, not one about a cron descriptor.
+// langMark, in any case, is read as one, so that another language gets an error
+// that says so, not one about a cron descriptor.
 const (
 	langMark    = "@lang-"
 	langEnglish = langMark + "en"
 )
 
-// isEnglish reports whether text is for the English reader. A text over the
-// length limit is not: the wrapped parser rejects it.
+// space is the white space around words, as \s matches it.
+const space = " \t\n\f\r"
+
+// isEnglish reports whether text is for the English reader: it has the mark
+// after white space, or after a time zone, which is then in the wrong place. A
+// text over the length limit is not: the wrapped parser rejects it.
 func isEnglish(text string) bool {
-	return strings.HasPrefix(text, langMark) && len(text) <= cron.MaxSpecLength
+	if len(text) > cron.MaxSpecLength {
+		return false
+	}
+	text = strings.TrimLeft(text, space)
+	return hasMark(text) || hasMark(text[len(zonePrefix.FindString(text)):])
+}
+
+// hasMark reports whether text starts with langMark, in any case.
+func hasMark(text string) bool {
+	return len(text) >= len(langMark) && strings.EqualFold(text[:len(langMark)], langMark)
 }
 
 // Parser is a [cron.ScheduleParser] that reads English and cron specs. Make one
@@ -41,16 +54,18 @@ type Parser struct {
 var _ cron.NamedParser = Parser{}
 
 // New returns a parser that reads schedules in English, after "@lang-en", and
-// everything else as p does. It also uses p for the cron specs that English stands for, so p's options
-// apply to them: "last day of the month" needs [cron.DomL], for example, which
-// [cron.FullParser] has and [cron.StandardParser] doesn't.
+// everything else as p does. English without the mark is not recognized: it
+// gets p's error. New also uses p for the cron specs that English stands for, so
+// p's options apply to them: "last day of the month" needs [cron.DomL], for
+// example, which [cron.FullParser] has and [cron.StandardParser] doesn't.
 func New(p cron.Parser) Parser {
 	return Parser{cron: p, plain: findLayout(p, "0"), seconds: findLayout(p, "30")}
 }
 
 // Parse returns the schedule that text stands for: in English if it starts with
-// "@lang-en", and as the wrapped parser reads it otherwise. An error for a text
-// in English is a [*cron.ParseErrors].
+// "@lang-en", after white space, and as the wrapped parser reads it otherwise.
+// A time zone comes after the mark. An error for a text in English is a
+// [*cron.ParseErrors].
 func (p Parser) Parse(text string) (cron.Schedule, error) {
 	if !isEnglish(text) {
 		return p.cron.Parse(text)
@@ -66,8 +81,10 @@ func (p Parser) ParseNamed(text, name string) (cron.Schedule, error) {
 }
 
 // Spec returns the cron spec that text stands for, such as "0 18 * * 1-5" for
-// "@lang-en weekdays at 6pm". It returns a cron spec as it is. "@lang-en every
-// 2 days at 9 am" has no cron spec, which is an error.
+// "@lang-en weekdays at 6pm". It returns a cron spec as it is, if the wrapped
+// parser accepts it; a spec with H needs a parser with a hash key, as from
+// [cron.Parser.WithHashKey]. "@lang-en every 2 days at 9 am" has no cron spec,
+// which is an error.
 func (p Parser) Spec(text string) (string, error) {
 	if !isEnglish(text) {
 		if _, err := p.cron.Parse(text); err != nil {

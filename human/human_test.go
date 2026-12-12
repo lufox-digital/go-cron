@@ -114,34 +114,57 @@ func TestLanguageMark(t *testing.T) {
 	t.Parallel()
 	p := cron.FullParser()
 	h := human.New(p)
+	// at the length limit
+	long := en("daily") + strings.Repeat(" ", cron.MaxSpecLength-len(en("daily")))
 	for _, text := range []string{
-		"daily", "weekdays at 6pm", "mon fri", "0 9 1 1 Monday", "",
-		"@LANG-EN daily", "CRON_TZ=UTC @lang-en daily",
-		en(strings.Repeat("x", cron.MaxSpecLength)),
+		"daily", "weekdays at 6pm", "mon fri", "0 9 1 1 Monday", "", "@daily", "@lang", long + " ",
 	} {
-		_, want := p.Parse(text)
-		if _, got := h.Parse(text); want == nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("Parse(%q) = %v, want %v", text, got, want)
+		want, wantErr := p.Parse(text)
+		if got, err := h.Parse(text); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(err, wantErr) {
+			t.Errorf("Parse(%q) = %v, %v, want %v, %v", text, got, err, want, wantErr)
 		}
 	}
-	checkSpecs(t, p, []specTest{
-		{"CRON_TZ=UTC daily", "CRON_TZ=UTC 0 0 * * *"},
-		{" \tdaily", "0 0 * * *"},
-	})
-	for text, got := range map[string]string{
-		"@lang-fr daily":      "@lang-fr",
-		"@lang-endaily":       "@lang-endaily",
-		"@lang-eng daily":     "@lang-eng",
-		"@lang- daily":        "@lang-",
-		"@lang-en":            "@lang-en",
-		"@lang-en  ":          "@lang-en",
-		"@lang-en TZ=UTC ":    "@lang-en TZ=UTC",
-		"@lang-en TZ=Nowhere": "Nowhere",
-		"@lang-en,":           "@lang-en,",
+	for text, want := range map[string]string{
+		long:                         "0 0 * * *",
+		" \n@lang-en daily":          "0 0 * * *",
+		"@lang-en CRON_TZ=UTC daily": "CRON_TZ=UTC 0 0 * * *",
+		"@lang-en \tdaily":           "0 0 * * *",
 	} {
-		_, err := h.Parse(text)
-		if e := parseError(t, text, err); e.Got != got || text[e.Offset:e.Offset+e.Len] != got {
-			t.Errorf("Parse(%q): got the words %q in %v, want %q", text, e.Got, err, got)
+		if got, err := h.Spec(text); err != nil || got != want {
+			t.Errorf("Spec(%q) = %q, %v, want %q", text, got, err, want)
+		}
+	}
+	for _, tt := range []struct {
+		text       string
+		kind       cron.ParseKindError
+		got, offer string
+	}{
+		{"@lang-fr daily", human.ErrUnknownWord, "@lang-fr", "@lang-en"},
+		{"@lang-endaily", human.ErrUnknownWord, "@lang-endaily", "@lang-en"},
+		{"@lang-eng daily", human.ErrUnknownWord, "@lang-eng", "@lang-en"},
+		{"@lang- daily", human.ErrUnknownWord, "@lang-", "@lang-en"},
+		{"@LANG-EN daily", human.ErrUnknownWord, "@LANG-EN", "@lang-en"},
+		{"@lang-en,", human.ErrUnknownWord, "@lang-en,", "@lang-en"},
+		{"@lang-en\u0085 daily", human.ErrUnknownWord, "@lang-en\u0085", "@lang-en"},
+		{"  @lang-fr daily", human.ErrUnknownWord, "@lang-fr", "@lang-en"},
+		{"@lang-en", human.ErrMissingWord, "@lang-en", ""},
+		{"@lang-en  ", human.ErrMissingWord, "@lang-en", ""},
+		{"\n @lang-en TZ=UTC", human.ErrMissingWord, "@lang-en TZ=UTC", ""},
+		{"@lang-en TZ=UTC ", human.ErrMissingWord, "@lang-en TZ=UTC", ""},
+		{" @lang-en evry 5 minutes", human.ErrUnknownWord, "evry", "every"},
+		{"@lang-en TZ=Nowhere", cron.ErrTimeZoneUnknown, "Nowhere", ""},
+		{"CRON_TZ=UTC @lang-en daily", human.ErrMisplacedWord, "CRON_TZ=UTC", ""},
+		{"TZ=UTC  @LANG-EN daily", human.ErrMisplacedWord, "TZ=UTC", ""},
+	} {
+		_, err := h.Parse(tt.text)
+		if !errors.Is(err, tt.kind) {
+			t.Errorf("Parse(%q): got %v, want the kind %s", tt.text, err, tt.kind)
+			continue
+		}
+		e := parseError(t, tt.text, err)
+		if e.Got != tt.got || tt.text[e.Offset:e.Offset+e.Len] != tt.got || e.Suggestion != tt.offer {
+			t.Errorf("Parse(%q): got the words %q and the suggestion %q in %v, want %q and %q",
+				tt.text, e.Got, e.Suggestion, err, tt.got, tt.offer)
 		}
 	}
 }

@@ -84,18 +84,19 @@ type reader struct {
 
 // read returns what text, which is in English, says.
 func read(text string) (*phrase, error) {
-	lang := langPrefix.FindString(text)
-	if mark := strings.TrimSpace(lang); mark != langEnglish {
-		return nil, oneError(text, span{0, len(mark)}, ErrUnknownWord, "%q is not a language for schedules, write %q", mark, langEnglish)
+	start, err := markStart(text)
+	if err != nil {
+		return nil, err
 	}
-	zone := zonePrefix.FindString(text[len(lang):])
-	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, len(lang)+len(zone))}
-	if err := r.prefixZone(len(lang), zone); err != nil {
+	lang := langPrefix.FindString(text[start:])
+	zone := zonePrefix.FindString(text[start+len(lang):])
+	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, start+len(lang)+len(zone))}
+	if err := r.prefixZone(start+len(lang), zone); err != nil {
 		return nil, err
 	}
 	if len(r.words) == 0 {
-		given := strings.TrimSpace(text)
-		return nil, oneError(text, span{0, len(given)}, ErrMissingWord, "something is missing after %q", given)
+		given := strings.TrimRight(text[start:], space)
+		return nil, oneError(text, span{start, len(given)}, ErrMissingWord, "something is missing after %q", given)
 	}
 	for r.isOpen() || r.pos < len(r.words) {
 		if r.pos > 0 {
@@ -111,6 +112,23 @@ func read(text string) (*phrase, error) {
 		}
 	}
 	return &r.phrase, nil
+}
+
+// markStart returns where langEnglish is in text, which isEnglish accepts, or an
+// error for a time zone in front of the mark, or for another mark.
+func markStart(text string) (int, error) {
+	start := len(text) - len(strings.TrimLeft(text, space))
+	if zone := zonePrefix.FindString(text[start:]); zone != "" {
+		zone = strings.TrimRight(zone, space)
+		return 0, oneError(text, span{start, len(zone)}, ErrMisplacedWord, "%q comes after %q", zone, langEnglish)
+	}
+	mark := strings.TrimRight(langPrefix.FindString(text[start:]), space)
+	if mark != langEnglish {
+		e := newError(text, span{start, len(mark)}, ErrUnknownWord, "%q is not a language for schedules", mark)
+		e.Suggestion = langEnglish
+		return 0, &cron.ParseErrors{e}
+	}
+	return start, nil
 }
 
 // isOpen reports whether the text says nothing about times or days yet.
@@ -135,7 +153,7 @@ var wordPattern = regexp.MustCompile(`,|[^\s,]+`)
 // langPrefix matches the language mark in front of a text, and zonePrefix a time
 // zone behind it.
 var (
-	langPrefix = regexp.MustCompile(`^` + langMark + `\S*\s*`)
+	langPrefix = regexp.MustCompile(`^(?i:` + langMark + `)\S*\s*`)
 	zonePrefix = regexp.MustCompile(`^(?:CRON_)?TZ=\S*\s*`)
 )
 
