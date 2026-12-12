@@ -2780,9 +2780,10 @@ place, the last one in the spec first:
 ```
 
 It shows at most 20 errors and then how many more there are. In the spec's
-line, a character that doesn't print is shown as `?`. The markers line up in a
-fixed-width font when every character is one column wide. An empty spec or one
-that is too long gives the one line of `Error()`.
+line, a space of any kind is shown as a space, another character that doesn't
+print as `?`, and a byte that is not UTF-8 as `�` (U+FFFD). The markers line
+up in a fixed-width font when every character is one column wide. An empty spec
+or one that is too long gives the one line of `Error()`.
 
 ---
 

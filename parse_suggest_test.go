@@ -10,6 +10,7 @@ import (
 
 func TestParseErrorSuggestion(t *testing.T) {
 	long := NewParser(stdFields).WithMinEveryInterval(1 << 40) // about 18 minutes
+	roundUp := NewParser(stdFields | EveryRoundUp).WithMinEveryInterval(1 << 40)
 	tests := []struct {
 		p          Parser
 		spec, want string
@@ -54,6 +55,8 @@ func TestParseErrorSuggestion(t *testing.T) {
 		{NewParser(stdFields), "@every ", ""},
 		{long, "@every 5 minutes", ""},
 		{long, "@evry 5m", ""},
+		{roundUp, "@every 5 minutes", "5m"},
+		{roundUp, "@evry 5m", "@every 5m"},
 
 		// Names.
 		{NewParser(stdFields), "0 0 * * MONDAY", "MON"},
@@ -92,7 +95,10 @@ func TestParseErrorSuggestionText(t *testing.T) {
 		}
 	}
 	var errs *ParseErrors
-	if _, err := ParseStandard("@dayly"); !errors.As(err, &errs) || errs.Detail() != "@dayly\n"+`|- unknown descriptor "@dayly", did you mean "@daily"?` {
-		t.Errorf("Detail() = %s", errs.Detail())
+	if _, err := ParseStandard("@dayly"); !errors.As(err, &errs) {
+		t.Fatalf("@dayly: %v is not a *ParseErrors", err)
+	}
+	if got := errs.Detail(); got != "@dayly\n"+`|- unknown descriptor "@dayly", did you mean "@daily"?` {
+		t.Errorf("Detail() = %s", got)
 	}
 }
