@@ -67,7 +67,7 @@ func (r *reader) prefixZone(start int, prefix string) error {
 	if prefix == "" {
 		return nil
 	}
-	prefix = strings.TrimSpace(prefix)
+	prefix = strings.TrimRight(prefix, space)
 	eq := strings.Index(prefix, "=") + 1
 	name := prefix[eq:]
 	if n := len(name); n > 2 && (name[0] == '"' || name[0] == '\'') && name[n-1] == name[0] {

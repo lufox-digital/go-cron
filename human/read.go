@@ -115,18 +115,21 @@ func read(text string) (*phrase, error) {
 }
 
 // markStart returns where langEnglish is in text, which isEnglish accepts, or an
-// error for a time zone in front of the mark, or for another mark.
+// error for another mark, or for a time zone in front of the mark. The mark is
+// checked first, so that moving the zone behind it doesn't lead to a second
+// error.
 func markStart(text string) (int, error) {
 	start := len(text) - len(strings.TrimLeft(text, space))
-	if zone := zonePrefix.FindString(text[start:]); zone != "" {
+	zone := zonePrefix.FindString(text[start:])
+	mark := strings.TrimRight(langPrefix.FindString(text[start+len(zone):]), space)
+	if mark != langEnglish {
+		return 0, &cron.ParseErrors{markError(text, start+len(zone), mark)}
+	}
+	if zone != "" {
 		zone = strings.TrimRight(zone, space)
 		return 0, oneError(text, span{start, len(zone)}, ErrMisplacedWord, "%q comes after %q", zone, langEnglish)
 	}
-	mark := strings.TrimRight(langPrefix.FindString(text[start:]), space)
-	if mark == langEnglish {
-		return start, nil
-	}
-	return 0, &cron.ParseErrors{markError(text, start, mark)}
+	return start, nil
 }
 
 // markError returns the error for mark, at start in text, which is not
@@ -134,7 +137,7 @@ func markStart(text string) (int, error) {
 func markError(text string, start int, mark string) *cron.ParseError {
 	code := span{start + len(langMark), len(mark) - len(langMark)}
 	switch {
-	case code.n == 0:
+	case code.n <= 0: // < 0 only if isEnglish and langPrefix ever disagree
 		return newError(text, span{start, len(mark)}, ErrMissingWord, "the language code is missing after %q", langMark)
 	case !isLanguageCode(text[code.off : code.off+code.n]):
 		return newError(text, code, ErrUnknownWord, "%q is not a language code, which has 2 or 3 letters", text[code.off:code.off+code.n])

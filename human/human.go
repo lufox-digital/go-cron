@@ -18,7 +18,8 @@ import (
 
 // A text in English starts with langEnglish. Every text that starts with
 // langMark, in any case, is read as one, so that another language gets an error
-// that says so, not one about a cron descriptor.
+// that says so, not one about a cron descriptor. White space and a time zone in
+// front of the mark are looked through; a zone there is an error.
 const (
 	langMark    = "@lang-"
 	langEnglish = langMark + "en"

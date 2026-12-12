@@ -117,7 +117,8 @@ func TestLanguageMark(t *testing.T) {
 	// at the length limit
 	long := en("daily") + strings.Repeat(" ", cron.MaxSpecLength-len(en("daily")))
 	for _, text := range []string{
-		"daily", "weekdays at 6pm", "mon fri", "0 9 1 1 Monday", "", "@daily", "@lang", long + " ",
+		"daily", "weekdays at 6pm", "mon fri", "0 9 1 1 Monday", "", "@daily", "@lang", long + " ", " " + long,
+		"\v@lang-en daily", " @lang-en daily",
 	} {
 		want, wantErr := p.Parse(text)
 		if got, err := h.Parse(text); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(err, wantErr) {
@@ -129,6 +130,7 @@ func TestLanguageMark(t *testing.T) {
 		" \n@lang-en daily":          "0 0 * * *",
 		"@lang-en CRON_TZ=UTC daily": "CRON_TZ=UTC 0 0 * * *",
 		"@lang-en \tdaily":           "0 0 * * *",
+		"\t\f\r@lang-en daily":       "0 0 * * *",
 	} {
 		if got, err := h.Spec(text); err != nil || got != want {
 			t.Errorf("Spec(%q) = %q, %v, want %q", text, got, err, want)
@@ -158,7 +160,11 @@ func TestLanguageMark(t *testing.T) {
 		{" @lang-en evry 5 minutes", human.ErrUnknownWord, "evry", "every"},
 		{"@lang-en TZ=Nowhere", cron.ErrTimeZoneUnknown, "Nowhere", ""},
 		{"CRON_TZ=UTC @lang-en daily", human.ErrMisplacedWord, "CRON_TZ=UTC", ""},
-		{"TZ=UTC  @LANG-EN daily", human.ErrMisplacedWord, "TZ=UTC", ""},
+		{"\t\f\r@lang-en CRON_TZ=UTC", human.ErrMissingWord, "@lang-en CRON_TZ=UTC", ""},
+		{"TZ=UTC  @LANG-EN daily", human.ErrUnknownWord, "@LANG-EN", "@lang-en"},
+		{"TZ=UTC @lang-fr daily", human.ErrLanguageUnsupported, "fr", ""},
+		{"TZ=UTC @lang- daily", human.ErrMissingWord, "@lang-", ""},
+		{"@lang-en TZ=UTC  daily", cron.ErrTimeZoneUnknown, "UTC ", ""},
 	} {
 		_, err := h.Parse(tt.text)
 		if !errors.Is(err, tt.kind) {
