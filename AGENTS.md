@@ -312,7 +312,7 @@ func TestSchedule(t *testing.T) {
 
 ## Index of scoped AGENTS.md
 
-No scoped files needed - this is a flat library structure.
+- [docs/adr/AGENTS.md](docs/adr/AGENTS.md) — writing and superseding architecture decisions.
 
 ## When instructions conflict
 

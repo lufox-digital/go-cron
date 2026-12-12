@@ -100,6 +100,32 @@ Branch protection effectiveness is monitored through:
 - Dependabot alerts for vulnerable dependencies
 - CI workflow status on all PRs
 
+### Green checks but no approval
+
+Start with the current PR head. A successful check list alone cannot show a
+workflow that failed before it created a check.
+
+```sh
+pr=514  # replace with the PR number
+gh pr view "$pr" --json headRefOid,isDraft,isCrossRepository,reviewDecision,mergeStateStatus
+head=$(gh pr view "$pr" --json headRefOid --jq .headRefOid)
+gh run list --commit "$head" --event pull_request --limit 100 --json databaseId,workflowName,status,conclusion
+```
+
+- For `REVIEW_REQUIRED`, check the reviews on this revision. The maintainer
+  approval job in [PR Quality Gates](workflows/pr-quality.yml) excludes forks.
+  Review external contributions manually on their current head. Dependency
+  automation has its own rules under [Exceptions](#exceptions).
+- For an eligible same-repository PR, check the event and base branch against
+  the workflow triggers. If the run reports `startup_failure`, open the run
+  summary with `gh run view RUN_ID --web` and read its annotations. Compare
+  the caller and reusable workflow with a successful run. If the event was
+  denied, check repository and inherited organization Actions policies with
+  an administrator before changing workflow files.
+- After an authorized correction, verify the new run, approval and required
+  checks on the current head, then check merge queue status. Allowing an
+  event to start a workflow does not grant approval or bypass the queue.
+
 ## Questions?
 
 For questions about branch protection configuration, contact:
