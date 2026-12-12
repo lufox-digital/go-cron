@@ -58,6 +58,11 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
 - **Behavior change:** `AnalyzeSpec("").Error` is no longer `ErrEmptySpec`
   itself. `errors.Is(err, ErrEmptySpec)` matches it, and now matches the error
   from `Parse("")` too (#298)
+- A spec that is rejected takes longer to parse than before, because the
+  parser reads all of it to report every error. A spec with a few errors takes
+  a microsecond or two. The worst case, a spec of the maximum length (1,024
+  bytes) with an error in each of its 500 or so items, takes about 0.2 ms and
+  320 KB of short-lived memory. Valid specs are not affected (#298)
 - The error from `ParseUnion` quotes the spec once, not twice (#298)
 - Describing a spec with a written zone loads the zone once, not three times,
   and `AnalyzeSpec` loads it twice, not five times: both take about 60% less
