@@ -206,7 +206,7 @@ func checkParseError(t *testing.T, spec string, err error) {
 			t.Errorf("Parse(%q) error %d: field %q", spec, i, e.Field)
 		}
 		if e.Offset == -1 {
-			if e.Kind != ErrEmpty {
+			if e.Kind != ErrSpecEmpty {
 				t.Errorf("Parse(%q) error %d: %s has no position", spec, i, e.Kind)
 			}
 			continue

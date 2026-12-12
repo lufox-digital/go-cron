@@ -30,7 +30,7 @@ const maxDetails = 20
 // or one that is too long gives the one line of Error.
 func (e *ParseErrors) Detail() string {
 	list := *e
-	if len(list) == 0 || list[0].Kind == ErrEmpty || list[0].Kind == ErrTooLong {
+	if len(list) == 0 || list[0].Kind == ErrSpecEmpty || list[0].Kind == ErrSpecTooLong {
 		return e.Error()
 	}
 	spec := list[0].Spec

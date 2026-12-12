@@ -2847,8 +2847,8 @@ if errors.Is(err, cron.ErrOutOfRange) { ... }
 
 | Constant | Text of the kind | A spec with it |
 |---|---|---|
-| `ErrEmpty` | `empty` | an empty string |
-| `ErrTooLong` | `too_long` | more than `MaxSpecLength` bytes |
+| `ErrSpecEmpty` | `spec_empty` | an empty string |
+| `ErrSpecTooLong` | `spec_too_long` | more than `MaxSpecLength` bytes |
 | `ErrFieldCount` | `field_count` | `* * * *` |
 | `ErrYearNotRecognized` | `year_not_recognized` | `0 0 1 1 * 0` with `YearOptional` |
 | `ErrTimeZoneInvalid` | `time_zone_invalid` | `TZ=a!b * * * * *` |
@@ -2865,12 +2865,12 @@ if errors.Is(err, cron.ErrOutOfRange) { ... }
 | `ErrStepTooLarge` | `step_too_large` | `*/90 * * * *` |
 | `ErrTooManyValues` | `too_many_values` | `0 0 1 1 * 1-200000` with `Year` |
 | `ErrUnknownValue` | `unknown_value` | `x * * * *` |
-| `ErrNegative` | `negative` | `*/-5 * * * *` |
+| `ErrNegativeValue` | `negative_value` | `*/-5 * * * *` |
 | `ErrExtraSeparator` | `extra_separator` | `1-2-3 * * * *` |
 | `ErrMissingPart` | `missing_part` | `5- * * * *` |
 | `ErrEmptyItem` | `empty_item` | `, * * * *` |
 | `ErrWildcardRangeStart` | `wildcard_range_start` | `*-5 * * * *` |
-| `ErrMalformed` | `malformed` | `H(5 * * * *` with `Hash` |
+| `ErrExpressionMalformed` | `expression_malformed` | `H(5 * * * *` with `Hash` |
 
 The text of a kind never changes, so a program can switch on it or look up a
 translation by it.
