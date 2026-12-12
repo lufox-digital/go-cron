@@ -3596,7 +3596,7 @@ Package human reads schedules in English beside cron specs. [HUMAN.md](HUMAN.md)
 func New(p cron.Parser) Parser
 ```
 
-New returns a parser that reads schedules in English, and everything else as p does. It also uses p for the cron specs that English stands for.
+New returns a parser that reads schedules in English, after `@lang-en`, and everything else as p does. It also uses p for the cron specs that English stands for.
 
 ### func (Parser) Parse
 
@@ -3604,7 +3604,7 @@ New returns a parser that reads schedules in English, and everything else as p d
 func (p Parser) Parse(text string) (cron.Schedule, error)
 ```
 
-Parse returns the schedule that text stands for, in English or as a cron spec.
+Parse returns the schedule that text stands for: in English if it starts with `@lang-en`, and as the wrapped parser reads it otherwise.
 
 ### func (Parser) ParseNamed
 
@@ -3620,7 +3620,7 @@ ParseNamed is Parse for the job called name, which is the hash key of an `H` exp
 func (p Parser) Spec(text string) (string, error)
 ```
 
-Spec returns the cron spec that text stands for, such as `"0 18 * * 1-5"` for "weekdays at 6pm". It returns a cron spec as it is. "Every 2 days at 9 am" has no cron spec, which is an error.
+Spec returns the cron spec that text stands for, such as `"0 18 * * 1-5"` for "@lang-en weekdays at 6pm". It returns a cron spec as it is. "@lang-en every 2 days at 9 am" has no cron spec, which is an error.
 
 ---
 

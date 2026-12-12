@@ -1,7 +1,7 @@
 # Schedules in English
 
 The package `github.com/netresearch/go-cron/human` reads schedules in English
-beside cron specs:
+beside cron specs. A text in English starts with `@lang-en`:
 
 ```go
 import (
@@ -11,8 +11,8 @@ import (
 
 c := cron.New(cron.WithParser(human.New(cron.FullParser())))
 
-c.AddFunc("weekdays at 6pm", task)
-c.AddFunc("every 5 minutes", task)
+c.AddFunc("@lang-en weekdays at 6pm", task)
+c.AddFunc("@lang-en every 5 minutes", task)
 c.AddFunc("0 9 * * MON-FRI", task) // cron specs still work
 ```
 
@@ -20,8 +20,23 @@ An English text is translated to a cron spec, and runs exactly as that spec
 does. `Spec` shows the translation:
 
 ```go
-spec, err := human.New(cron.FullParser()).Spec("weekdays at 6pm") // "0 18 * * 1-5"
+spec, err := human.New(cron.FullParser()).Spec("@lang-en weekdays at 6pm") // "0 18 * * 1-5"
 ```
+
+## The mark `@lang-en`
+
+A text that starts with `@lang-en` and a space is read as English. Any other text
+goes to the cron parser as it is: a mistyped cron spec gets the cron parser's
+error, and so does English without the mark. A text that starts with `@lang-` and
+another code, such as `@lang-fr`, is an error.
+
+A time zone comes after the mark, and means what it means in a cron spec:
+
+```text
+@lang-en CRON_TZ=America/New_York daily at 9 am
+```
+
+The tables below leave the mark out.
 
 ## The parser inside
 
@@ -81,9 +96,6 @@ spec runs at each of its minutes in each of its hours.
 | `on the third Friday`, `on the last Friday` | `0 0 * * 5#3`, `0 0 * * 5#L` |
 | `in June`, `in January thru March` | `0 0 * 6 *`, `0 0 * 1-3 *` |
 
-A text of nothing but cron's names, such as "mon fri", counts as a cron spec, and
-is an error. Write "mon and fri".
-
 ### Every N
 
 | Text | Cron spec |
@@ -138,7 +150,7 @@ from the start of the scheduler:
 | `at 9 am every day New York time` | `America/New_York` |
 | `at 9 am every day in America/New_York` | `America/New_York` |
 | `at 9 am UTC` | `UTC` |
-| `CRON_TZ=America/New_York daily at 9 am` | `America/New_York` |
+| `CRON_TZ=America/New_York daily at 9 am`, after the mark | `America/New_York` |
 
 A city is the last part of a name in the tz database. Abbreviations such as "EST"
 are an error: "EST" doesn't change to summer time, and "CST" is more than one
@@ -147,9 +159,9 @@ zone. Without a zone, the times are the scheduler's.
 ## Descriptions
 
 `DescribeSpec` writes a spec in English. The package reads the descriptions that
-have the forms on this page, a zone's shift from UTC included: "at 9 am every day
-New York time, 5 hours behind UTC, 4 hours from March to November". The shift has
-no effect, as the zone says it.
+have the forms on this page, with the mark in front, a zone's shift from UTC
+included: "at 9 am every day New York time, 5 hours behind UTC, 4 hours from
+March to November". The shift has no effect, as the zone says it.
 
 ## Errors
 
@@ -157,7 +169,7 @@ no effect, as the zone says it.
 mistake:
 
 ```text
-"evry 5 minutes": "evry" is not a word for a schedule, did you mean "every"?
+"@lang-en evry 5 minutes": "evry" is not a word for a schedule, did you mean "every"?
 ```
 
 | Kind | Meaning |
@@ -173,15 +185,14 @@ mistake:
 Kinds of package `cron` are used where they fit, such as `cron.ErrOutOfRange` and
 `cron.ErrTimeZoneUnknown`.
 
-A text that looks like cron gets the cron parser's error: one that starts with `@`,
-has a `*` or `?`, or has only numbers and cron's names.
+A text without the mark gets the cron parser's error.
 
 ## Grammar
 
 ```ebnf
 // "x" literal, [x] optional, a | b choice, x+ one or more.
 
-start:  [prefix] clause+          // each kind of clause at most once
+start:  "@lang-en" [prefix] clause+    // each kind of clause at most once
 prefix: ("TZ=" | "CRON_TZ=") NAME
 clause: [","] (time | days | month | repeat | origin | zone)
 

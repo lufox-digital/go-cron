@@ -189,16 +189,18 @@ c.AddFunc("0 0 13 * FRI", unluckyJob)
 
 ### Schedules in English
 
-The package `human` reads English beside cron specs:
+The package `human` reads English beside cron specs. A text in English starts
+with `@lang-en`:
 
 ```go
 import "github.com/netresearch/go-cron/human"
 
 c := cron.New(cron.WithParser(human.New(cron.FullParser())))
 
-c.AddFunc("weekdays at 6pm", myFunc)
-c.AddFunc("every 5 minutes", myFunc)
-c.AddFunc("first day of the month at noon", myFunc)
+c.AddFunc("@lang-en weekdays at 6pm", myFunc)
+c.AddFunc("@lang-en every 5 minutes", myFunc)
+c.AddFunc("@lang-en first day of the month at noon", myFunc)
+c.AddFunc("0 9 * * MON-FRI", myFunc) // cron specs still work
 ```
 
 See [docs/HUMAN.md](docs/HUMAN.md) for what you can write.

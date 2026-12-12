@@ -24,20 +24,25 @@ passed to `WithParser`. Two things did not fit:
 ## Decision
 
 1. **A sub-package, `human`.** It wraps a `cron.Parser`, which reads every text
-   first. `cron` does not import it, so a program that has no English does not
-   pay for it.
-2. **English becomes a cron spec**, which the wrapped parser reads. Validation,
+   that is not in English. `cron` does not import it, so a program that has no
+   English does not pay for it.
+2. **A text in English starts with `@lang-en`.** The parser does not guess the
+   language from the words, so a mistyped cron spec gets the cron parser's error,
+   and English gets the English one. `@lang-` is followed by a language code,
+   which leaves room for other languages; another code is an error. A time zone
+   comes after the mark.
+3. **English becomes a cron spec**, which the wrapped parser reads. Validation,
    time zones, DST and parse options are then those of the spec.
-3. **One exception:** "every 2 days at 9 am" has no cron spec, so it has a
+4. **One exception:** "every 2 days at 9 am" has no cron spec, so it has a
    schedule of its own, which adds days to the last run. It is in `human`, and
    keeps no state. [ADR-026](ADR-026-aligned-intervals.md) stands: an `@every`
    duration has no days or weeks.
-4. **When in doubt, an error.** "every 7 minutes" does not come out even in an
+5. **When in doubt, an error.** "every 7 minutes" does not come out even in an
    hour, so it is an error that offers the wordings with one meaning.
-5. **`NamedParser`**, an optional interface for a `ScheduleParser` that takes a
+6. **`NamedParser`**, an optional interface for a `ScheduleParser` that takes a
    job's name. Its method is `ParseNamed`, a name that `Parser` does not have, so
    that embedding `Parser` does not provide it by accident.
-6. **A `ParseError` of a kind from another package prints its `Err`.**
+7. **A `ParseError` of a kind from another package prints its `Err`.**
 
 ## Consequences
 
@@ -67,6 +72,14 @@ that imports `cron`.
 
 ### 4. `github.com/lnquy/cron`
 Rejected: it goes from cron to English only, and go-cron has no dependencies.
+
+### 5. Tell English from cron by its words
+Rejected: it is a guess. A text that cron could almost read, such as "mon fri" or
+"0 9 1 1 Monday", got an error from one parser when the writer meant the other.
+
+### 6. A parser for English only
+Rejected: a `Cron` takes one parser, so a program with both kinds of text would
+need a mark of its own.
 
 ## References
 

@@ -47,8 +47,9 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   in words, and a month or weekday written out: `unknown descriptor "@dayly",
   did you mean "@daily"?`. `ParseError.Suggestion` has it on its own (#298)
 - The package `human` reads schedules in English beside cron specs:
-  `cron.New(cron.WithParser(human.New(cron.FullParser())))` accepts "weekdays at
-  6pm" and "every 5 minutes". What it reads: `docs/HUMAN.md`; ADR-029 records
+  `cron.New(cron.WithParser(human.New(cron.FullParser())))` accepts "@lang-en
+  weekdays at 6pm" and "@lang-en every 5 minutes"; a text without `@lang-en` is
+  read as a cron spec. What it reads: `docs/HUMAN.md`; ADR-029 records
   the decision (#299)
 - `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
   a job's name as the hash key for `H` (#299)
