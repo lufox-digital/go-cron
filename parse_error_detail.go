@@ -26,8 +26,10 @@ const maxDetails = 20
 //	|
 //	|- minute: 60 is out of range, valid values are 0 through 59
 //
-// It shows at most 20 errors and then how many more there are. An empty spec
-// or one that is too long gives the one line of Error.
+// It shows at most 20 errors and then how many more there are. The markers
+// line up in a fixed-width font when every character is one column wide; wide
+// characters, emoji and combining accents shift them. An empty spec or one
+// that is too long gives the one line of Error.
 func (e *ParseErrors) Detail() string {
 	list := *e
 	if len(list) == 0 || list[0].Kind == ErrSpecEmpty || list[0].Kind == ErrSpecTooLong {
