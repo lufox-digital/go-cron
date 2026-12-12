@@ -250,8 +250,9 @@ c.AddFunc(veryLongString, myFunc)
 **After (netresearch/go-cron):**
 ```go
 // Specs limited to 1024 bytes
+veryLongString := strings.Repeat("x", 2000)
 _, err := c.AddFunc(veryLongString, myFunc)
-// err: the spec is 2000 bytes long, the limit is 1024: the excess starts "…"
+// err: the spec is 2000 bytes long, the limit is 1024: the excess starts "xxxxxxxxxxxxxxxxxxxx"
 ```
 
 #### RetryWithBackoff Semantics (v0.6.0)
@@ -310,9 +311,10 @@ if errors.As(err, &errs) {
 }
 ```
 
-The error for an empty spec still matches `ErrEmptySpec` with `errors.Is`, but
-is no longer equal to it: `cron.AnalyzeSpec("").Error == cron.ErrEmptySpec` is
-false, and `errors.Is(cron.AnalyzeSpec("").Error, cron.ErrEmptySpec)` is true.
+From an earlier go-cron release: the error for an empty spec still matches
+`ErrEmptySpec` with `errors.Is`, but is no longer equal to it:
+`cron.AnalyzeSpec("").Error == cron.ErrEmptySpec` is false, and
+`errors.Is(cron.AnalyzeSpec("").Error, cron.ErrEmptySpec)` is true.
 
 ## Type Changes
 
