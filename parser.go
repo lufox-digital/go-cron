@@ -665,7 +665,7 @@ func (p Parser) countFields(spec string, e *ParseError) {
 	e.Found = len(tokens)
 	e.Min, e.Max = p.fieldLimits()
 	if e.Max == 0 && p.options&Descriptor == 0 {
-		e.Options = []string{"Descriptor"}
+		e.Options = []string{optDescriptor}
 	}
 	e.Offset = len(spec)
 	if e.Found > e.Max {
@@ -1985,7 +1985,7 @@ const (
 // if none matches or the parser does not accept descriptors.
 func (p Parser) parseDescriptor(descriptor string, loc *time.Location) (Schedule, error) {
 	if p.options&Descriptor == 0 {
-		return nil, optionError(descriptor, "Descriptor", fmt.Errorf("parser does not accept descriptors: %q", descriptor))
+		return nil, optionError(descriptor, optDescriptor, fmt.Errorf("parser does not accept descriptors: %q", descriptor))
 	}
 	// Normalize DOW bits so that both Sunday=0 and Sunday=7 are handled consistently
 	allDow := NormalizeDOW(all(dow))

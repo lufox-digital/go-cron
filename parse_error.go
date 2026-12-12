@@ -76,10 +76,13 @@ type ParseError struct {
 	Part string
 	// Month is the month field of a spec whose day of the month never occurs.
 	Month string
-	// Options names the parse options that the text needs, such as "DomL".
+	// Options names the parse options that the text needs, such as "DomL". For
+	// a wrong number of fields under a parser with no fields, it names the
+	// option that a descriptor needs.
 	Options []string
 	// Suggestion is text that the parser accepts in place of Got, such as
-	// "@daily" for "@dayly". It is empty when there is no likely one.
+	// "@daily" for "@dayly". It is empty when there is no likely one, or when
+	// the spec with it would be longer than MaxSpecLength.
 	Suggestion string
 	// Err is the cause. Parse always sets it.
 	Err error
@@ -197,10 +200,11 @@ const (
 
 // The parse options that ParseError.Options names in more than one place.
 const (
-	optDomL    = "DomL"
-	optDomW    = "DomW"
-	optDowNth  = "DowNth"
-	optDowLast = "DowLast"
+	optDomL       = "DomL"
+	optDomW       = "DomW"
+	optDowNth     = "DowNth"
+	optDowLast    = "DowLast"
+	optDescriptor = "Descriptor"
 )
 
 // newParseError returns the error for one mistake; got is the wrong text. Its

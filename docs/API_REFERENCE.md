@@ -2802,7 +2802,7 @@ type ParseError struct {
     MinInterval time.Duration  // the shortest interval the parser accepts
     Part        string         // "start", "end", "step", "weekday", "occurrence" or "offset"
     Month       string         // the month field, for ErrNeverOccurs
-    Options     []string       // the parse options that Got needs
+    Options     []string       // the parse options that Got needs; for ErrFieldCount, the one a descriptor needs
     Suggestion  string         // text that the parser accepts in place of Got
     Err         error          // the cause
 }
@@ -2812,8 +2812,9 @@ ParseError is one thing that is wrong with a spec. `errors.Is` and `errors.As`
 reach both its `Kind` and its `Err`. The fields after `Got` are set for the
 kinds that have them.
 
-`Suggestion` is set when the parser can tell what was likely meant. The text of
-the error asks about it, and the parser never uses it by itself:
+`Suggestion` is set when the parser can tell what was likely meant, and the spec
+with it is no longer than `MaxSpecLength`. The text of the error asks about it,
+and the parser never uses it by itself:
 
 | Spec | `Got` | `Suggestion` |
 |---|---|---|
