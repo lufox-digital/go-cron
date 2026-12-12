@@ -96,7 +96,7 @@ func (e *ParseError) Error() string {
 }
 
 // Message returns the text of Error without the spec: the field if there is
-// one, and what is wrong.
+// one, what is wrong, and the question about Suggestion if there is one.
 func (e *ParseError) Message() string {
 	text := e.message()
 	if e.Field != "" {
@@ -337,9 +337,9 @@ func eachItem(field, name string, hashEnabled bool, parse func(item string) erro
 }
 
 // placeErrors finishes the errors in list and returns them as an error. It
-// sets Spec and Suggestion, turns an offset within a field into one within spec, and sorts:
-// a wrong number of fields first, because it can put every field after it in
-// the wrong place, and the rest by offset.
+// sets Spec and Suggestion, turns an offset within a field into one within
+// spec, and sorts: a wrong number of fields first, because it can put every
+// field after it in the wrong place, and the rest by offset.
 func (p Parser) placeErrors(spec string, list []*ParseError) error {
 	var starts map[string]int
 	for _, e := range list {
