@@ -2761,6 +2761,30 @@ wrong time zone and a wrong descriptor are reported alone.
 "60 * 32 13 *": minute: 60 is out of range, valid values are 0 through 59 (and 2 more)
 ```
 
+#### func (*ParseErrors) Detail
+
+```go
+func (e *ParseErrors) Detail() string
+```
+
+Detail returns several lines: the spec, and below it every error, marked at its
+place, the last one in the spec first:
+
+```
+60 * 32 13 *
+|    |  |- month: 13 is out of range, valid values are 1 through 12
+|    |
+|    |- day of the month: 32 is out of range, valid values are 1 through 31
+|
+|- minute: 60 is out of range, valid values are 0 through 59
+```
+
+It shows at most 20 errors and then how many more there are. In the spec's
+line, a space of any kind is shown as a space, another character that doesn't
+print as `?`, and a byte that is not UTF-8 as `�` (U+FFFD). The markers line
+up in a fixed-width font when every character is one column wide. An empty spec
+or one that is too long gives the one line of `Error()`.
+
 ---
 
 ### ParseError
@@ -2779,6 +2803,7 @@ type ParseError struct {
     Part        string         // "start", "end", "step", "weekday", "occurrence" or "offset"
     Month       string         // the month field, for ErrNeverOccurs
     Options     []string       // the parse options that Got needs
+    Suggestion  string         // text that the parser accepts in place of Got
     Err         error          // the cause
 }
 ```
@@ -2786,6 +2811,24 @@ type ParseError struct {
 ParseError is one thing that is wrong with a spec. `errors.Is` and `errors.As`
 reach both its `Kind` and its `Err`. The fields after `Got` are set for the
 kinds that have them.
+
+`Suggestion` is set when the parser can tell what was likely meant. The text of
+the error asks about it, and the parser never uses it by itself:
+
+| Spec | `Got` | `Suggestion` |
+|---|---|---|
+| `@dayly` | `@dayly` | `@daily` |
+| `@every 5 minutes` | `5 minutes` | `5m` |
+| `0 0 * * MONDAY` | `MONDAY` | `MON` |
+
+#### func (*ParseError) Message
+
+```go
+func (e *ParseError) Message() string
+```
+
+Message returns the text of `Error()` without the spec:
+`minute: 60 is out of range, valid values are 0 through 59`.
 
 ---
 

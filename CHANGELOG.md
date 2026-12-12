@@ -41,6 +41,11 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   `*ParseErrors`: the kind of each mistake, its field, the wrong text and where
   it is in the spec, and the valid values. `errors.Is` finds each kind, such as
   `ErrOutOfRange` (#298)
+- `ParseErrors.Detail` returns the spec with every error marked below it, and
+  `ParseError.Message` one error's text without the spec (#298)
+- A parse error suggests a correction for a misspelled descriptor, an interval
+  in words, and a month or weekday written out: `unknown descriptor "@dayly",
+  did you mean "@daily"?`. `ParseError.Suggestion` has it on its own (#298)
 
 ### Changed
 - **Behavior change:** the text of every parse error is different. It is one

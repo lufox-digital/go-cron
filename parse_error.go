@@ -77,6 +77,9 @@ type ParseError struct {
 	Month string
 	// Options names the parse options that the text needs, such as "DomL".
 	Options []string
+	// Suggestion is text that the parser accepts in place of Got, such as
+	// "@daily" for "@dayly". It is empty when there is no likely one.
+	Suggestion string
 	// Err is the cause. Parse always sets it.
 	Err error
 
@@ -86,14 +89,23 @@ type ParseError struct {
 // Error returns one line: the spec, the field if there is one, and what is
 // wrong.
 func (e *ParseError) Error() string {
+	if e.Kind == ErrTooLong {
+		return e.Message() // the spec is too long to quote
+	}
+	return fmt.Sprintf("%q: %s", e.Spec, e.Message())
+}
+
+// Message returns the text of Error without the spec: the field if there is
+// one, what is wrong, and the question about Suggestion if there is one.
+func (e *ParseError) Message() string {
 	text := e.message()
 	if e.Field != "" {
 		text = fieldWords(e.Field) + ": " + text
 	}
-	if e.Kind == ErrTooLong {
-		return text // the spec is too long to quote
+	if e.Suggestion != "" {
+		text += fmt.Sprintf(", did you mean %q?", e.Suggestion)
 	}
-	return fmt.Sprintf("%q: %s", e.Spec, text)
+	return text
 }
 
 // Unwrap returns the kind and the cause.
@@ -325,13 +337,14 @@ func eachItem(field, name string, hashEnabled bool, parse func(item string) erro
 }
 
 // placeErrors finishes the errors in list and returns them as an error. It
-// sets Spec, turns an offset within a field into one within spec, and sorts:
-// a wrong number of fields first, because it can put every field after it in
-// the wrong place, and the rest by offset.
+// sets Spec and Suggestion, turns an offset within a field into one within
+// spec, and sorts: a wrong number of fields first, because it can put every
+// field after it in the wrong place, and the rest by offset.
 func (p Parser) placeErrors(spec string, list []*ParseError) error {
 	var starts map[string]int
 	for _, e := range list {
 		e.Spec = spec
+		e.Suggestion = p.suggestion(e)
 		if e.Field == "" {
 			continue
 		}
@@ -490,7 +503,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 	ErrMalformed:          malformedMessage,
 }
 
-// message says what is wrong, without the spec and the field.
+// message says what is wrong, without the field and the suggestion.
 func (e *ParseError) message() string {
 	if text, ok := messages[e.Kind]; ok {
 		return text(e)

@@ -1535,3 +1535,20 @@ func ExampleParseErrors() {
 	// day_of_month 5 32
 	// month 8 13
 }
+
+// This example shows every error at its place in the spec.
+func ExampleParseErrors_Detail() {
+	_, err := cron.ParseStandard("60 * * Sept MONDAY")
+
+	var errs *cron.ParseErrors
+	if errors.As(err, &errs) {
+		fmt.Println(errs.Detail())
+	}
+	// Output:
+	// 60 * * Sept MONDAY
+	// |      |    |- day of the week: "MONDAY" is not a number or a name, did you mean "MON"?
+	// |      |
+	// |      |- month: "Sept" is not a number or a name, did you mean "SEP"?
+	// |
+	// |- minute: 60 is out of range, valid values are 0 through 59
+}
