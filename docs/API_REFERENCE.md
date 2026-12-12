@@ -3596,7 +3596,7 @@ Package human reads schedules in English beside cron specs. [HUMAN.md](HUMAN.md)
 func New(p cron.Parser) Parser
 ```
 
-New returns a parser that reads schedules in English, after `@lang-en`, and everything else as p does. English without the mark gets p's error. It also uses p for the cron specs that English stands for.
+New returns a parser that reads schedules in English, after `@lang-en`, and everything else as p does. English without the mark is not recognized: it gets p's error. New also uses p for the cron specs that English stands for, so p's options apply to them: "last day of the month" needs `cron.DomL`, for example, which `cron.FullParser` has and `cron.StandardParser` doesn't.
 
 ### func (Parser) Parse
 
@@ -3604,7 +3604,7 @@ New returns a parser that reads schedules in English, after `@lang-en`, and ever
 func (p Parser) Parse(text string) (cron.Schedule, error)
 ```
 
-Parse returns the schedule that text stands for: in English if it starts with `@lang-en`, and as the wrapped parser reads it otherwise.
+Parse returns the schedule that text stands for: in English if it starts with `@lang-en`, after white space, and as the wrapped parser reads it otherwise. A time zone comes after the mark. An error for a text in English is a `*cron.ParseErrors`.
 
 ### func (Parser) ParseNamed
 

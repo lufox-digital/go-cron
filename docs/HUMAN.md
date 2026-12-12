@@ -26,7 +26,7 @@ spec, err := human.New(cron.FullParser()).Spec("@lang-en weekdays at 6pm") // "0
 ## The mark `@lang-en`
 
 A text that starts with `@lang-en` and a space is read as English; white space in
-front of the mark is skipped. Any other text goes to the cron parser as it is: a
+front of the mark is skipped, and a time zone in front of it is an error. Any other text goes to the cron parser as it is: a
 mistyped cron spec gets the cron parser's error, and so does English without the
 mark. The mark leaves room for other languages: `@lang-` and a code of 2 or 3
 letters, as in ISO 639. Another code, such as `@lang-fr`, is the error `language
@@ -181,7 +181,7 @@ mistake:
 |---|---|
 | `human.ErrUnknownWord` | A word that is not about a schedule, a language code that is not 2 or 3 letters, or a mark in upper case |
 | `human.ErrMisplacedWord` | Words that don't fit with the rest, such as a second time, or a time zone in front of the mark |
-| `human.ErrMissingWord` | The text ends too early |
+| `human.ErrMissingWord` | The text ends too early, or the language code is missing after `@lang-` |
 | `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
 | `human.ErrUneven` | An interval that doesn't come out even |
 | `human.ErrNoCronForm` | A schedule that no cron spec stands for |
