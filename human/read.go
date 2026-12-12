@@ -123,12 +123,42 @@ func markStart(text string) (int, error) {
 		return 0, oneError(text, span{start, len(zone)}, ErrMisplacedWord, "%q comes after %q", zone, langEnglish)
 	}
 	mark := strings.TrimRight(langPrefix.FindString(text[start:]), space)
-	if mark != langEnglish {
-		e := newError(text, span{start, len(mark)}, ErrUnknownWord, "%q is not a language for schedules", mark)
-		e.Suggestion = langEnglish
-		return 0, &cron.ParseErrors{e}
+	if mark == langEnglish {
+		return start, nil
 	}
-	return start, nil
+	return 0, &cron.ParseErrors{markError(text, start, mark)}
+}
+
+// markError returns the error for mark, at start in text, which is not
+// langEnglish.
+func markError(text string, start int, mark string) *cron.ParseError {
+	code := span{start + len(langMark), len(mark) - len(langMark)}
+	switch {
+	case code.n == 0:
+		return newError(text, span{start, len(mark)}, ErrMissingWord, "the language code is missing after %q", langMark)
+	case !isLanguageCode(text[code.off : code.off+code.n]):
+		return newError(text, code, ErrUnknownWord, "%q is not a language code, which has 2 or 3 letters", text[code.off:code.off+code.n])
+	case strings.EqualFold(mark, langEnglish):
+		e := newError(text, span{start, len(mark)}, ErrUnknownWord, "%q has to be in lower case", mark)
+		e.Suggestion = langEnglish
+		return e
+	default:
+		return newError(text, code, ErrLanguageUnsupported, "language %q is not supported", text[code.off:code.off+code.n])
+	}
+}
+
+// isLanguageCode reports whether code has the form of an ISO 639 code: 2 or 3
+// letters.
+func isLanguageCode(code string) bool {
+	if len(code) < 2 || len(code) > 3 {
+		return false
+	}
+	for _, c := range []byte(code) {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // isOpen reports whether the text says nothing about times or days yet.

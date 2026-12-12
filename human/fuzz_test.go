@@ -13,7 +13,7 @@ import (
 
 func FuzzParse(f *testing.F) {
 	for _, text := range []string{
-		"", " ", ",", "0 9 * * MON-FRI", "TZ=UTC 0 9 * * *", "@lang-en", "@lang-en ", "@lang-fr daily", "@lang-",
+		"", " ", ",", "0 9 * * MON-FRI", "TZ=UTC 0 9 * * *", "@lang-en", "@lang-en ", "@lang-fr daily", "@lang-", "@lang-e1", "@lang-EN",
 		" @lang-en daily", "CRON_TZ=UTC @lang-en daily", "@LANG-EN",
 		"TZ=UTC daily", "TZ=", `TZ="" daily`,
 		"daily at 9:30am", "at 9 am, 1 pm, and 5:30 pm", "weekdays at 6pm", "every monday at noon",

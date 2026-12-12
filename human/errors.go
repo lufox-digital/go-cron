@@ -30,6 +30,9 @@ const (
 	// ErrNoStandardFields is the kind for English in a parser without one of the
 	// five standard fields.
 	ErrNoStandardFields cron.ParseKindError = "no_standard_fields"
+	// ErrLanguageUnsupported is the kind for a language mark, such as
+	// "@lang-fr", of a language that the package does not read.
+	ErrLanguageUnsupported cron.ParseKindError = "language_unsupported"
 )
 
 // span is where some words are in a text, in bytes.

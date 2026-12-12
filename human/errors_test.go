@@ -128,3 +128,21 @@ func TestSuggestions(t *testing.T) {
 		}
 	}
 }
+
+// TestLanguageMessages verifies the text of the errors about the mark.
+func TestLanguageMessages(t *testing.T) {
+	t.Parallel()
+	h := human.New(cron.StandardParser())
+	for text, want := range map[string]string{
+		"@lang-fr daily":        `language "fr" is not supported`,
+		"@lang-endaily":         `"endaily" is not a language code, which has 2 or 3 letters`,
+		"@lang- daily":          `the language code is missing after "@lang-"`,
+		"@LANG-EN daily":        `"@LANG-EN" has to be in lower case, did you mean "@lang-en"?`,
+		"TZ=UTC @lang-en daily": `"TZ=UTC" comes after "@lang-en"`,
+	} {
+		_, err := h.Parse(text)
+		if got := parseError(t, text, err).Message(); got != want {
+			t.Errorf("%q:\n got %s\nwant %s", text, got, want)
+		}
+	}
+}
