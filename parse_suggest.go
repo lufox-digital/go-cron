@@ -130,7 +130,8 @@ func (p Parser) suggestDuration(text string) string {
 	if total <= 0 || total >= math.MaxInt64 {
 		return ""
 	}
-	duration := time.Duration(total)
+	// Rounded: 2.3 hours is 2h17m59.999999999s as a float.
+	duration := time.Duration(math.Round(total))
 	if duration < p.minEveryInterval && p.options&EveryRoundUp == 0 {
 		return ""
 	}

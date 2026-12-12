@@ -39,6 +39,8 @@ func TestParseErrorSuggestion(t *testing.T) {
 		{NewParser(stdFields), "@every 2 days", "48h"},
 		{NewParser(stdFields), "@every 1w", "168h"},
 		{NewParser(stdFields), "@every 1.5 hours", "1h30m"},
+		{NewParser(stdFields), "@every 2.3 hours", "2h18m"},
+		{NewParser(stdFields), "@every 4.1 seconds", "4.1s"},
 		{NewParser(stdFields), "@every 90 Seconds", "1m30s"},
 		{NewParser(stdFields), "@every minute", "1m"},
 		{NewParser(stdFields), "@every_aligned 5 min", "5m"},
