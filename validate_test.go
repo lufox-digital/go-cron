@@ -100,7 +100,7 @@ func TestValidateSpec(t *testing.T) {
 			name:    "invalid day of week",
 			spec:    "0 0 * * 8",
 			wantErr: true,
-			errMsg:  "day of the week: 8 is out of range, valid values are SUN through SAT",
+			errMsg:  "day of the week: 8 is out of range, valid values are 0 through 7 or SUN through SAT",
 		},
 		{
 			name:    "invalid step larger than range",

@@ -664,6 +664,9 @@ func (p Parser) countFields(spec string, e *ParseError) {
 	base, tokens := specTokens(spec)
 	e.Found = len(tokens)
 	e.Min, e.Max = p.fieldLimits()
+	if e.Max == 0 && p.options&Descriptor == 0 {
+		e.Options = []string{"Descriptor"}
+	}
 	e.Offset = len(spec)
 	if e.Found > e.Max {
 		e.Offset = base + offsets(spec[base:], tokens)[e.Max]

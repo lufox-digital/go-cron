@@ -508,10 +508,11 @@ func TestParseErrorText(t *testing.T) {
 		{Descriptor, "", "60 * * * *", `"60 * * * *": the parser accepts only descriptors such as @daily`},
 		{Descriptor, "", "TZ=UTC", `"TZ=UTC": the parser accepts only descriptors such as @daily`},
 		{yearOption, "", "0 0 1 1 * 99999999999999999999", `"0 0 1 1 * 99999999999999999999": year: 99999999999999999999 is out of range, valid values are 100 through 2147483647`},
-		{stdFields, "", "* * * * 8", `"* * * * 8": day of the week: 8 is out of range, valid values are SUN through SAT`},
+		{stdFields, "", "* * * * 8", `"* * * * 8": day of the week: 8 is out of range, valid values are 0 through 7 or SUN through SAT`},
+		{Descriptor, "", "* * * * *", `"* * * * *": the parser accepts only descriptors such as @daily`},
 		{hashOption, "k", "0 0 * * H(0-8)", `"0 0 * * H(0-8)": day of the week: 8 is out of range, valid values are 0 through 7`},
-		{stdFields, "", "0 0 * * 99999999999999999999", `"0 0 * * 99999999999999999999": day of the week: 99999999999999999999 is out of range, valid values are SUN through SAT`},
-		{extOption, "", "0 0 * * 8#1", `"0 0 * * 8#1": day of the week: 8 is out of range, valid values are SUN through SAT`},
+		{stdFields, "", "0 0 * * 99999999999999999999", `"0 0 * * 99999999999999999999": day of the week: 99999999999999999999 is out of range, valid values are 0 through 7 or SUN through SAT`},
+		{extOption, "", "0 0 * * 8#1", `"0 0 * * 8#1": day of the week: 8 is out of range, valid values are 0 through 7 or SUN through SAT`},
 		{extOption, "", "0 0 * * 5#6", `"0 0 * * 5#6": day of the week: 6 is out of range, valid values are 1 through 5`},
 		{yearOption, "", "0 0 1 1 * 2030-2020", `"0 0 1 1 * 2030-2020": year: 2030-2020 ends before it starts`},
 		{yearOption, "", "0 0 1 1 * 2030-2020/x", `"0 0 1 1 * 2030-2020/x": year: 2030-2020 ends before it starts (and 1 more)`},
@@ -557,6 +558,20 @@ func TestParseErrorText(t *testing.T) {
 }
 
 // Errors that Parse doesn't return still have a text.
+// TestParseErrorTextZeroParser checks that a zero Parser, which has no fields
+// and no Descriptor, doesn't say that it accepts descriptors.
+func TestParseErrorTextZeroParser(t *testing.T) {
+	tests := []struct{ spec, want string }{
+		{"* * * * *", `"* * * * *": the parser has no fields, and a descriptor such as @daily needs the parse option Descriptor`},
+		{"@daily", `"@daily": "@daily" needs the parse option Descriptor`},
+	}
+	for _, tt := range tests {
+		if _, err := (Parser{}).Parse(tt.spec); err == nil || err.Error() != tt.want {
+			t.Errorf("%q:\n got %v\nwant %s", tt.spec, err, tt.want)
+		}
+	}
+}
+
 func TestParseErrorTextFallback(t *testing.T) {
 	tests := []struct {
 		err  error

@@ -468,7 +468,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 	},
 	ErrOutOfRange: func(e *ParseError) string {
 		if e.Field == fieldNames[5] && e.names {
-			return e.Got + " is out of range, valid values are SUN through SAT" // 0 and 7 are both Sunday
+			return e.Got + " is out of range, valid values are 0 through 7 or SUN through SAT" // 0 and 7 are both Sunday
 		}
 		return fmt.Sprintf("%s is out of range, valid values are %d through %d", e.Got, e.Min, e.Max)
 	},
@@ -515,6 +515,9 @@ func (e *ParseError) message() string {
 
 // fieldCountMessage is the text for ErrFieldCount.
 func fieldCountMessage(e *ParseError) string {
+	if e.Max == 0 && len(e.Options) > 0 {
+		return "the parser has no fields, and a descriptor such as @daily needs the parse option " + e.Options[0]
+	}
 	if e.Max == 0 {
 		return "the parser accepts only descriptors such as @daily"
 	}
