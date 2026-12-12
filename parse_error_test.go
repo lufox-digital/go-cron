@@ -557,7 +557,22 @@ func TestParseErrorText(t *testing.T) {
 	}
 }
 
-// Errors that Parse doesn't return still have a text.
+// TestParseErrorTooLongCut checks that the excess quoted in the error for a
+// spec that is too long starts and ends at whole characters.
+func TestParseErrorTooLongCut(t *testing.T) {
+	stars := strings.Repeat("*", MaxSpecLength-1)
+	tests := []struct{ spec, want string }{
+		{stars + "é * *", `the excess starts " * *"`},                                            // the limit cuts é
+		{stars + "*" + strings.Repeat("x", 19) + "😀", `the excess starts "xxxxxxxxxxxxxxxxxxx"`}, // 20 bytes cut 😀
+	}
+	for _, tt := range tests {
+		_, err := ParseStandard(tt.spec)
+		if err == nil || !strings.HasSuffix(err.Error(), tt.want) {
+			t.Errorf("%.20q…: got %v, want …%s", tt.spec[len(stars):], err, tt.want)
+		}
+	}
+}
+
 // TestParseErrorTextZeroParser checks that a zero Parser, which has no fields
 // and no Descriptor, doesn't say that it accepts descriptors.
 func TestParseErrorTextZeroParser(t *testing.T) {
@@ -572,6 +587,7 @@ func TestParseErrorTextZeroParser(t *testing.T) {
 	}
 }
 
+// Errors that Parse doesn't return still have a text.
 func TestParseErrorTextFallback(t *testing.T) {
 	tests := []struct {
 		err  error

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // ParseErrors lists what is wrong with a spec. Parse returns it as
@@ -431,13 +432,29 @@ func copyError(err error) error {
 // maxExcess is how much of a too long spec's excess its error quotes, in bytes.
 const maxExcess = 20
 
+// excessStart returns the start of excess, at most maxExcess bytes, without a
+// part of a character at either end.
+func excessStart(excess string) string {
+	for excess != "" && !utf8.RuneStart(excess[0]) {
+		excess = excess[1:]
+	}
+	if len(excess) <= maxExcess {
+		return excess
+	}
+	end := maxExcess
+	for end > 0 && !utf8.RuneStart(excess[end]) {
+		end--
+	}
+	return excess[:end]
+}
+
 // messages has the text for each kind of error. A value goes without quotes
 // only where the parser has read it, so that it holds nothing unprintable.
 var messages = map[ParseKindError]func(*ParseError) string{
 	ErrSpecEmpty: func(*ParseError) string { return "the spec is empty" },
 	ErrSpecTooLong: func(e *ParseError) string {
 		return fmt.Sprintf("the spec is %d bytes long, the limit is %d: the excess starts %q",
-			len(e.Spec), MaxSpecLength, e.Got[:min(len(e.Got), maxExcess)])
+			len(e.Spec), MaxSpecLength, excessStart(e.Got))
 	},
 	ErrFieldCount: fieldCountMessage,
 	ErrYearNotRecognized: func(e *ParseError) string {
