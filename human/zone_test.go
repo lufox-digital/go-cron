@@ -97,7 +97,7 @@ func TestZoneOfDescription(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, err := h.Spec(text); err != nil || got != spec {
+			if got, err := h.Spec(en(text)); err != nil || got != spec {
 				t.Errorf("%s\n reads as %q, %v\nwant %q", text, got, err, spec)
 			}
 		}

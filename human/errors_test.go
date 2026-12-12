@@ -39,20 +39,21 @@ func TestErrors(t *testing.T) {
 		{"on the 1st and the last weekday", cron.ErrOptionRequired, `day of the month: "last weekday" needs the parse option DomW`},
 		{"on the third Friday", cron.ErrOptionRequired, `day of the week: "third Friday" needs the parse option DowNth`},
 	} {
+		text := en(tt.text)
 		h := human.New(cron.StandardParser())
-		_, err := h.Parse(tt.text)
+		_, err := h.Parse(text)
 		if !errors.Is(err, tt.kind) {
 			t.Errorf("%q: got %v, want the kind %s", tt.text, err, tt.kind)
 			continue
 		}
-		e := parseError(t, tt.text, err)
+		e := parseError(t, text, err)
 		if got := e.Message(); got != tt.want {
 			t.Errorf("%q:\n got %s\nwant %s", tt.text, got, tt.want)
 		}
-		if e.Spec != tt.text || tt.text[e.Offset:e.Offset+e.Len] != e.Got {
+		if e.Spec != text || text[e.Offset:e.Offset+e.Len] != e.Got {
 			t.Errorf("%q: the words %q are not at %d in %q", tt.text, e.Got, e.Offset, e.Spec)
 		}
-		if _, specErr := h.Spec(tt.text); specErr == nil || specErr.Error() != err.Error() {
+		if _, specErr := h.Spec(text); specErr == nil || specErr.Error() != err.Error() {
 			t.Errorf("%q: Spec gives the error %v", tt.text, specErr)
 		}
 	}
@@ -88,16 +89,17 @@ func TestParserRejects(t *testing.T) {
 			cron.ErrNeverOccurs, nil, `day of the month: "30th and 31st" matches no day when the month is "Feb"`,
 		},
 	} {
-		_, err := human.New(tt.parser).Parse(tt.text)
+		text := en(tt.text)
+		_, err := human.New(tt.parser).Parse(text)
 		if !errors.Is(err, tt.kind) {
 			t.Errorf("%q: got %v, want the kind %s", tt.text, err, tt.kind)
 			continue
 		}
-		e := parseError(t, tt.text, err)
+		e := parseError(t, text, err)
 		if got := e.Message(); got != tt.want {
 			t.Errorf("%q:\n got %s\nwant %s", tt.text, got, tt.want)
 		}
-		if !slices.Equal(e.Options, tt.options) || tt.text[e.Offset:e.Offset+e.Len] != e.Got {
+		if !slices.Equal(e.Options, tt.options) || text[e.Offset:e.Offset+e.Len] != e.Got {
 			t.Errorf("%q: %+v", tt.text, e)
 		}
 	}
@@ -120,7 +122,7 @@ func TestSuggestions(t *testing.T) {
 		"on the":            "",
 		"daily on abc":      "",
 	} {
-		_, err := human.New(cron.StandardParser()).Parse(text)
+		_, err := human.New(cron.StandardParser()).Parse(en(text))
 		if got := parseError(t, text, err).Suggestion; got != want {
 			t.Errorf("%q: got the suggestion %q, want %q", text, got, want)
 		}

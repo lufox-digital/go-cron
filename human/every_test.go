@@ -90,7 +90,7 @@ func TestEveryUneven(t *testing.T) {
 		"every 36 hours":   {" from Unix epoch", " from when scheduling started"},
 		"every 5 months":   {", starting over each year"},
 	} {
-		_, err := h.Parse(text)
+		_, err := h.Parse(en(text))
 		if !errors.Is(err, human.ErrUneven) {
 			t.Errorf("%q: got %v", text, err)
 			continue
@@ -98,7 +98,7 @@ func TestEveryUneven(t *testing.T) {
 		_, after, _ := strings.Cut(err.Error(), "write ")
 		var got []string
 		for _, m := range offered.FindAllStringSubmatch(after, -1) {
-			if _, err := h.Parse(m[1]); err != nil {
+			if _, err := h.Parse(en(m[1])); err != nil {
 				t.Errorf("%q offers %q: %v", text, m[1], err)
 			}
 			got = append(got, strings.TrimPrefix(m[1], text))
@@ -174,12 +174,12 @@ func TestClausesThatClash(t *testing.T) {
 	})
 }
 
-// TestNamedHourly verifies a name with a text that starts with H, as H
-// expressions do.
+// TestNamedHourly verifies a text in English in a named job, which the
+// scheduler reads with ParseNamed.
 func TestNamedHourly(t *testing.T) {
 	t.Parallel()
 	c := cron.New(cron.WithParser(human.New(cron.FullParser())), cron.WithLocation(time.UTC))
-	id, err := c.AddFunc("Hourly", func() {}, cron.WithName("job-a"))
+	id, err := c.AddFunc(en("Hourly"), func() {}, cron.WithName("job-a"))
 	if err != nil {
 		t.Fatal(err)
 	}

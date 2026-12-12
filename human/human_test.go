@@ -16,6 +16,9 @@ import (
 
 const standardFields = cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow
 
+// en returns text with the mark of a text in English.
+func en(text string) string { return "@lang-en " + text }
+
 // parseError returns the parse error in err, which has to be the only one.
 func parseError(t *testing.T, text string, err error) *cron.ParseError {
 	t.Helper()
@@ -80,7 +83,7 @@ func TestParseNamed(t *testing.T) {
 func TestUnknownText(t *testing.T) {
 	t.Parallel()
 	h := human.New(cron.StandardParser())
-	for _, text := range []string{"evry 5 minutes", "TZ=UTC evry 5 minutes", "evry"} {
+	for _, text := range []string{en("evry 5 minutes"), en("TZ=UTC evry 5 minutes"), en("evry")} {
 		sched, err := h.Parse(text)
 		if sched != nil || !errors.Is(err, human.ErrUnknownWord) {
 			t.Errorf("Parse(%q) = %v, %v", text, sched, err)
@@ -99,8 +102,46 @@ func TestNoStandardFields(t *testing.T) {
 	if _, err := h.Parse("9 * * *"); err != nil {
 		t.Error(err)
 	}
-	_, err := h.Parse("daily")
+	_, err := h.Parse(en("daily"))
 	if !errors.Is(err, human.ErrNoStandardFields) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// TestLanguageMark verifies that a text is read as English only after its mark,
+// which comes before a time zone.
+func TestLanguageMark(t *testing.T) {
+	t.Parallel()
+	p := cron.FullParser()
+	h := human.New(p)
+	for _, text := range []string{
+		"daily", "weekdays at 6pm", "mon fri", "0 9 1 1 Monday", "",
+		"@LANG-EN daily", "CRON_TZ=UTC @lang-en daily",
+		en(strings.Repeat("x", cron.MaxSpecLength)),
+	} {
+		_, want := p.Parse(text)
+		if _, got := h.Parse(text); want == nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("Parse(%q) = %v, want %v", text, got, want)
+		}
+	}
+	checkSpecs(t, p, []specTest{
+		{"CRON_TZ=UTC daily", "CRON_TZ=UTC 0 0 * * *"},
+		{" \tdaily", "0 0 * * *"},
+	})
+	for text, got := range map[string]string{
+		"@lang-fr daily":      "@lang-fr",
+		"@lang-endaily":       "@lang-endaily",
+		"@lang-eng daily":     "@lang-eng",
+		"@lang- daily":        "@lang-",
+		"@lang-en":            "@lang-en",
+		"@lang-en  ":          "@lang-en",
+		"@lang-en TZ=UTC ":    "@lang-en TZ=UTC",
+		"@lang-en TZ=Nowhere": "Nowhere",
+		"@lang-en,":           "@lang-en,",
+	} {
+		_, err := h.Parse(text)
+		if e := parseError(t, text, err); e.Got != got || text[e.Offset:e.Offset+e.Len] != got {
+			t.Errorf("Parse(%q): got the words %q in %v, want %q", text, e.Got, err, got)
+		}
 	}
 }

@@ -62,25 +62,25 @@ func unknownZone(text string, s span) error {
 	return oneError(text, s, cron.ErrTimeZoneUnknown, "unknown time zone %q", text[s.off:s.off+s.n])
 }
 
-// prefixZone reads the time zone from prefix, which text starts with.
-func (r *reader) prefixZone(prefix string) error {
+// prefixZone reads the time zone from prefix, which is at start in the text.
+func (r *reader) prefixZone(start int, prefix string) error {
 	if prefix == "" {
 		return nil
 	}
 	prefix = strings.TrimSpace(prefix)
-	off := strings.Index(prefix, "=") + 1
-	name := prefix[off:]
+	eq := strings.Index(prefix, "=") + 1
+	name := prefix[eq:]
 	if n := len(name); n > 2 && (name[0] == '"' || name[0] == '\'') && name[n-1] == name[0] {
 		name = name[1 : n-1]
 	}
 	if name == "" {
-		return unknownZone(r.text, span{0, len(prefix)})
+		return unknownZone(r.text, span{start, len(prefix)})
 	}
 	if _, err := time.LoadLocation(name); err != nil {
-		return unknownZone(r.text, span{off, len(prefix) - off})
+		return unknownZone(r.text, span{start + eq, len(prefix) - eq})
 	}
 	r.zone = name
-	return r.addClause(clauseZone, span{0, len(prefix)})
+	return r.addClause(clauseZone, span{start, len(prefix)})
 }
 
 // cityWords returns how many words, "time" behind them not counted, name a

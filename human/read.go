@@ -84,10 +84,18 @@ type reader struct {
 
 // read returns what text, which is in English, says.
 func read(text string) (*phrase, error) {
-	prefix := zonePrefix.FindString(text)
-	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, len(prefix))}
-	if err := r.prefixZone(prefix); err != nil {
+	lang := langPrefix.FindString(text)
+	if mark := strings.TrimSpace(lang); mark != langEnglish {
+		return nil, oneError(text, span{0, len(mark)}, ErrUnknownWord, "%q is not a language for schedules, write %q", mark, langEnglish)
+	}
+	zone := zonePrefix.FindString(text[len(lang):])
+	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, len(lang)+len(zone))}
+	if err := r.prefixZone(len(lang), zone); err != nil {
 		return nil, err
+	}
+	if len(r.words) == 0 {
+		given := strings.TrimSpace(text)
+		return nil, oneError(text, span{0, len(given)}, ErrMissingWord, "something is missing after %q", given)
 	}
 	for r.isOpen() || r.pos < len(r.words) {
 		if r.pos > 0 {
@@ -123,6 +131,13 @@ func splitWords(text string, off int) []word {
 }
 
 var wordPattern = regexp.MustCompile(`,|[^\s,]+`)
+
+// langPrefix matches the language mark in front of a text, and zonePrefix a time
+// zone behind it.
+var (
+	langPrefix = regexp.MustCompile(`^` + langMark + `\S*\s*`)
+	zonePrefix = regexp.MustCompile(`^(?:CRON_)?TZ=\S*\s*`)
+)
 
 // addClause notes the clause at s, which must be the first of its kind.
 func (r *reader) addClause(kind clauseKind, s span) error {

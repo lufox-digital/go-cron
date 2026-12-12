@@ -18,13 +18,14 @@ func checkSpecs(t *testing.T, p cron.Parser, tests []specTest) {
 	t.Helper()
 	h := human.New(p)
 	for _, tt := range tests {
-		got, err := h.Spec(tt.text)
+		text := en(tt.text)
+		got, err := h.Spec(text)
 		if err != nil || got != tt.want {
-			t.Errorf("Spec(%q) = %q, %v, want %q", tt.text, got, err, tt.want)
+			t.Errorf("Spec(%q) = %q, %v, want %q", text, got, err, tt.want)
 			continue
 		}
-		if _, err := h.Parse(tt.text); err != nil {
-			t.Errorf("Parse(%q): %v", tt.text, err)
+		if _, err := h.Parse(text); err != nil {
+			t.Errorf("Parse(%q): %v", text, err)
 		}
 	}
 }
@@ -39,13 +40,14 @@ type errorTest struct {
 func checkErrors(t *testing.T, p cron.Parser, tests []errorTest) {
 	t.Helper()
 	for _, tt := range tests {
-		sched, err := human.New(p).Parse(tt.text)
+		text := en(tt.text)
+		sched, err := human.New(p).Parse(text)
 		if sched != nil || !errors.Is(err, tt.kind) {
-			t.Errorf("Parse(%q) = %v, %v, want the kind %s", tt.text, sched, err, tt.kind)
+			t.Errorf("Parse(%q) = %v, %v, want the kind %s", text, sched, err, tt.kind)
 			continue
 		}
-		if e := parseError(t, tt.text, err); e.Got != tt.got {
-			t.Errorf("%q: got the words %q in %q, want %q", tt.text, e.Got, err, tt.got)
+		if e := parseError(t, text, err); e.Got != tt.got || text[e.Offset:e.Offset+e.Len] != e.Got {
+			t.Errorf("%q: got the words %q in %q, want %q", text, e.Got, err, tt.got)
 		}
 	}
 }
@@ -126,7 +128,7 @@ func TestSpecLayout(t *testing.T) {
 			checkSpecs(t, p, []specTest{{"daily at 9:00:30 am", tt.wish}})
 			continue
 		}
-		_, err := human.New(p).Parse("daily at 9:00:30 am")
+		_, err := human.New(p).Parse(en("daily at 9:00:30 am"))
 		if !errors.Is(err, cron.ErrOptionRequired) {
 			t.Errorf("%v, seconds: %v", tt.options, err)
 		}

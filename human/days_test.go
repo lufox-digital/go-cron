@@ -31,7 +31,7 @@ func TestEveryDaysSpec(t *testing.T) {
 	})
 	h := human.New(cron.StandardParser())
 	for _, text := range []string{"every 2 days at 9 am", "at noon every 3 weeks"} {
-		if _, err := h.Parse(text); err != nil {
+		if _, err := h.Parse(en(text)); err != nil {
 			t.Errorf("Parse(%q): %v", text, err)
 		}
 	}
@@ -50,7 +50,7 @@ func TestEveryDaysErrors(t *testing.T) {
 	checkErrors(t, cron.StandardParser(), []errorTest{
 		{"every 2 days at 9:00:30 am", cron.ErrOptionRequired, "at 9:00:30 am"},
 	})
-	if spec, err := human.New(cron.StandardParser()).Spec("every 2 days at 9 am"); spec != "" || !errors.Is(err, human.ErrNoCronForm) {
+	if spec, err := human.New(cron.StandardParser()).Spec(en("every 2 days at 9 am")); spec != "" || !errors.Is(err, human.ErrNoCronForm) {
 		t.Errorf("Spec = %q, %v", spec, err)
 	}
 }
@@ -101,7 +101,7 @@ func TestEveryDaysNext(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sched, err := human.New(cron.StandardParser()).Parse(tt.text)
+		sched, err := human.New(cron.StandardParser()).Parse(en(tt.text))
 		if err != nil {
 			t.Errorf("%q: %v", tt.text, err)
 			continue
@@ -118,7 +118,7 @@ func TestEveryDaysNext(t *testing.T) {
 
 func TestEveryDaysPrev(t *testing.T) {
 	t.Parallel()
-	sched, err := human.New(cron.StandardParser()).Parse("every 2 days at 9 am")
+	sched, err := human.New(cron.StandardParser()).Parse(en("every 2 days at 9 am"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestEveryDaysInCron(t *testing.T) {
 	clock := cron.NewFakeClock(time.Date(2026, 12, 27, 10, 5, 20, 0, time.UTC))
 	c := cron.New(cron.WithParser(human.New(cron.StandardParser())), cron.WithClock(clock), cron.WithLocation(time.UTC))
 	ran := make(chan time.Time, 1)
-	if _, err := c.AddFunc("every 2 days at 9 am", func() { ran <- clock.Now() }); err != nil {
+	if _, err := c.AddFunc(en("every 2 days at 9 am"), func() { ran <- clock.Now() }); err != nil {
 		t.Fatal(err)
 	}
 	c.Start()

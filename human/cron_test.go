@@ -21,7 +21,6 @@ func TestIssuePhrases(t *testing.T) {
 		{"weekdays at 6pm", "0 18 * * 1-5"},
 		{"every monday at noon", "0 12 * * 1"},
 		{"first day of month at midnight", "0 0 1 * *"},
-		{"0 9 * * MON-FRI", "0 9 * * MON-FRI"},
 		{"every 30 minutes", "*/30 * * * *"},
 		{"every 6 hours", "0 */6 * * *"},
 		{"every 3 days", "@every_start 72h"},
@@ -48,10 +47,10 @@ func TestIssuePhrases(t *testing.T) {
 
 	c := cron.New(cron.WithParser(human.New(cron.FullParser())))
 	for _, tt := range tests {
-		if _, err := c.AddFunc(tt.text, func() {}); err != nil {
+		if _, err := c.AddFunc(en(tt.text), func() {}); err != nil {
 			t.Errorf("AddFunc(%q): %v", tt.text, err)
 		}
-		if err := c.ValidateSpec(tt.text); err != nil {
+		if err := c.ValidateSpec(en(tt.text)); err != nil {
 			t.Errorf("ValidateSpec(%q): %v", tt.text, err)
 		}
 	}
@@ -75,7 +74,7 @@ func TestParserOptions(t *testing.T) {
 func TestOptionReplacesParser(t *testing.T) {
 	t.Parallel()
 	c := cron.New(cron.WithParser(human.New(cron.StandardParser())), cron.WithSeconds())
-	if _, err := c.AddFunc("daily", func() {}); err == nil {
+	if _, err := c.AddFunc(en("daily"), func() {}); err == nil {
 		t.Error("WithSeconds kept the English parser")
 	}
 }

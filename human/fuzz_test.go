@@ -12,7 +12,8 @@ import (
 
 func FuzzParse(f *testing.F) {
 	for _, text := range []string{
-		"", " ", ",", "0 9 * * MON-FRI", "TZ=UTC daily", "TZ=", `TZ="" daily`,
+		"", " ", ",", "0 9 * * MON-FRI", "TZ=UTC 0 9 * * *", "@lang-en", "@lang-en ", "@lang-fr daily", "@lang-",
+		"TZ=UTC daily", "TZ=", `TZ="" daily`,
 		"daily at 9:30am", "at 9 am, 1 pm, and 5:30 pm", "weekdays at 6pm", "every monday at noon",
 		"on the 1st, 15th, and last day of the month", "the third Friday in June", "on the weekday nearest the 15th",
 		"every 5 minutes", "every 7 minutes, starting over each hour", "every 1h30m from Unix epoch",
@@ -23,6 +24,7 @@ func FuzzParse(f *testing.F) {
 		"every 5 minuteſ", "evry – 5", "daily \xff", "İ daily", "daily\x00", "every 9223372036854775807 minutes",
 	} {
 		f.Add(text)
+		f.Add(langEnglish + " " + text)
 	}
 	p := New(cron.FullParser().WithHashKey("key"))
 	f.Fuzz(func(t *testing.T, text string) {
@@ -38,16 +40,23 @@ func FuzzParse(f *testing.F) {
 			}
 			return
 		}
-		if looksLikeCron(text) {
-			return // the error is the wrapped parser's
-		}
-		var errs *cron.ParseErrors
-		if !errors.As(err, &errs) || len(*errs) != 1 {
-			t.Fatalf("Parse(%q): the error is %v", text, err)
-		}
-		e := (*errs)[0]
-		if e.Spec != text || e.Len == 0 || text[e.Offset:e.Offset+e.Len] != e.Got {
-			t.Errorf("Parse(%q): the error is %+v", text, e)
+		if isEnglish(text) {
+			checkEnglishError(t, text, err)
 		}
 	})
+}
+
+// checkEnglishError verifies that err, for a text in English, has one parse
+// error, at words of the text. The error for any other text is the wrapped
+// parser's.
+func checkEnglishError(t *testing.T, text string, err error) {
+	t.Helper()
+	var errs *cron.ParseErrors
+	if !errors.As(err, &errs) || len(*errs) != 1 {
+		t.Fatalf("Parse(%q): the error is %v", text, err)
+	}
+	e := (*errs)[0]
+	if e.Spec != text || e.Len == 0 || text[e.Offset:e.Offset+e.Len] != e.Got {
+		t.Errorf("Parse(%q): the error is %+v", text, e)
+	}
 }

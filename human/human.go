@@ -2,19 +2,33 @@
 // SPDX-License-Identifier: MIT.
 
 // Package human reads schedules written in English, such as "weekdays at 6pm"
-// or "every 5 minutes", beside cron specs:
+// or "every 5 minutes", beside cron specs. A text in English starts with
+// "@lang-en":
 //
 //	c := cron.New(cron.WithParser(human.New(cron.FullParser())))
-//	c.AddFunc("weekdays at 6pm", task)
+//	c.AddFunc("@lang-en weekdays at 6pm", task)
 //	c.AddFunc("0 9 * * MON-FRI", task)
 package human
 
 import (
-	"regexp"
 	"strings"
 
 	cron "github.com/netresearch/go-cron"
 )
+
+// A text in English starts with langEnglish. Every text that starts with
+// langMark is read as one, so that another language gets an error that says
+// so, not one about a cron descriptor.
+const (
+	langMark    = "@lang-"
+	langEnglish = langMark + "en"
+)
+
+// isEnglish reports whether text is for the English reader. A text over the
+// length limit is not: the wrapped parser rejects it.
+func isEnglish(text string) bool {
+	return strings.HasPrefix(text, langMark) && len(text) <= cron.MaxSpecLength
+}
 
 // Parser is a [cron.ScheduleParser] that reads English and cron specs. Make one
 // with [New].
@@ -26,20 +40,20 @@ type Parser struct {
 
 var _ cron.NamedParser = Parser{}
 
-// New returns a parser that reads schedules in English, and everything else as p
-// does. It also uses p for the cron specs that English stands for, so p's options
+// New returns a parser that reads schedules in English, after "@lang-en", and
+// everything else as p does. It also uses p for the cron specs that English stands for, so p's options
 // apply to them: "last day of the month" needs [cron.DomL], for example, which
 // [cron.FullParser] has and [cron.StandardParser] doesn't.
 func New(p cron.Parser) Parser {
 	return Parser{cron: p, plain: findLayout(p, "0"), seconds: findLayout(p, "30")}
 }
 
-// Parse returns the schedule that text stands for, in English or as a cron spec.
-// If text is neither, the error is a [*cron.ParseErrors].
+// Parse returns the schedule that text stands for: in English if it starts with
+// "@lang-en", and as the wrapped parser reads it otherwise. An error for a text
+// in English is a [*cron.ParseErrors].
 func (p Parser) Parse(text string) (cron.Schedule, error) {
-	sched, err := p.cron.Parse(text)
-	if err == nil || looksLikeCron(text) {
-		return sched, err
+	if !isEnglish(text) {
+		return p.cron.Parse(text)
 	}
 	return p.english(text)
 }
@@ -52,15 +66,14 @@ func (p Parser) ParseNamed(text, name string) (cron.Schedule, error) {
 }
 
 // Spec returns the cron spec that text stands for, such as "0 18 * * 1-5" for
-// "weekdays at 6pm". It returns a cron spec as it is. "Every 2 days at 9 am"
-// has no cron spec, which is an error.
+// "@lang-en weekdays at 6pm". It returns a cron spec as it is. "@lang-en every
+// 2 days at 9 am" has no cron spec, which is an error.
 func (p Parser) Spec(text string) (string, error) {
-	_, err := p.cron.Parse(text)
-	if err == nil {
+	if !isEnglish(text) {
+		if _, err := p.cron.Parse(text); err != nil {
+			return "", err
+		}
 		return text, nil
-	}
-	if looksLikeCron(text) {
-		return "", err
 	}
 	ph, err := p.read(text)
 	if err != nil {
@@ -103,31 +116,6 @@ func (p Parser) read(text string) (*phrase, error) {
 			"English schedules need a parser with the fields minute, hour, day of the month, month and day of the week")
 	}
 	return read(text)
-}
-
-// zonePrefix matches a time zone in front of a text.
-var zonePrefix = regexp.MustCompile(`^(?:CRON_)?TZ=\S*\s*`)
-
-// cronWord matches what a field of a cron spec can be, right or wrong.
-var cronWord = regexp.MustCompile(`^(?:\d+W?|LW?|H(?:\([\d-]*\))?|[-,/#]|(?i:` +
-	`jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|sun|mon|tue|wed|thu|fri|sat))+$`)
-
-// looksLikeCron reports whether text, which need not be valid, was meant as a
-// cron spec.
-func looksLikeCron(text string) bool {
-	if len(text) > cron.MaxSpecLength {
-		return true
-	}
-	text = text[len(zonePrefix.FindString(text)):]
-	if strings.HasPrefix(text, "@") || strings.ContainsAny(text, "*?") {
-		return true
-	}
-	for word := range strings.FieldsSeq(text) {
-		if !cronWord.MatchString(word) {
-			return false
-		}
-	}
-	return true
 }
 
 // layout says which fields a parser wants besides the five standard ones.
