@@ -25,12 +25,14 @@ spec, err := human.New(cron.FullParser()).Spec("@lang-en weekdays at 6pm") // "0
 
 ## The mark `@lang-en`
 
-A text that starts with `@lang-en` and a space is read as English. Any other text
-goes to the cron parser as it is: a mistyped cron spec gets the cron parser's
-error, and so does English without the mark. A text that starts with `@lang-` and
-another code, such as `@lang-fr`, is an error.
+A text that starts with `@lang-en` and a space is read as English; white space in
+front of the mark is skipped. Any other text goes to the cron parser as it is: a
+mistyped cron spec gets the cron parser's error, and so does English without the
+mark. Another mark, such as `@lang-fr` or `@LANG-EN`, is an error that suggests
+`@lang-en`.
 
-A time zone comes after the mark, and means what it means in a cron spec:
+A time zone comes after the mark, and means what it means in a cron spec. A zone
+in front of the mark is an error:
 
 ```text
 @lang-en CRON_TZ=America/New_York daily at 9 am
@@ -59,8 +61,9 @@ The minimum applies to texts that stand for `@every`, as it does in cron specs:
 
 ## What you can write
 
-Upper and lower case don't matter, except in the name of a time zone that has an
-unusual one, such as "McMurdo", and in a duration such as "1h30m". The parts of a
+Upper and lower case don't matter, except in the mark `@lang-en`, in the name of
+a time zone that has an unusual one, such as "McMurdo", and in a duration such
+as "1h30m". The parts of a
 text can be in any order, each of them once.
 
 ### Times
@@ -174,8 +177,8 @@ mistake:
 
 | Kind | Meaning |
 |---|---|
-| `human.ErrUnknownWord` | A word that is not about a schedule |
-| `human.ErrMisplacedWord` | Words that don't fit with the rest, such as a second time |
+| `human.ErrUnknownWord` | A word that is not about a schedule, or a mark other than `@lang-en` |
+| `human.ErrMisplacedWord` | Words that don't fit with the rest, such as a second time, or a time zone in front of the mark |
 | `human.ErrMissingWord` | The text ends too early |
 | `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
 | `human.ErrUneven` | An interval that doesn't come out even |

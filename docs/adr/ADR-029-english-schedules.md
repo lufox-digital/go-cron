@@ -52,6 +52,8 @@ passed to `WithParser`. Two things did not fit:
 - Any custom parser can now use job names for `H`.
 
 ### Negative
+- English without the mark gets the cron parser's error, which does not mention
+  the mark: "weekdays at 6pm" is a spec with too few fields.
 - Only what a cron spec can say works, with the one exception. "9 am and 5:30 pm"
   needs two jobs.
 - "every 3 weeks" starts again with the program, as `@every` does.
