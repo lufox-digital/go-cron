@@ -25,20 +25,27 @@ func (p Parser) suggestion(e *ParseError) string {
 	}
 }
 
-// suggestDescriptor returns the descriptor that differs least from text.
-func (p Parser) suggestDescriptor(text string) string {
-	keyword, duration, interval := strings.Cut(text, " ")
-	known := []string{
+// The descriptors that suggestDescriptor compares a misspelling with.
+var (
+	plainDescriptors = []string{
 		descriptorYearly, descriptorAnnually, descriptorMonthly, descriptorWeekly, descriptorDaily,
 		descriptorMidnight, descriptorHourly, descriptorTriggered, descriptorManual, descriptorNone,
 	}
+	intervalDescriptors = []string{descriptorEvery, descriptorEveryAligned, descriptorEveryStart}
+)
+
+// suggestDescriptor returns the descriptor that differs least from text.
+func (p Parser) suggestDescriptor(text string) string {
+	keyword, duration, interval := strings.Cut(text, " ")
+	keyword = strings.ToLower(keyword)
+	known := plainDescriptors
 	if interval {
-		known = []string{descriptorEvery, descriptorEveryAligned, descriptorEveryStart}
+		known = intervalDescriptors
 	}
 	best, least, tied := "", math.MaxInt, false
 	for _, descriptor := range known {
 		name := strings.TrimSpace(descriptor)
-		d := editDistance(strings.ToLower(keyword), name)
+		d := editDistance(keyword, name)
 		// A short name is near too many words: @noon is not @none.
 		if limit := min(2, len(name)/4); d > limit {
 			continue
@@ -68,27 +75,28 @@ func editDistance(a, b string) int {
 	if len(a) > 2*len(b) {
 		return len(a) // far apart, so skip the work
 	}
-	rows := make([][]int, len(a)+1)
-	for i := range rows {
-		rows[i] = make([]int, len(b)+1)
-		rows[i][0] = i
-	}
-	for j := range rows[0] {
-		rows[0][j] = j
+	// Three rows of the table are enough: a swap looks two rows back.
+	n := len(b) + 1
+	buf := make([]int, 3*n)
+	before, prev, row := buf[:n], buf[n:2*n], buf[2*n:]
+	for j := range prev {
+		prev[j] = j
 	}
 	for i := 1; i <= len(a); i++ {
+		row[0] = i
 		for j := 1; j <= len(b); j++ {
-			replace := rows[i-1][j-1]
+			replace := prev[j-1]
 			if a[i-1] != b[j-1] {
 				replace++
 			}
-			rows[i][j] = min(rows[i-1][j]+1, rows[i][j-1]+1, replace)
+			row[j] = min(prev[j]+1, row[j-1]+1, replace)
 			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				rows[i][j] = min(rows[i][j], rows[i-2][j-2]+1)
+				row[j] = min(row[j], before[j-2]+1)
 			}
 		}
+		before, prev, row = prev, row, before
 	}
-	return rows[len(a)][len(b)]
+	return prev[len(b)]
 }
 
 // durationUnits has the length of each unit that suggestDuration reads.
