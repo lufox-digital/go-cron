@@ -615,6 +615,14 @@ if cron.Matches(schedule, now) {
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting PRs.
 
+## Contributors
+
+go-cron builds on [robfig/cron](https://github.com/robfig/cron) by [Rob Figueiredo](https://github.com/robfig) and its contributors.
+
+[Norman Abramovitz](https://github.com/norman-abramovitz) wrote the plain-English descriptions of schedules (`DescribeSpec`, see [docs/DESCRIBE.md](docs/DESCRIBE.md)), the validation warnings for specs that never run, the parse errors that name the wrong field and suggest a correction, and the [guide for moving cron specs from other schedulers](docs/CRON_SPEC_MIGRATION.md).
+
+GitHub's [contributors page](https://github.com/lufox-digital/go-cron/graphs/contributors) lists the other contributors by number of commits.
+
 ## Security
 
 For security issues, please see [SECURITY.md](SECURITY.md).
