@@ -101,8 +101,10 @@ var zoneLists sync.Map // dir -> []string
 
 // zoneNames returns the names in dir.
 func zoneNames(dir string) ([]string, error) {
-	if names, ok := zoneLists.Load(dir); ok {
-		return names.([]string), nil
+	if v, ok := zoneLists.Load(dir); ok {
+		if names, ok := v.([]string); ok {
+			return names, nil
+		}
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -238,15 +240,9 @@ func (r *reader) shift(first bool) (bool, error) {
 	}
 	far := r.takeAny("behind", "ahead") != ""
 	r.take("of")
-	named := r.take(wordUTC) || r.take(wordGMT) || r.take("the", "scheduler's", "time")
-	if n := r.cityWords(); !named && n > 0 {
-		_, ok := findZone(r.cityName(n))
-		r.pos += n
-		if !ok {
-			return false, unknownZone(r.text, r.since(r.pos-n))
-		}
-		r.pos++ // "time"
-		named = true
+	named, err := r.shiftZone()
+	if err != nil {
+		return false, err
 	}
 	_, from := monthNumber(r.next(1))
 	_, to := monthNumber(r.next(3))
@@ -255,6 +251,25 @@ func (r *reader) shift(first bool) (bool, error) {
 		r.pos += 4
 	}
 	return named && (far || same) || season && !first, nil
+}
+
+// shiftZone reads what a shift is from: UTC, GMT, the scheduler's time or a
+// city, which has to be a zone. It reports whether there was one.
+func (r *reader) shiftZone() (bool, error) {
+	if r.takeAny(wordUTC, wordGMT) != "" || r.take("the", "scheduler's", "time") {
+		return true, nil
+	}
+	n := r.cityWords()
+	if n == 0 {
+		return false, nil
+	}
+	_, ok := findZone(r.cityName(n))
+	r.pos += n
+	if !ok {
+		return false, unknownZone(r.text, r.since(r.pos-n))
+	}
+	r.pos++ // "time"
+	return true, nil
 }
 
 // hours reads "5 hours", "30 minutes" or "5 hours 30 minutes", and reports
