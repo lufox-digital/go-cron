@@ -1,7 +1,9 @@
 # ADR-028: Entry Name as Hash Key
 
 ## Status
-Accepted
+Accepted. Amended 2026-12: a `ScheduleParser` that implements `NamedParser`
+gets the entry's name too, through `ParseNamed`, for the methods listed below
+and for the retry of `Cron.ValidateSpec`. The other rules stand.
 
 ## Date
 2026-11-01
@@ -52,7 +54,8 @@ Pinned by `TestEntryNameIsHashKey`, `TestUpdateKeepsEntryNameAsHashKey`,
 `TestUpdateUnnamedEntryUsesParserKey`, `TestUnnamedJobHashKey`,
 `TestOtherParserUsesParse`, `TestAddWorkflowHashKey`, `TestCronValidateSpecHash`,
 `TestJobOptionsWithoutHash`, `TestJobOptionReadsScheduleWithHash` and
-`TestNilJobOption` in `hash_entry_name_test.go`.
+`TestNilJobOption` in `hash_entry_name_test.go`; the amendment by
+`TestNamedParser` and `TestNamedParserEmbedsParser` in `named_parser_test.go`.
 
 ## Consequences
 
@@ -70,7 +73,8 @@ Pinned by `TestEntryNameIsHashKey`, `TestUpdateKeepsEntryNameAsHashKey`,
   unknown id with an invalid spec now reports `ErrEntryNotFound`, not the parse
   error.
 - A wrapper around `Parser` does not get the entry name as key. It needs its own
-  key, as before.
+  key, as before. (Since the amendment, it gets the name if it is a
+  `NamedParser`.)
 - An unnamed job with an `H` spec passes `Cron.ValidateSpec` on a parser without a
   key and fails in `AddFunc`, with the missing-key error.
 - `ValidateSpec` cannot predict results that depend on the chosen value: with
@@ -111,3 +115,6 @@ error. Review of the first version measured that: a wrapper that prepends
 `TZ=Asia/Tokyo` lost its zone. No unexported method can fix this, because a
 custom parser could not implement one. It can be added if a custom parser needs
 it, with a method name `Parser` does not have.
+
+**Update 2026-12:** `NamedParser` is that interface, with the method
+`ParseNamed`, for the English schedules of #299.
