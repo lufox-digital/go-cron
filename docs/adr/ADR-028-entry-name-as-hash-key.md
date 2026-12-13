@@ -1,7 +1,10 @@
 # ADR-028: Entry Name as Hash Key
 
 ## Status
-Accepted
+Accepted. Amended by [ADR-029](ADR-029-english-schedules.md): a
+`ScheduleParser` that implements `NamedParser` gets the entry's name too,
+through `ParseNamed`, for the methods listed below and for the retry of
+`Cron.ValidateSpec`.
 
 ## Date
 2026-11-01
