@@ -23,10 +23,6 @@ func TestZones(t *testing.T) {
 		{"at 9 am every day in America/New_York", newYork},
 		{"at 9 am every day in america/new_york", newYork},
 		{"at 9 am every day in AMERICA/NEW_york", newYork},
-		{"at 9 am every day in us/eastern", "CRON_TZ=US/Eastern 0 9 * * *"},
-		{"at 9 am every day in etc/gmt+5", "CRON_TZ=Etc/GMT+5 0 9 * * *"},
-		{"at 9 am every day in antarctica/mcmurdo", "CRON_TZ=Antarctica/McMurdo 0 9 * * *"},
-		{"at 9 am every day mcmurdo time", "CRON_TZ=Antarctica/McMurdo 0 9 * * *"},
 		{"at 9 am GMT", "CRON_TZ=GMT 0 9 * * *"},
 		{"daily in gmt", "CRON_TZ=GMT 0 0 * * *"},
 		{"daily New York time, 5 hours behind GMT", "CRON_TZ=America/New_York 0 0 * * *"},
@@ -63,6 +59,8 @@ func TestZoneErrors(t *testing.T) {
 		{"daily in ../etc/passwd", cron.ErrTimeZoneUnknown, "../etc/passwd"},
 		{"daily in AMERICA/Argentina", cron.ErrTimeZoneUnknown, "AMERICA/Argentina"},
 		{"daily in america/argentina", cron.ErrTimeZoneUnknown, "america/argentina"},
+		{"daily in us//eastern", cron.ErrTimeZoneUnknown, "us//eastern"},
+		{"daily in America/./New_York", cron.ErrTimeZoneUnknown, "America/./New_York"},
 		{"daily UTC, 5 hours behind AMERICA/Argentina time", cron.ErrTimeZoneUnknown, "AMERICA/Argentina"},
 		{"daily GMT, 5 hours behind Nowhere time", cron.ErrTimeZoneUnknown, "Nowhere"},
 		{"daily EST", human.ErrUnknownWord, "EST"},
@@ -93,6 +91,7 @@ func TestZoneOfDescription(t *testing.T) {
 	h := human.New(cron.FullParser())
 	for _, spec := range []string{
 		"CRON_TZ=UTC 0 9 * * *",
+		"CRON_TZ=GMT 0 9 * * *",
 		"CRON_TZ=America/New_York 0 9 * * *",
 		"CRON_TZ=Asia/Kolkata 30 9 * * 1-5",
 		"CRON_TZ=Europe/London 0 9 * * 1,3,5",

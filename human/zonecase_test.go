@@ -3,7 +3,11 @@
 
 package human
 
-import "testing"
+import (
+	"testing"
+
+	cron "github.com/netresearch/go-cron"
+)
 
 // TestZoneCase verifies the case of a zone's name, which matters only on some
 // systems.
@@ -28,6 +32,28 @@ func TestZoneCase(t *testing.T) {
 	} {
 		if got := capitalize(name); got != want {
 			t.Errorf("capitalize(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// TestZoneSpelling verifies that a zone's name takes the spelling of the zone
+// files, whatever case it is written in. It needs the zone files.
+func TestZoneSpelling(t *testing.T) {
+	t.Parallel()
+	if zoneFile("America/New_York") == "" {
+		t.Skip("no zone files in " + zoneDir)
+	}
+	h := New(cron.FullParser())
+	for text, want := range map[string]string{
+		"at 9 am every day in us/eastern":         "CRON_TZ=US/Eastern 0 9 * * *",
+		"at 9 am every day in etc/gmt+5":          "CRON_TZ=Etc/GMT+5 0 9 * * *",
+		"at 9 am every day in antarctica/mcmurdo": "CRON_TZ=Antarctica/McMurdo 0 9 * * *",
+		"at 9 am every day mcmurdo time":          "CRON_TZ=Antarctica/McMurdo 0 9 * * *",
+		"CRON_TZ=us/eastern at 9 am every day":    "CRON_TZ=US/Eastern 0 9 * * *",
+		"TZ=america/new_york at 9 am every day":   "CRON_TZ=America/New_York 0 9 * * *",
+	} {
+		if got, err := h.Spec("@lang-en " + text); err != nil || got != want {
+			t.Errorf("Spec(%q) = %q, %v, want %q", text, got, err, want)
 		}
 	}
 }

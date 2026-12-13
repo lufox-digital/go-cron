@@ -5,6 +5,7 @@ package human
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -49,6 +50,9 @@ func findZone(name string) (string, bool) {
 // spelling of the zone files. On a system that minds case, a name that doesn't
 // load is looked up in them in any case.
 func spelling(name string) (string, bool) {
+	if path.Clean(name) != name { // "us//eastern" loads, but isn't a name
+		return "", false
+	}
 	if loads(name) {
 		if spelled := zoneFile(name); spelled != "" {
 			return spelled, true
@@ -96,7 +100,8 @@ func zoneFile(name string) string {
 }
 
 // zoneLists holds the names in each directory of zone files that has been
-// read: they don't change while a program runs.
+// read. A directory is read once per process, so a zone that an update of the
+// zone files adds later isn't respelled until a restart; it still loads.
 var zoneLists sync.Map // dir -> []string
 
 // zoneNames returns the names in dir.
@@ -154,10 +159,11 @@ func (r *reader) prefixZone(start int, prefix string) error {
 	if name == "" {
 		return unknownZone(r.text, span{start, len(prefix)})
 	}
-	if _, err := time.LoadLocation(name); err != nil {
+	spelled, ok := spelling(name)
+	if !ok {
 		return unknownZone(r.text, span{start + eq, len(prefix) - eq})
 	}
-	r.zone = name
+	r.zone = spelled
 	return r.addClause(clauseZone, span{start, len(prefix)})
 }
 
@@ -194,6 +200,9 @@ func (r *reader) zoneClause() error {
 	switch {
 	case r.next(0) == wordUTC || r.next(0) == wordGMT:
 		r.zone = strings.ToUpper(r.next(0))
+		if !loads(r.zone) { // GMT is in the zone files; UTC is built in
+			return unknownZone(r.text, r.since(r.pos))
+		}
 		r.pos++
 		r.take("time")
 		return r.shifts()
