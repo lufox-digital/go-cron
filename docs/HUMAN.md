@@ -162,10 +162,11 @@ are an error: "EST" doesn't change to summer time, and "CST" is more than one
 zone. "GMT" is read, as it is UTC+0 all year; for the time in London, write
 "London time". Without a zone, the times are the scheduler's.
 
-A zone's name is found in any case, and written in the spec as the tz database
-spells it ("us/eastern" is `US/Eastern`), by looking it up in the system's zone
-files in `/usr/share/zoneinfo`. Where that directory is missing, as on Windows
-or in a container that has the zones only in the program (`time/tzdata`), a
+A zone's name, also after `TZ=` or `CRON_TZ=`, is found in any case, and written
+in the spec as the tz database spells it ("us/eastern" is `US/Eastern`), by
+looking it up in the system's zone files in `/usr/share/zoneinfo`. Where that
+directory is missing, as on Windows, in a container that has the zones only in
+the program (`time/tzdata`), or with the zones elsewhere through `ZONEINFO`, a
 name needs the capitals of the tz database where they are unusual, as in
 "McMurdo" or "US/Eastern".
 
@@ -226,7 +227,7 @@ repeat:  "every" ([INT | "other"] unit | DURATION)    // a Go duration: 90m, 1h3
 origin:  "starting" "over" "each" unit
        | "from" "when" "scheduling" "started"
        | "from" "Unix" "epoch"
-zone:    "UTC" | "in" NAME | ["in"] CITY "time"       // and the shift of a description
+zone:    "UTC" | "GMT" | "in" NAME | ["in"] CITY "time"       // and the shift of a description
 unit:    "second" | "minute" | "hour" | "day" | "week" | "month" | "year", or with an s
 thru:    "thru" | "through" | "to"
 list{x}: x, with commas, "and" or both between two of them

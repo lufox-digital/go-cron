@@ -46,14 +46,20 @@ passed to `WithParser`. Two things did not fit:
    that embedding `Parser` does not provide it by accident. ADR-028's
    amendment has the rules.
 7. **A `ParseError` of a kind from another package prints its `Err`.**
+8. **A zone's name is written as the tz database spells it**, taken from the
+   system's zone files, so a spec written on a system whose file system ignores
+   case (macOS) loads on one that minds it (Linux). "GMT" is read as a zone, as
+   "UTC" is, since it is UTC+0 all year; abbreviations that change with summer
+   time, such as "EST", stay an error.
 
 Pinned by: decision 1 by the compiler (`cron` doesn't import `human`); 2 by
 `TestLanguageMark` and `TestLanguageMessages`; 3 by `TestCronSpecs`, `TestSpec`
 and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
 `TestEveryDaysPrev` and `TestEveryDaysInCron`; 5 by `TestEveryUneven` and
-`TestErrors`; 6 by `TestNamedParser`, `TestNamedParserEmbedsParser`,
+`TestErrors` in `human`; 6 by `TestNamedParser`, `TestNamedParserEmbedsParser`,
 `TestNamedParserValidateSpec`, `TestNamedParserUpdates` and `TestParseNamed`;
-7 by `TestParseErrorTextFallback`.
+7 by `TestParseErrorTextFallback`; 8 by `TestZoneSpelling`, `TestZones` and
+`TestZoneErrors`.
 
 ## Consequences
 
