@@ -257,6 +257,9 @@ func (r *reader) origin() error {
 func (r *reader) passOrigin() error {
 	switch {
 	case r.take(wordStarting, "over", "each"):
+		if r.next(0) == "" {
+			return r.unexpected()
+		}
 		r.pos++ // the unit, which origin checks
 	case r.take(wordFrom, "when", "scheduling", "started"), r.take(wordFrom, "unix", "epoch"):
 	default:

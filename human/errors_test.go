@@ -24,6 +24,7 @@ func TestErrors(t *testing.T) {
 		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
 		{"at 9:30 am at noon", human.ErrMisplacedWord, `"at noon" is a second time`},
 		{"from Unix epoch daily", human.ErrMisplacedWord, `"from" does not fit here`},
+		{"starting over each", human.ErrMissingWord, `something is missing after "each"`},
 		{"daily thru", human.ErrMisplacedWord, `"thru" does not fit here`},
 		{"at 9 am every 5 minutes", human.ErrMisplacedWord, `"at 9 am" does not go with "every 5 minutes"`},
 		{"every", human.ErrMissingWord, `something is missing after "every"`},
