@@ -4,6 +4,8 @@
 package human
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,12 +34,43 @@ func findZone(name string) (string, bool) {
 			names = append(names, area+"/"+name)
 		}
 	}
+	// Capitals other than the usual ones, as in "AMERICA/NEW_York", need the
+	// spelling of the zone files: a system that ignores case loads any.
+	unusual := name != capitalize(strings.ToLower(name))
 	for _, name := range names {
+		if unusual {
+			if spelled := zoneFile(name); spelled != "" {
+				return spelled, true
+			}
+		}
 		if _, err := time.LoadLocation(name); err == nil {
 			return name, true
 		}
 	}
 	return "", false
+}
+
+// zoneDir holds the system's tz database.
+const zoneDir = "/usr/share/zoneinfo"
+
+// zoneFile returns name as the system's tz database spells it, found in any
+// case, or "" if it isn't there or can't be read. On a file system that ignores
+// case, such as macOS's, LoadLocation takes any spelling, which another system
+// then rejects.
+func zoneFile(name string) string {
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		entries, err := os.ReadDir(filepath.Join(zoneDir, filepath.Join(parts[:i]...)))
+		if err != nil {
+			return ""
+		}
+		at := slices.IndexFunc(entries, func(e os.DirEntry) bool { return strings.EqualFold(e.Name(), part) })
+		if at < 0 {
+			return ""
+		}
+		parts[i] = entries[at].Name()
+	}
+	return strings.Join(parts, "/")
 }
 
 var zoneWord = regexp.MustCompile(`[^/_-]+`)
@@ -140,7 +173,11 @@ func (r *reader) shifts() error {
 	for first := true; ; first = false {
 		mark := r.pos
 		r.take(",")
-		if !r.shift(first) {
+		ok, err := r.shift(first)
+		if err != nil {
+			return err
+		}
+		if !ok {
 			r.pos = mark
 			return nil
 		}
@@ -148,18 +185,23 @@ func (r *reader) shifts() error {
 }
 
 // shift reads one shift, and reports whether it did. Only the ones behind the
-// first can leave out from what the shift is.
-func (r *reader) shift(first bool) bool {
+// first can leave out from what the shift is. A city it names has to be a zone.
+func (r *reader) shift(first bool) (bool, error) {
 	r.take("and")
 	same := r.take("the", "same", "as")
 	if !same && !r.hours() {
-		return false
+		return false, nil
 	}
 	far := r.takeAny("behind", "ahead") != ""
 	r.take("of")
 	named := r.take(wordUTC) || r.take("the", "scheduler's", "time")
 	if n := r.cityWords(); !named && n > 0 {
-		r.pos += n + 1 // and "time"
+		_, ok := findZone(r.cityName(n))
+		r.pos += n
+		if !ok {
+			return false, unknownZone(r.text, r.since(r.pos-n))
+		}
+		r.pos++ // "time"
 		named = true
 	}
 	_, from := monthNumber(r.next(1))
@@ -168,7 +210,7 @@ func (r *reader) shift(first bool) bool {
 	if season {
 		r.pos += 4
 	}
-	return named && (far || same) || season && !first
+	return named && (far || same) || season && !first, nil
 }
 
 // hours reads "5 hours", "30 minutes" or "5 hours 30 minutes", and reports

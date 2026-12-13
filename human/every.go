@@ -219,9 +219,14 @@ func newDuration(length time.Duration) *repeat {
 	return &repeat{n: int(length / unitLengths[unit]), unit: unit, duration: length}
 }
 
-// origin reads from where the repeat counts.
+// origin reads from where the repeat counts. In front of the repeat, it is
+// passed over, and earlyOrigin reads it once the repeat is known.
 func (r *reader) origin() error {
 	start, rep := r.pos, r.repeat
+	if rep == nil && r.early == 0 {
+		r.early = start + 1
+		return r.passOrigin()
+	}
 	if rep == nil || rep.past {
 		return r.unexpected()
 	}
@@ -246,6 +251,31 @@ func (r *reader) origin() error {
 		return oneError(r.text, s, ErrMisplacedWord, "%q does not go with %q", r.at(s), r.at(rep.words))
 	}
 	return nil
+}
+
+// passOrigin moves past the words of an origin.
+func (r *reader) passOrigin() error {
+	switch {
+	case r.take(wordStarting, "over", "each"):
+		r.pos++ // the unit, which origin checks
+	case r.take(wordFrom, "when", "scheduling", "started"), r.take(wordFrom, "unix", "epoch"):
+	default:
+		r.pos++
+		return r.unexpected()
+	}
+	return nil
+}
+
+// earlyOrigin reads an origin that came before its repeat.
+func (r *reader) earlyOrigin() error {
+	if r.early == 0 {
+		return nil
+	}
+	end := r.pos
+	r.pos = r.early - 1
+	err := r.origin()
+	r.pos = end
+	return err
 }
 
 // isInterval reports whether rep is a fixed time from run to run.

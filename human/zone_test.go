@@ -22,6 +22,7 @@ func TestZones(t *testing.T) {
 		{"DAILY AT 9 AM NEW YORK TIME", newYork},
 		{"at 9 am every day in America/New_York", newYork},
 		{"at 9 am every day in america/new_york", newYork},
+		{"at 9 am every day in AMERICA/NEW_york", newYork},
 		{"CRON_TZ=America/New_York daily at 9 am", newYork},
 		{"TZ=America/New_York daily at 9 am", newYork},
 		{`TZ="America/New_York" daily at 9 am`, newYork},

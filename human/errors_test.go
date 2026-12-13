@@ -22,6 +22,8 @@ func TestErrors(t *testing.T) {
 	}{
 		{"evry 5 minutes", human.ErrUnknownWord, `"evry" is not a word for a schedule, did you mean "every"?`},
 		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
+		{"at 9:30 am at noon", human.ErrMisplacedWord, `"at noon" is a second time`},
+		{"from Unix epoch daily", human.ErrMisplacedWord, `"from" does not fit here`},
 		{"daily thru", human.ErrMisplacedWord, `"thru" does not fit here`},
 		{"at 9 am every 5 minutes", human.ErrMisplacedWord, `"at 9 am" does not go with "every 5 minutes"`},
 		{"every", human.ErrMissingWord, `something is missing after "every"`},
@@ -31,6 +33,9 @@ func TestErrors(t *testing.T) {
 			`"every 7 minutes, starting over each hour", "every 7 minutes from Unix epoch" or "every 7 minutes from when scheduling started"`},
 		{"every 5 months", human.ErrUneven, `"every 5 months" does not come out even in a year, write "every 5 months, starting over each year"`},
 		{"at 9 am and 5:30 pm", human.ErrNoCronForm, `"9 am and 5:30 pm" needs more than one schedule, because the minutes differ`},
+		{"at 9:00:30 am and 5:00:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:00:45 pm" needs more than one schedule, because the seconds differ`},
+		{"at 9:00:30 am and 5:30:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:30:45 pm" needs more than one schedule, because the minutes and seconds differ`},
+		{"daily New York time, 5 hours behind Nowhere time", cron.ErrTimeZoneUnknown, `unknown time zone "Nowhere"`},
 		{"at 9:00:30 am", cron.ErrOptionRequired, `"at 9:00:30 am" needs the parse option Second or SecondOptional`},
 		{"on the 32nd", cron.ErrOutOfRange, `day of the month: 32nd is out of range, valid values are 1 through 31`},
 		{"every 0 minutes", cron.ErrStepNotPositive, `step 0 is too small, the minimum is 1`},
@@ -110,6 +115,7 @@ func TestSuggestions(t *testing.T) {
 	for text, want := range map[string]string{
 		"evry 5 minutes":    "every",
 		"every Mnday":       "Monday",
+		"at Mnday":          "", // "at Monday" is no better
 		"every Mondya":      "Monday",
 		"every 5 minuets":   "minutes",
 		"every 5 mniutes":   "minutes",

@@ -4,6 +4,7 @@
 package human
 
 import (
+	"errors"
 	"maps"
 	"math"
 	"regexp"
@@ -80,17 +81,23 @@ type reader struct {
 
 	bare span // a time that could be in the morning or in the evening
 	half bool // a time has "am" or "pm"
+
+	early    int  // 1 + the place of an origin before its repeat, or 0
+	checking bool // whether this reads a suggestion, which then has none
 }
 
 // read returns what text, which is in English, says.
-func read(text string) (*phrase, error) {
+func read(text string) (*phrase, error) { return readText(text, false) }
+
+// readText is read, for a suggestion if checking.
+func readText(text string, checking bool) (*phrase, error) {
 	start, err := markStart(text)
 	if err != nil {
 		return nil, err
 	}
 	lang := langPrefix.FindString(text[start:])
 	zone := zonePrefix.FindString(text[start+len(lang):])
-	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, start+len(lang)+len(zone))}
+	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, start+len(lang)+len(zone)), checking: checking}
 	if err := r.prefixZone(start+len(lang), zone); err != nil {
 		return nil, err
 	}
@@ -110,6 +117,9 @@ func read(text string) (*phrase, error) {
 		if err := r.addClause(kind, r.since(start)); err != nil {
 			return nil, err
 		}
+	}
+	if err := r.earlyOrigin(); err != nil {
+		return nil, err
 	}
 	return &r.phrase, nil
 }
@@ -250,8 +260,21 @@ func (r *reader) unexpected() error {
 		return oneError(r.text, w.at, ErrMisplacedWord, "%q does not fit here", r.at(w.at))
 	}
 	e := newError(r.text, w.at, ErrUnknownWord, "%q is not a word for a schedule", r.at(w.at))
-	e.Suggestion = suggest(w.low)
+	if s := suggest(w.low); s != "" && !r.checking && fits(r.text, w.at, s) {
+		e.Suggestion = s
+	}
 	return &cron.ParseErrors{e}
+}
+
+// fits reports whether suggestion, in place of the word at s in text, is read
+// without an error there. A mistake further on doesn't count.
+func fits(text string, s span, suggestion string) bool {
+	_, err := readText(text[:s.off]+suggestion+text[s.off+s.n:], true)
+	var errs *cron.ParseErrors
+	if !errors.As(err, &errs) {
+		return err == nil
+	}
+	return (*errs)[0].Offset >= s.off+len(suggestion)
 }
 
 // clause reads a clause and returns its kind.
@@ -321,11 +344,28 @@ func (r *reader) times() error {
 	if r.half && r.bare.n > 0 {
 		return r.bareError(r.bare) // "5:00 and 6:00 pm"
 	}
-	if _, _, _, ok := r.clockFields(); !ok {
+	if _, again := r.clauses[clauseTime]; again {
+		return nil // addClause reports a second time
+	}
+	if second, minute, _, ok := r.clockFields(); !ok {
 		s := r.since(start)
-		return oneError(r.text, s, ErrNoCronForm, "%q needs more than one schedule, because the minutes differ", r.at(s))
+		return oneError(r.text, s, ErrNoCronForm, "%q needs more than one schedule, because the %s differ",
+			r.at(s), differing(second, minute))
 	}
 	return nil
+}
+
+// differing names the fields, of the seconds and minutes fields given, that
+// have more than one value. A spec runs at each of them in each hour.
+func differing(second, minute string) string {
+	switch {
+	case !strings.Contains(minute, ","):
+		return "seconds"
+	case !strings.Contains(second, ","):
+		return "minutes"
+	default:
+		return "minutes and seconds"
+	}
 }
 
 var clockPattern = regexp.MustCompile(`^(\d{1,2})(?::(\d\d)(?::(\d\d))?)?(am|pm)?$`)
