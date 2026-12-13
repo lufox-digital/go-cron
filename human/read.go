@@ -52,6 +52,7 @@ const (
 	wordFrom     = "from"
 	wordStarting = "starting"
 	wordUTC      = "utc"
+	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
 
 // item is a part of a cron field, and the words that stand for it.
@@ -292,7 +293,7 @@ func (r *reader) clause() (clauseKind, error) {
 			return clauseMonth, r.months()
 		}
 		return clauseZone, r.zoneClause()
-	case wordUTC:
+	case wordUTC, wordGMT:
 		return clauseZone, r.zoneClause()
 	case wordStarting, wordFrom:
 		return clauseOrigin, r.origin()
@@ -629,7 +630,7 @@ func nameIndex(names []string, name string) (int, bool) {
 var knownWords = []string{
 	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", "last", "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
-	"unix", wordUTC, "weekday", "weekdays", "weekend", "weekends", "when", ",",
+	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", ",",
 }
 
 // suggestions are the words that a misspelled word is compared with.

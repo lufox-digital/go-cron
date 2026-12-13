@@ -180,7 +180,7 @@ func (r *reader) isClauseEnd() bool {
 	defer func() { r.pos = mark }()
 	r.take(",")
 	return r.cityWords() > 0 ||
-		slices.Contains([]string{"", "at", wordEvery, wordFrom, "in", "on", wordStarting, wordUTC}, r.next(0))
+		slices.Contains([]string{"", "at", wordEvery, wordFrom, "in", "on", wordStarting, wordUTC, wordGMT}, r.next(0))
 }
 
 // checkAmount returns the error for a number of units, at s, that is not from 1

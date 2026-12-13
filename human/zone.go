@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	cron "github.com/netresearch/go-cron"
@@ -34,23 +35,42 @@ func findZone(name string) (string, bool) {
 			names = append(names, area+"/"+name)
 		}
 	}
-	// Capitals other than the usual ones, as in "AMERICA/NEW_York", need the
-	// spelling of the zone files: a system that ignores case loads any.
-	unusual := name != capitalize(strings.ToLower(name))
 	for _, name := range names {
-		if unusual {
-			if spelled := zoneFile(name); spelled != "" {
-				if _, err := time.LoadLocation(spelled); err == nil { // not a directory, such as America/Argentina
-					return spelled, true
-				}
-			}
-		}
-		if _, err := time.LoadLocation(name); err == nil {
-			return name, true
+		if spelled, ok := spelling(name); ok {
+			return spelled, true
 		}
 	}
 	return "", false
 }
+
+// spelling returns name as the tz database spells it, and reports whether it is
+// a zone. A file system that ignores case, such as macOS's, loads any
+// spelling, which another system then rejects, so a name that loads takes the
+// spelling of the zone files. On a system that minds case, a name that doesn't
+// load is looked up in them in any case.
+func spelling(name string) (string, bool) {
+	if loads(name) {
+		if spelled := zoneFile(name); spelled != "" {
+			return spelled, true
+		}
+		return name, true // no zone files, or they are elsewhere
+	}
+	if caseBlind() {
+		return "", false
+	}
+	spelled := zoneFile(name)
+	return spelled, spelled != "" && loads(spelled)
+}
+
+// loads reports whether name is a zone, not a directory such as
+// America/Argentina.
+func loads(name string) bool {
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// caseBlind reports whether the zone files are found in any case.
+var caseBlind = sync.OnceValue(func() bool { return loads("utc") })
 
 // zoneDir holds the system's tz database.
 const zoneDir = "/usr/share/zoneinfo"
@@ -62,17 +82,38 @@ const zoneDir = "/usr/share/zoneinfo"
 func zoneFile(name string) string {
 	parts := strings.Split(name, "/")
 	for i, part := range parts {
-		entries, err := os.ReadDir(filepath.Join(zoneDir, filepath.Join(parts[:i]...)))
+		names, err := zoneNames(filepath.Join(zoneDir, filepath.Join(parts[:i]...)))
 		if err != nil {
 			return ""
 		}
-		at := slices.IndexFunc(entries, func(e os.DirEntry) bool { return strings.EqualFold(e.Name(), part) })
+		at := slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, part) })
 		if at < 0 {
 			return ""
 		}
-		parts[i] = entries[at].Name()
+		parts[i] = names[at]
 	}
 	return strings.Join(parts, "/")
+}
+
+// zoneLists holds the names in each directory of zone files that has been
+// read: they don't change while a program runs.
+var zoneLists sync.Map // dir -> []string
+
+// zoneNames returns the names in dir.
+func zoneNames(dir string) ([]string, error) {
+	if names, ok := zoneLists.Load(dir); ok {
+		return names.([]string), nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	zoneLists.Store(dir, names)
+	return names, nil
 }
 
 var zoneWord = regexp.MustCompile(`[^/_-]+`)
@@ -149,9 +190,10 @@ func (r *reader) zoneClause() error {
 	start := r.pos
 	n := r.cityWords()
 	switch {
-	case r.take(wordUTC):
+	case r.next(0) == wordUTC || r.next(0) == wordGMT:
+		r.zone = strings.ToUpper(r.next(0))
+		r.pos++
 		r.take("time")
-		r.zone = "UTC"
 		return r.shifts()
 	case n == 0 && strings.Contains(r.next(0), "/"):
 		n = 1
@@ -196,7 +238,7 @@ func (r *reader) shift(first bool) (bool, error) {
 	}
 	far := r.takeAny("behind", "ahead") != ""
 	r.take("of")
-	named := r.take(wordUTC) || r.take("the", "scheduler's", "time")
+	named := r.take(wordUTC) || r.take(wordGMT) || r.take("the", "scheduler's", "time")
 	if n := r.cityWords(); !named && n > 0 {
 		_, ok := findZone(r.cityName(n))
 		r.pos += n
