@@ -67,7 +67,7 @@ const Extended = DowNth | DowLast | DomL | DomW
 //   - The parser accepts specs robfig/cron rejects, for example 7 for
 //     Sunday, wraparound ranges like 22-2, quoted TZ= values and go-cron-only
 //     descriptors such as @triggered and @every_aligned. It rejects specs
-//     longer than 1024 characters, an empty TZ= value, a range that starts
+//     longer than 1024 bytes, an empty TZ= value, a range that starts
 //     with * or ? (such as *-5) and a field of commas only, which robfig/cron
 //     accepts.
 //   - EveryRoundUp rounds up to the parser's minimum @every interval, so
@@ -388,7 +388,7 @@ func (p Parser) WithHashKey(key string) Parser {
 	return p
 }
 
-// MaxSpecLength is the maximum allowed length for a cron spec string.
+// MaxSpecLength is the maximum allowed length for a cron spec, in bytes.
 // This limit prevents potential resource exhaustion from extremely long inputs.
 const MaxSpecLength = 1024
 
@@ -513,12 +513,12 @@ func (p Parser) ParseWithHashKey(spec, hashKey string) (Schedule, error) {
 // parse is the internal parsing logic, called by Parse.
 func (p Parser) parse(spec string) (Schedule, error) {
 	if len(spec) == 0 {
-		e := newParseError(ErrEmpty, "", ErrEmptySpec)
+		e := newParseError(ErrSpecEmpty, "", ErrEmptySpec)
 		e.Offset = -1
 		return nil, p.placeErrors(spec, []*ParseError{e})
 	}
 	if len(spec) > MaxSpecLength {
-		e := newParseError(ErrTooLong, spec[MaxSpecLength:], fmt.Errorf("spec too long: %d > %d", len(spec), MaxSpecLength))
+		e := newParseError(ErrSpecTooLong, spec[MaxSpecLength:], fmt.Errorf("spec too long: %d > %d", len(spec), MaxSpecLength))
 		return nil, p.placeErrors(spec, appendErrors(nil, e, MaxSpecLength))
 	}
 
@@ -664,6 +664,9 @@ func (p Parser) countFields(spec string, e *ParseError) {
 	base, tokens := specTokens(spec)
 	e.Found = len(tokens)
 	e.Min, e.Max = p.fieldLimits()
+	if e.Max == 0 && p.options&Descriptor == 0 {
+		e.Options = []string{optDescriptor}
+	}
 	e.Offset = len(spec)
 	if e.Found > e.Max {
 		e.Offset = base + offsets(spec[base:], tokens)[e.Max]
@@ -1462,7 +1465,7 @@ func parseDomLConstraint(expr, exprUpper string) (DomConstraint, error) {
 		}
 		return DomConstraint{Type: DomLastOffset, N: int(offset)}, nil
 	default:
-		return DomConstraint{}, newParseError(ErrMalformed, expr, fmt.Errorf("invalid L expression: %q", expr))
+		return DomConstraint{}, newParseError(ErrExpressionMalformed, expr, fmt.Errorf("invalid L expression: %q", expr))
 	}
 }
 
@@ -1642,11 +1645,11 @@ func hashExprRange(hashPart, expr string, r bounds) (start, end uint, err error)
 		return r.min, r.max, nil
 	}
 	if !isHashItem(hashPart) {
-		return 0, 0, newParseError(ErrMalformed, expr, fmt.Errorf("invalid H expression syntax: %q", expr))
+		return 0, 0, newParseError(ErrExpressionMalformed, expr, fmt.Errorf("invalid H expression syntax: %q", expr))
 	}
 	rangeParts := strings.Split(hashPart[2:len(hashPart)-1], "-")
 	if len(rangeParts) != 2 {
-		return 0, 0, newParseError(ErrMalformed, expr, fmt.Errorf("invalid H range syntax: %q", expr))
+		return 0, 0, newParseError(ErrExpressionMalformed, expr, fmt.Errorf("invalid H range syntax: %q", expr))
 	}
 	start, err = parseHashBound(rangeParts[0], partStart, expr, r)
 	errs := appendErrors(nil, err, len("H("))
@@ -1670,7 +1673,7 @@ func hashExprBits(expr string, r bounds, hashValue uint64) (uint64, error) {
 	// Parse H expression: H, H/N, H(min-max), H(min-max)/N
 	rangeAndStep := strings.Split(expr, "/")
 	start, end, err := hashExprRange(rangeAndStep[0], expr, r)
-	if errors.Is(err, ErrMalformed) {
+	if errors.Is(err, ErrExpressionMalformed) {
 		return 0, err // a slash may belong to the part that can't be read
 	}
 	errs := appendErrors(nil, err, 0)
@@ -1868,14 +1871,14 @@ func mustParseInt(expr string) (uint, error) {
 			kind = ErrMissingPart
 		case strings.Trim(expr[1:], "0123456789") != "": // Atoi reads no further than the digit that is too many
 		case errors.Is(err, strconv.ErrRange) && expr[0] == '-':
-			kind = ErrNegative
+			kind = ErrNegativeValue
 		case errors.Is(err, strconv.ErrRange):
 			kind = ErrOutOfRange
 		}
 		return 0, newParseError(kind, expr, fmt.Errorf("failed to parse int from %q: %w", expr, err))
 	}
 	if num < 0 {
-		return 0, newParseError(ErrNegative, expr, fmt.Errorf("negative number (%d) not allowed: %q", num, expr))
+		return 0, newParseError(ErrNegativeValue, expr, fmt.Errorf("negative number (%d) not allowed: %q", num, expr))
 	}
 
 	return uint(num), nil
@@ -1982,7 +1985,7 @@ const (
 // if none matches or the parser does not accept descriptors.
 func (p Parser) parseDescriptor(descriptor string, loc *time.Location) (Schedule, error) {
 	if p.options&Descriptor == 0 {
-		return nil, optionError(descriptor, "Descriptor", fmt.Errorf("parser does not accept descriptors: %q", descriptor))
+		return nil, optionError(descriptor, optDescriptor, fmt.Errorf("parser does not accept descriptors: %q", descriptor))
 	}
 	// Normalize DOW bits so that both Sunday=0 and Sunday=7 are handled consistently
 	allDow := NormalizeDOW(all(dow))

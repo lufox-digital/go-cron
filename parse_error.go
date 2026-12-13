@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // ParseErrors lists what is wrong with a spec. Parse returns it as
@@ -75,10 +76,13 @@ type ParseError struct {
 	Part string
 	// Month is the month field of a spec whose day of the month never occurs.
 	Month string
-	// Options names the parse options that the text needs, such as "DomL".
+	// Options names the parse options that the text needs, such as "DomL". For
+	// a wrong number of fields under a parser with no fields, it names the
+	// option that a descriptor needs.
 	Options []string
 	// Suggestion is text that the parser accepts in place of Got, such as
-	// "@daily" for "@dayly". It is empty when there is no likely one.
+	// "@daily" for "@dayly". It is empty when there is no likely one, or when
+	// the spec with it would be longer than MaxSpecLength.
 	Suggestion string
 	// Err is the cause. Parse always sets it.
 	Err error
@@ -89,7 +93,7 @@ type ParseError struct {
 // Error returns one line: the spec, the field if there is one, and what is
 // wrong.
 func (e *ParseError) Error() string {
-	if e.Kind == ErrTooLong {
+	if e.Kind == ErrSpecTooLong {
 		return e.Message() // the spec is too long to quote
 	}
 	return fmt.Sprintf("%q: %s", e.Spec, e.Message())
@@ -129,10 +133,11 @@ func (k ParseKindError) Error() string {
 
 // The kinds of error in a spec.
 const (
-	// ErrEmpty is the kind for an empty spec.
-	ErrEmpty ParseKindError = "empty"
-	// ErrTooLong is the kind for a spec longer than MaxSpecLength.
-	ErrTooLong ParseKindError = "too_long"
+	// ErrSpecEmpty is the kind for an empty spec. Its error also matches the
+	// deprecated ErrEmptySpec.
+	ErrSpecEmpty ParseKindError = "spec_empty"
+	// ErrSpecTooLong is the kind for a spec longer than MaxSpecLength.
+	ErrSpecTooLong ParseKindError = "spec_too_long"
 	// ErrFieldCount is the kind for too few or too many fields.
 	ErrFieldCount ParseKindError = "field_count"
 	// ErrYearNotRecognized is the kind for a last field that has to be a year,
@@ -167,8 +172,8 @@ const (
 	ErrTooManyValues ParseKindError = "too_many_values"
 	// ErrUnknownValue is the kind for text that is not a number or a name.
 	ErrUnknownValue ParseKindError = "unknown_value"
-	// ErrNegative is the kind for a negative number.
-	ErrNegative ParseKindError = "negative"
+	// ErrNegativeValue is the kind for a negative number.
+	ErrNegativeValue ParseKindError = "negative_value"
 	// ErrExtraSeparator is the kind for too many hyphens or slashes.
 	ErrExtraSeparator ParseKindError = "extra_separator"
 	// ErrMissingPart is the kind for an item with a part left out, such as "5-".
@@ -178,8 +183,9 @@ const (
 	// ErrWildcardRangeStart is the kind for a range that starts with a
 	// wildcard, such as "*-5".
 	ErrWildcardRangeStart ParseKindError = "wildcard_range_start"
-	// ErrMalformed is the kind for an H or L expression that can't be read.
-	ErrMalformed ParseKindError = "malformed"
+	// ErrExpressionMalformed is the kind for an H or L expression that can't
+	// be read.
+	ErrExpressionMalformed ParseKindError = "expression_malformed"
 )
 
 // The parts of an item, for ParseError.Part.
@@ -194,10 +200,11 @@ const (
 
 // The parse options that ParseError.Options names in more than one place.
 const (
-	optDomL    = "DomL"
-	optDomW    = "DomW"
-	optDowNth  = "DowNth"
-	optDowLast = "DowLast"
+	optDomL       = "DomL"
+	optDomW       = "DomW"
+	optDowNth     = "DowNth"
+	optDowLast    = "DowLast"
+	optDescriptor = "Descriptor"
 )
 
 // newParseError returns the error for one mistake; got is the wrong text. Its
@@ -268,7 +275,7 @@ func appendMoved(list []*ParseError, err error, off int) []*ParseError {
 		added = append(added, e)
 	} else {
 		// Not a parse error, but an error: the spec must not pass.
-		added = append(added, newParseError(ErrMalformed, "", err))
+		added = append(added, newParseError(ErrExpressionMalformed, "", err))
 	}
 	for _, e := range added {
 		e.Offset += off
@@ -429,13 +436,29 @@ func copyError(err error) error {
 // maxExcess is how much of a too long spec's excess its error quotes, in bytes.
 const maxExcess = 20
 
+// excessStart returns the start of excess, at most maxExcess bytes, without a
+// part of a character at either end.
+func excessStart(excess string) string {
+	for excess != "" && !utf8.RuneStart(excess[0]) {
+		excess = excess[1:]
+	}
+	if len(excess) <= maxExcess {
+		return excess
+	}
+	end := maxExcess
+	for end > 0 && !utf8.RuneStart(excess[end]) {
+		end--
+	}
+	return excess[:end]
+}
+
 // messages has the text for each kind of error. A value goes without quotes
 // only where the parser has read it, so that it holds nothing unprintable.
 var messages = map[ParseKindError]func(*ParseError) string{
-	ErrEmpty: func(*ParseError) string { return "the spec is empty" },
-	ErrTooLong: func(e *ParseError) string {
+	ErrSpecEmpty: func(*ParseError) string { return "the spec is empty" },
+	ErrSpecTooLong: func(e *ParseError) string {
 		return fmt.Sprintf("the spec is %d bytes long, the limit is %d: the excess starts %q",
-			len(e.Spec), MaxSpecLength, e.Got[:min(len(e.Got), maxExcess)])
+			len(e.Spec), MaxSpecLength, excessStart(e.Got))
 	},
 	ErrFieldCount: fieldCountMessage,
 	ErrYearNotRecognized: func(e *ParseError) string {
@@ -466,7 +489,7 @@ var messages = map[ParseKindError]func(*ParseError) string{
 	},
 	ErrOutOfRange: func(e *ParseError) string {
 		if e.Field == fieldNames[5] && e.names {
-			return e.Got + " is out of range, valid values are SUN through SAT" // 0 and 7 are both Sunday
+			return e.Got + " is out of range, valid values are 0 through 7 or SUN through SAT" // 0 and 7 are both Sunday
 		}
 		return fmt.Sprintf("%s is out of range, valid values are %d through %d", e.Got, e.Min, e.Max)
 	},
@@ -490,17 +513,17 @@ var messages = map[ParseKindError]func(*ParseError) string{
 		}
 		return fmt.Sprintf("%q is not a number", e.Got)
 	},
-	ErrNegative: func(e *ParseError) string { return e.Got + " is negative" },
+	ErrNegativeValue: func(e *ParseError) string { return e.Got + " is negative" },
 	ErrExtraSeparator: func(e *ParseError) string {
 		if strings.Count(e.Got, "/") > 1 {
 			return fmt.Sprintf("%q has too many slashes", e.Got)
 		}
 		return fmt.Sprintf("%q has too many hyphens", e.Got)
 	},
-	ErrMissingPart:        missingPartMessage,
-	ErrEmptyItem:          func(e *ParseError) string { return fmt.Sprintf("%q has no values", e.Got) },
-	ErrWildcardRangeStart: func(e *ParseError) string { return fmt.Sprintf("%q cannot start a range", e.Got) },
-	ErrMalformed:          malformedMessage,
+	ErrMissingPart:         missingPartMessage,
+	ErrEmptyItem:           func(e *ParseError) string { return fmt.Sprintf("%q has no values", e.Got) },
+	ErrWildcardRangeStart:  func(e *ParseError) string { return fmt.Sprintf("%q cannot start a range", e.Got) },
+	ErrExpressionMalformed: malformedMessage,
 }
 
 // message says what is wrong, without the field and the suggestion.
@@ -516,6 +539,9 @@ func (e *ParseError) message() string {
 
 // fieldCountMessage is the text for ErrFieldCount.
 func fieldCountMessage(e *ParseError) string {
+	if e.Max == 0 && len(e.Options) > 0 {
+		return "the parser has no fields, and a descriptor such as @daily needs the parse option " + e.Options[0]
+	}
 	if e.Max == 0 {
 		return "the parser accepts only descriptors such as @daily"
 	}
@@ -550,7 +576,7 @@ func missingPartMessage(e *ParseError) string {
 	}
 }
 
-// malformedMessage is the text for ErrMalformed.
+// malformedMessage is the text for ErrExpressionMalformed.
 func malformedMessage(e *ParseError) string {
 	switch {
 	case strings.HasPrefix(e.Got, "H"):

@@ -6,6 +6,7 @@ package cron
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"unicode"
@@ -206,7 +207,7 @@ func checkParseError(t *testing.T, spec string, err error) {
 			t.Errorf("Parse(%q) error %d: field %q", spec, i, e.Field)
 		}
 		if e.Offset == -1 {
-			if e.Kind != ErrEmpty {
+			if e.Kind != ErrSpecEmpty {
 				t.Errorf("Parse(%q) error %d: %s has no position", spec, i, e.Kind)
 			}
 			continue
@@ -238,14 +239,8 @@ func checkSuggestions(t *testing.T, p Parser, spec string, err error) {
 		}
 		fixed := spec[:e.Offset] + e.Suggestion + spec[e.Offset+e.Len:]
 		_, err := p.Parse(fixed)
-		var left *ParseErrors
-		if !errors.As(err, &left) {
-			continue
-		}
-		for _, l := range *left {
-			if l.Kind == e.Kind && l.Offset == e.Offset {
-				t.Errorf("Parse(%q): the suggestion in %q gives %v", spec, e.Message(), l)
-			}
+		if l := leftOver(e, err); l != nil {
+			t.Errorf("Parse(%q): the suggestion in %q gives %v", spec, e.Message(), l)
 		}
 	}
 	for _, r := range errs.Detail() {
@@ -255,14 +250,37 @@ func checkSuggestions(t *testing.T, p Parser, spec string, err error) {
 	}
 }
 
+// leftOver returns an error in err, the error for a spec with the suggestion
+// of e in it, that the suggestion should have removed: any error in the text
+// it replaced, the same kind of error starting in it, or a spec that is now too
+// long. An error about more than that text can stay: in "MOND--", MON fixes
+// MOND, and "MON--" still has too many hyphens.
+func leftOver(e *ParseError, err error) *ParseError {
+	var left *ParseErrors
+	if !errors.As(err, &left) {
+		return nil
+	}
+	end := e.Offset + len(e.Suggestion)
+	for _, l := range *left {
+		starts := l.Offset >= e.Offset && l.Offset < end
+		inside := starts && l.Offset+l.Len <= end
+		if inside || starts && l.Kind == e.Kind || l.Kind == ErrSpecTooLong {
+			return l
+		}
+	}
+	return nil
+}
+
 // FuzzParseErrors checks the errors of a parser with most options on.
 func FuzzParseErrors(f *testing.F) {
 	for _, tt := range parseErrorList {
 		f.Add(tt.spec)
 	}
-	for _, spec := range []string{"@dayly", "@evry 5 min", "@every 1 hour, 30 mins", "0 0 * Sept MONDAY-FRIDAY"} {
+	for _, spec := range []string{"@dayly", "@evry 5 min", "@every 1 hour, 30 mins", "0 0 * Sept MONDAY-FRIDAY", "0 0 0 0 MOND--", "@every 0.1 seconds"} {
 		f.Add(spec)
 	}
+	f.Add("@evry " + strings.Repeat("0", MaxSpecLength-8) + "1s")         // a suggestion one byte too long
+	f.Add("TZ=UTC" + strings.Repeat(" ", MaxSpecLength-16) + "@every 1w") // 168h, one byte too long
 	p := NewParser(SecondOptional | Minute | Hour | Dom | Month | Dow | YearOptional | Extended | Hash | StrictDays | Descriptor)
 	f.Fuzz(func(t *testing.T, spec string) {
 		_, err := p.Parse(spec)

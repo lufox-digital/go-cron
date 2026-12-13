@@ -11,8 +11,18 @@ import (
 )
 
 // suggestion returns text that p accepts in place of the text e is about, or
-// "" if no text is likely to be the one that was meant.
+// "" if no text is likely to be the one that was meant, or if the spec with it
+// would be longer than MaxSpecLength.
 func (p Parser) suggestion(e *ParseError) string {
+	s := p.suggestText(e)
+	if len(e.Spec)-len(e.Got)+len(s) > MaxSpecLength {
+		return ""
+	}
+	return s
+}
+
+// suggestText returns the suggestion for e, whatever its length.
+func (p Parser) suggestText(e *ParseError) string {
 	switch {
 	case e.Kind == ErrDescriptorUnknown:
 		return p.suggestDescriptor(e.Got)

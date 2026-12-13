@@ -7,6 +7,7 @@ import (
 	"container/heap"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -113,6 +114,27 @@ func BenchmarkAnalyzeSpecWideYears(b *testing.B) {
 		if r := wideYearsParser.AnalyzeSpec(wideYearsSpec); !r.Valid {
 			b.Fatal(r.Error)
 		}
+	}
+}
+
+// BenchmarkParseRejected benchmarks rejecting specs: a few errors, and the
+// worst case, a spec of MaxSpecLength bytes with an error in each item.
+func BenchmarkParseRejected(b *testing.B) {
+	worst := strings.Repeat("x,", (MaxSpecLength-8)/2)
+	worst = worst[:len(worst)-1] + " * * * *"
+	for _, bench := range []struct{ name, spec string }{
+		{"one", "60 * * * *"},
+		{"three", "60 * 32 13 *"},
+		{"worst", worst},
+	} {
+		b.Run(bench.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := ParseStandard(bench.spec); err == nil {
+					b.Fatal("accepted")
+				}
+			}
+		})
 	}
 }
 

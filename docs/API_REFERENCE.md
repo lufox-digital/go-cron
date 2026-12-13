@@ -2817,7 +2817,7 @@ type ParseError struct {
     MinInterval time.Duration  // the shortest interval the parser accepts
     Part        string         // "start", "end", "step", "weekday", "occurrence" or "offset"
     Month       string         // the month field, for ErrNeverOccurs
-    Options     []string       // the parse options that Got needs
+    Options     []string       // the parse options that Got needs; for ErrFieldCount, the one a descriptor needs
     Suggestion  string         // text that the parser accepts in place of Got
     Err         error          // the cause
 }
@@ -2827,8 +2827,9 @@ ParseError is one thing that is wrong with a spec. `errors.Is` and `errors.As`
 reach both its `Kind` and its `Err`. The fields after `Got` are set for the
 kinds that have them.
 
-`Suggestion` is set when the parser can tell what was likely meant. The text of
-the error asks about it, and the parser never uses it by itself:
+`Suggestion` is set when the parser can tell what was likely meant, and the spec
+with it is no longer than `MaxSpecLength`. The text of the error asks about it,
+and the parser never uses it by itself:
 
 | Spec | `Got` | `Suggestion` |
 |---|---|---|
@@ -2862,8 +2863,8 @@ if errors.Is(err, cron.ErrOutOfRange) { ... }
 
 | Constant | Text of the kind | A spec with it |
 |---|---|---|
-| `ErrEmpty` | `empty` | an empty string |
-| `ErrTooLong` | `too_long` | more than `MaxSpecLength` bytes |
+| `ErrSpecEmpty` | `spec_empty` | an empty string |
+| `ErrSpecTooLong` | `spec_too_long` | more than `MaxSpecLength` bytes |
 | `ErrFieldCount` | `field_count` | `* * * *` |
 | `ErrYearNotRecognized` | `year_not_recognized` | `0 0 1 1 * 0` with `YearOptional` |
 | `ErrTimeZoneInvalid` | `time_zone_invalid` | `TZ=a!b * * * * *` |
@@ -2880,12 +2881,12 @@ if errors.Is(err, cron.ErrOutOfRange) { ... }
 | `ErrStepTooLarge` | `step_too_large` | `*/90 * * * *` |
 | `ErrTooManyValues` | `too_many_values` | `0 0 1 1 * 1-200000` with `Year` |
 | `ErrUnknownValue` | `unknown_value` | `x * * * *` |
-| `ErrNegative` | `negative` | `*/-5 * * * *` |
+| `ErrNegativeValue` | `negative_value` | `*/-5 * * * *` |
 | `ErrExtraSeparator` | `extra_separator` | `1-2-3 * * * *` |
 | `ErrMissingPart` | `missing_part` | `5- * * * *` |
 | `ErrEmptyItem` | `empty_item` | `, * * * *` |
 | `ErrWildcardRangeStart` | `wildcard_range_start` | `*-5 * * * *` |
-| `ErrMalformed` | `malformed` | `H(5 * * * *` with `Hash` |
+| `ErrExpressionMalformed` | `expression_malformed` | `H(5 * * * *` with `Hash` |
 
 The text of a kind never changes, so a program can switch on it or look up a
 translation by it.
@@ -3527,6 +3528,8 @@ Matches the error for an empty spec, from `Parse` and every function that calls
 it, and in the `Error` field of a `SpecAnalysis`. Check for it with `errors.Is`:
 the error is a [`*ParseErrors`](#parseerrors) that wraps it, so `==` does not
 match.
+
+Deprecated: use `errors.Is(err, ErrSpecEmpty)`, which matches the same errors.
 
 ### ErrCycleDetected
 
