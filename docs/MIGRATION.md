@@ -249,9 +249,10 @@ c.AddFunc(veryLongString, myFunc)
 
 **After (netresearch/go-cron):**
 ```go
-// Specs limited to 1024 characters
+// Specs limited to 1024 bytes
+veryLongString := strings.Repeat("x", 2000)
 _, err := c.AddFunc(veryLongString, myFunc)
-// err: "spec exceeds maximum length of 1024 characters"
+// err: the spec is 2000 bytes long, the limit is 1024: the excess starts "xxxxxxxxxxxxxxxxxxxx"
 ```
 
 #### RetryWithBackoff Semantics (v0.6.0)
@@ -282,6 +283,40 @@ c := cron.New(cron.WithChain(
 
 **Impact:** If you relied on zero-value configs (`maxRetries=0`) for unlimited retries, update to `-1`.
 This is a security improvement: zero-value is now fail-safe instead of a potential DoS vector.
+
+#### Parse Errors (#298)
+
+The text of every parse error is different from robfig/cron's and from earlier
+go-cron releases, and the error lists every mistake in the spec, not only the
+first:
+
+```go
+_, err := cron.ParseStandard("60 * 32 13 *")
+// err: "60 * 32 13 *": minute: 60 is out of range, valid values are 0 through 59 (and 2 more)
+```
+
+Code that compares error text should match the kind with `errors.Is`, or read
+the fields of each error:
+
+```go
+if errors.Is(err, cron.ErrOutOfRange) {
+    // ...
+}
+
+var errs *cron.ParseErrors
+if errors.As(err, &errs) {
+    for _, e := range *errs {
+        fmt.Println(e.Field, e.Got, e.Min, e.Max)
+    }
+}
+```
+
+From an earlier go-cron release: the error for an empty spec still matches
+`ErrEmptySpec` with `errors.Is`, but is no longer equal to it:
+`cron.AnalyzeSpec("").Error == cron.ErrEmptySpec` is false, and
+`errors.Is(cron.AnalyzeSpec("").Error, cron.ErrEmptySpec)` is true.
+`ErrEmptySpec` is deprecated: `errors.Is(err, cron.ErrSpecEmpty)` matches the
+same errors.
 
 ## Type Changes
 

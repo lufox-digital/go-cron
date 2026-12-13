@@ -480,6 +480,8 @@ func tryParserForOptions(options []ParseOption) (Parser, error) {
 
 // ErrEmptySpec matches the error for an empty spec. Check for it with
 // errors.Is: the error is a *ParseErrors that wraps it, so == does not match.
+//
+// Deprecated: Use errors.Is(err, ErrSpecEmpty), which matches the same errors.
 var ErrEmptySpec = &ValidationError{Message: "empty spec string"}
 
 // ValidationError represents a cron expression validation error.

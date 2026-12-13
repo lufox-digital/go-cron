@@ -550,7 +550,7 @@ func TestParseSpecLengthLimit(t *testing.T) {
 	atLimit := strings.Repeat("*", MaxSpecLength-10) // Leave room for structure
 	_, err := standardParser.Parse(atLimit)
 	// Will fail validation but not due to length
-	if errors.Is(err, ErrTooLong) {
+	if errors.Is(err, ErrSpecTooLong) {
 		t.Errorf("spec at limit should not trigger length error")
 	}
 
@@ -560,8 +560,8 @@ func TestParseSpecLengthLimit(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for spec over length limit")
 	}
-	if err != nil && !errors.Is(err, ErrTooLong) {
-		t.Errorf("expected an ErrTooLong error, got: %v", err)
+	if err != nil && !errors.Is(err, ErrSpecTooLong) {
+		t.Errorf("expected an ErrSpecTooLong error, got: %v", err)
 	}
 
 	// Test that normal specs work fine
@@ -2358,7 +2358,7 @@ func TestParseSpecLengthLimit_ExactBoundary(t *testing.T) {
 	spec := strings.Repeat("*", MaxSpecLength)
 	_, err := standardParser.Parse(spec)
 	// May fail validation for other reasons, but NOT "spec too long"
-	if errors.Is(err, ErrTooLong) {
+	if errors.Is(err, ErrSpecTooLong) {
 		t.Errorf("spec of exactly MaxSpecLength (%d) chars should not trigger length error", MaxSpecLength)
 	}
 }

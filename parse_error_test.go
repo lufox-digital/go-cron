@@ -49,8 +49,8 @@ func TestParseErrorKinds(t *testing.T) {
 		kind             ParseKindError
 		field, got, text string
 	}{
-		{std, "", ErrEmpty, "", "", "empty spec string"},
-		{std, strings.Repeat("*", 1024) + "/12345", ErrTooLong, "", "/12345", "spec too long: 1030 > 1024"},
+		{std, "", ErrSpecEmpty, "", "", "empty spec string"},
+		{std, strings.Repeat("*", 1024) + "/12345", ErrSpecTooLong, "", "/12345", "spec too long: 1030 > 1024"},
 		{std, "* * * *", ErrFieldCount, "", "", "expected exactly 5 fields, found 4: [* * * *]"},
 		{std, "TZ=UTC", ErrFieldCount, "", "", `missing fields after timezone in spec "TZ=UTC"`},
 		{std, "TZ=UTC ", ErrFieldCount, "", "", `missing fields after timezone "UTC"`},
@@ -96,7 +96,7 @@ func TestParseErrorKinds(t *testing.T) {
 		{hash.WithHashKey("k"), "H(x-5) * * * *", ErrUnknownValue, "minute", "x", `invalid range start in "H(x-5)": failed to parse int from "x": strconv.Atoi: parsing "x": invalid syntax`},
 		{hash.WithHashKey("k"), "H(5-x) * * * *", ErrUnknownValue, "minute", "x", `invalid range end in "H(5-x)": failed to parse int from "x": strconv.Atoi: parsing "x": invalid syntax`},
 		{hash.WithHashKey("k"), "H/x * * * *", ErrUnknownValue, "minute", "x", `invalid step in "H/x": failed to parse int from "x": strconv.Atoi: parsing "x": invalid syntax`},
-		{ext, "0 0 * * 5#-1", ErrNegative, "day_of_week", "-1", `invalid occurrence number in "5#-1": negative number (-1) not allowed: "-1"`},
+		{ext, "0 0 * * 5#-1", ErrNegativeValue, "day_of_week", "-1", `invalid occurrence number in "5#-1": negative number (-1) not allowed: "-1"`},
 		{std, "1-2-3 * * * *", ErrExtraSeparator, "minute", "1-2-3", `too many hyphens: "1-2-3"`},
 		{std, "1/2/3 * * * *", ErrExtraSeparator, "minute", "1/2/3", `too many slashes: "1/2/3"`},
 		{year, "0 0 1 1 * 2020-2-3", ErrExtraSeparator, "year", "2020-2-3", `too many hyphens: "2020-2-3"`},
@@ -107,9 +107,9 @@ func TestParseErrorKinds(t *testing.T) {
 		{ext, "0 0 * * 5#", ErrMissingPart, "day_of_week", "", `missing occurrence after '#' in "5#"`},
 		{std, ", * * * *", ErrEmptyItem, "minute", ",", `minute field has no values: ","`},
 		{std, "*-5 * * * *", ErrWildcardRangeStart, "minute", "*", `minute field: "*" cannot start a range: "*-5"`},
-		{hash.WithHashKey("k"), "H(1 * * * *", ErrMalformed, "minute", "H(1", `invalid H expression syntax: "H(1"`},
-		{hash.WithHashKey("k"), "H(1) * * * *", ErrMalformed, "minute", "H(1)", `invalid H range syntax: "H(1)"`},
-		{ext, "0 0 Lx * *", ErrMalformed, "day_of_month", "Lx", `invalid L expression: "Lx"`},
+		{hash.WithHashKey("k"), "H(1 * * * *", ErrExpressionMalformed, "minute", "H(1", `invalid H expression syntax: "H(1"`},
+		{hash.WithHashKey("k"), "H(1) * * * *", ErrExpressionMalformed, "minute", "H(1)", `invalid H range syntax: "H(1)"`},
+		{ext, "0 0 Lx * *", ErrExpressionMalformed, "day_of_month", "Lx", `invalid L expression: "Lx"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.spec, func(t *testing.T) {
@@ -146,8 +146,8 @@ func asList(t *testing.T, err error) *ParseErrors {
 
 func TestParseErrorSentinels(t *testing.T) {
 	_, err := ParseStandard("")
-	if !errors.Is(err, ErrEmpty) || !errors.Is(err, ErrEmptySpec) {
-		t.Errorf("error for an empty spec matches ErrEmpty: %v, ErrEmptySpec: %v", errors.Is(err, ErrEmpty), errors.Is(err, ErrEmptySpec))
+	if !errors.Is(err, ErrSpecEmpty) || !errors.Is(err, ErrEmptySpec) {
+		t.Errorf("error for an empty spec matches ErrSpecEmpty: %v, ErrEmptySpec: %v", errors.Is(err, ErrSpecEmpty), errors.Is(err, ErrEmptySpec))
 	}
 	_, err = NewParser(hashOption).Parse("H * * * *")
 	if !errors.Is(err, ErrHashKeyRequired) || !errors.Is(err, errHashKeyRequired) {
@@ -248,11 +248,11 @@ func TestParseErrorCacheCopy(t *testing.T) {
 
 // allKinds lists every kind of parse error.
 var allKinds = []ParseKindError{
-	ErrEmpty, ErrTooLong, ErrFieldCount, ErrYearNotRecognized, ErrTimeZoneInvalid, ErrTimeZoneUnknown,
+	ErrSpecEmpty, ErrSpecTooLong, ErrFieldCount, ErrYearNotRecognized, ErrTimeZoneInvalid, ErrTimeZoneUnknown,
 	ErrDescriptorUnknown, ErrDurationInvalid, ErrIntervalTooShort, ErrOptionRequired, ErrHashKeyRequired,
 	ErrNeverOccurs, ErrOutOfRange, ErrReversedRange, ErrStepNotPositive, ErrStepTooLarge, ErrTooManyValues,
-	ErrUnknownValue, ErrNegative, ErrExtraSeparator, ErrMissingPart, ErrEmptyItem, ErrWildcardRangeStart,
-	ErrMalformed,
+	ErrUnknownValue, ErrNegativeValue, ErrExtraSeparator, ErrMissingPart, ErrEmptyItem, ErrWildcardRangeStart,
+	ErrExpressionMalformed,
 }
 
 // parseErrorList has specs and all of their errors, each as
@@ -295,7 +295,7 @@ var parseErrorList = []struct {
 	{stdFields, "", "1- * * * *", "missing_part@2+0 minute end"},
 	{stdFields, "", "- * * * *", "missing_part@0+0 minute start; missing_part@1+0 minute end"},
 	{stdFields, "", "*/ * * * *", "missing_part@2+0 minute step"},
-	{stdFields, "", "*/-5 * * * *", "negative@2+2 minute step"},
+	{stdFields, "", "*/-5 * * * *", "negative_value@2+2 minute step"},
 	{stdFields, "", "*-70/90 * * * *", "wildcard_range_start@0+1 minute; out_of_range@2+2 minute end; step_too_large@5+2 minute step"},
 	{stdFields, "", "1-2-3/90 * * * *", "extra_separator@0+5 minute; step_too_large@6+2 minute step"},
 	{stdFields, "", "x-2-3 * * * *", "extra_separator@0+5 minute; unknown_value@0+1 minute start"},
@@ -304,7 +304,7 @@ var parseErrorList = []struct {
 	{stdFields, "", "99999999999999999999 * * * *", "out_of_range@0+20 minute"},
 	{stdFields, "", "-99999999999999999999/5 * * * *", "missing_part@0+0 minute start; out_of_range@1+20 minute end"},
 	{stdFields, "", "*/99999999999999999999 * * * *", "step_too_large@2+20 minute step"},
-	{stdFields, "", "*/-99999999999999999999 * * * *", "negative@2+21 minute step"},
+	{stdFields, "", "*/-99999999999999999999 * * * *", "negative_value@2+21 minute step"},
 
 	// The year.
 	{yearOption, "", "0 0 1 1 * 2020-x", "unknown_value@15+1 year end"},
@@ -333,8 +333,8 @@ var parseErrorList = []struct {
 	{Descriptor, "", "60 * * * *", "field_count@0+10 5 of 0-0"},
 
 	// A spec that can't be read at all.
-	{stdFields, "", "", "empty@-1+0"},
-	{stdFields, "", strings.Repeat("*", 1024) + " 1234", "too_long@1024+5"},
+	{stdFields, "", "", "spec_empty@-1+0"},
+	{stdFields, "", strings.Repeat("*", 1024) + " 1234", "spec_too_long@1024+5"},
 	{stdFields, "", `TZ="a!b" * * * * *`, "time_zone_invalid@4+3"},
 	{stdFields, "", "TZ= * * * * *", "time_zone_invalid@3+0"},
 	{stdFields, "", "TZ=T 60 * * * *", "time_zone_unknown@3+1"},
@@ -367,18 +367,18 @@ var parseErrorList = []struct {
 	{stdFields, "", "0 0 HW * H#3", "unknown_value@4+2 day_of_month; unknown_value@9+1 day_of_week weekday; option_required@9+3 day_of_week DowNth"},
 	{stdFields, "", "0 0 * * 5#x,5#", "unknown_value@10+1 day_of_week occurrence; missing_part@14+0 day_of_week occurrence"},
 	{stdFields | DowLast, "", "0 0 * * 5#x", "unknown_value@10+1 day_of_week occurrence"},
-	{hashOption, "", "Hello * * * *", "malformed@0+5 minute"},
-	{hashOption, "", "Hello H/x * * *", "malformed@0+5 minute; hash_key_required@6+3 hour; unknown_value@8+1 hour step"},
+	{hashOption, "", "Hello * * * *", "expression_malformed@0+5 minute"},
+	{hashOption, "", "Hello H/x * * *", "expression_malformed@0+5 minute; hash_key_required@6+3 hour; unknown_value@8+1 hour step"},
 
 	// Extended syntax and H.
 	{extOption, "", "0 0 70,L-40,x * *", "out_of_range@4+2 day_of_month; out_of_range@9+2 day_of_month offset; unknown_value@12+1 day_of_month"},
 	{extOption, "", "0 0 * * x#9", "unknown_value@8+1 day_of_week weekday; out_of_range@10+1 day_of_week occurrence"},
 	{extOption, "", "0 0 * * #", "missing_part@8+0 day_of_week weekday; missing_part@9+0 day_of_week occurrence"},
 	{extOption, "", "0 0 fooW * *", "unknown_value@4+3 day_of_month"},
-	{extOption, "", "0 0 W,Lx,40w * *", "missing_part@4+0 day_of_month; malformed@6+2 day_of_month; out_of_range@9+2 day_of_month"},
+	{extOption, "", "0 0 W,Lx,40w * *", "missing_part@4+0 day_of_month; expression_malformed@6+2 day_of_month; out_of_range@9+2 day_of_month"},
 	{hashOption, "k", "H(x-70)/0 * * * *", "unknown_value@2+1 minute start; out_of_range@4+2 minute end; step_not_positive@8+1 minute step"},
 	{hashOption, "k", "H(70-5) * * * *", "out_of_range@2+2 minute start"},
-	{hashOption, "k", "H(1-5/2) * * * *", "malformed@0+8 minute"},
+	{hashOption, "k", "H(1-5/2) * * * *", "expression_malformed@0+8 minute"},
 	{hashOption, "k", "H/2/3,H/x * * * *", "extra_separator@0+5 minute; unknown_value@8+1 minute step"},
 
 	// Days that never occur.
@@ -453,7 +453,7 @@ func TestParseErrorNoExpansion(t *testing.T) {
 func TestAppendErrorsPlain(t *testing.T) {
 	plain := errors.New("plain")
 	list := appendErrors(nil, plain, 3)
-	if len(list) != 1 || list[0].Kind != ErrMalformed || !errors.Is(list[0], plain) || list[0].Offset != 3 {
+	if len(list) != 1 || list[0].Kind != ErrExpressionMalformed || !errors.Is(list[0], plain) || list[0].Offset != 3 {
 		t.Errorf("appendErrors gives %+v", list)
 	}
 }
@@ -508,10 +508,11 @@ func TestParseErrorText(t *testing.T) {
 		{Descriptor, "", "60 * * * *", `"60 * * * *": the parser accepts only descriptors such as @daily`},
 		{Descriptor, "", "TZ=UTC", `"TZ=UTC": the parser accepts only descriptors such as @daily`},
 		{yearOption, "", "0 0 1 1 * 99999999999999999999", `"0 0 1 1 * 99999999999999999999": year: 99999999999999999999 is out of range, valid values are 100 through 2147483647`},
-		{stdFields, "", "* * * * 8", `"* * * * 8": day of the week: 8 is out of range, valid values are SUN through SAT`},
+		{stdFields, "", "* * * * 8", `"* * * * 8": day of the week: 8 is out of range, valid values are 0 through 7 or SUN through SAT`},
+		{Descriptor, "", "* * * * *", `"* * * * *": the parser accepts only descriptors such as @daily`},
 		{hashOption, "k", "0 0 * * H(0-8)", `"0 0 * * H(0-8)": day of the week: 8 is out of range, valid values are 0 through 7`},
-		{stdFields, "", "0 0 * * 99999999999999999999", `"0 0 * * 99999999999999999999": day of the week: 99999999999999999999 is out of range, valid values are SUN through SAT`},
-		{extOption, "", "0 0 * * 8#1", `"0 0 * * 8#1": day of the week: 8 is out of range, valid values are SUN through SAT`},
+		{stdFields, "", "0 0 * * 99999999999999999999", `"0 0 * * 99999999999999999999": day of the week: 99999999999999999999 is out of range, valid values are 0 through 7 or SUN through SAT`},
+		{extOption, "", "0 0 * * 8#1", `"0 0 * * 8#1": day of the week: 8 is out of range, valid values are 0 through 7 or SUN through SAT`},
 		{extOption, "", "0 0 * * 5#6", `"0 0 * * 5#6": day of the week: 6 is out of range, valid values are 1 through 5`},
 		{yearOption, "", "0 0 1 1 * 2030-2020", `"0 0 1 1 * 2030-2020": year: 2030-2020 ends before it starts`},
 		{yearOption, "", "0 0 1 1 * 2030-2020/x", `"0 0 1 1 * 2030-2020/x": year: 2030-2020 ends before it starts (and 1 more)`},
@@ -556,6 +557,36 @@ func TestParseErrorText(t *testing.T) {
 	}
 }
 
+// TestParseErrorTooLongCut checks that the excess quoted in the error for a
+// spec that is too long starts and ends at whole characters.
+func TestParseErrorTooLongCut(t *testing.T) {
+	stars := strings.Repeat("*", MaxSpecLength-1)
+	tests := []struct{ spec, want string }{
+		{stars + "é * *", `the excess starts " * *"`},                                            // the limit cuts é
+		{stars + "*" + strings.Repeat("x", 19) + "😀", `the excess starts "xxxxxxxxxxxxxxxxxxx"`}, // 20 bytes cut 😀
+	}
+	for _, tt := range tests {
+		_, err := ParseStandard(tt.spec)
+		if err == nil || !strings.HasSuffix(err.Error(), tt.want) {
+			t.Errorf("%.20q…: got %v, want …%s", tt.spec[len(stars):], err, tt.want)
+		}
+	}
+}
+
+// TestParseErrorTextZeroParser checks that a zero Parser, which has no fields
+// and no Descriptor, doesn't say that it accepts descriptors.
+func TestParseErrorTextZeroParser(t *testing.T) {
+	tests := []struct{ spec, want string }{
+		{"* * * * *", `"* * * * *": the parser has no fields, and a descriptor such as @daily needs the parse option Descriptor`},
+		{"@daily", `"@daily": "@daily" needs the parse option Descriptor`},
+	}
+	for _, tt := range tests {
+		if _, err := (Parser{}).Parse(tt.spec); err == nil || err.Error() != tt.want {
+			t.Errorf("%q:\n got %v\nwant %s", tt.spec, err, tt.want)
+		}
+	}
+}
+
 // Errors that Parse doesn't return still have a text.
 func TestParseErrorTextFallback(t *testing.T) {
 	tests := []struct {
@@ -564,7 +595,7 @@ func TestParseErrorTextFallback(t *testing.T) {
 	}{
 		{&ParseErrors{}, "no errors"},
 		{&ParseError{Spec: "x", Kind: "new"}, `"x": new`},
-		{&ParseError{Spec: "x", Kind: ErrMalformed, Err: errors.New("plain")}, `"x": plain`},
+		{&ParseError{Spec: "x", Kind: ErrExpressionMalformed, Err: errors.New("plain")}, `"x": plain`},
 		{&ParseError{Spec: "x", Kind: ErrTimeZoneInvalid, Got: "y"}, `"x": time zone "y" is not valid`},
 	}
 	for _, tt := range tests {
@@ -583,7 +614,7 @@ func (specParser) Parse(string) (Schedule, error) { return nil, errors.New("no")
 type otherSpecParser struct{}
 
 func (otherSpecParser) Parse(string) (Schedule, error) {
-	return nil, &ParseErrors{{Kind: ErrEmpty, Spec: "y"}}
+	return nil, &ParseErrors{{Kind: ErrSpecEmpty, Spec: "y"}}
 }
 
 func TestParseErrorCallers(t *testing.T) {
@@ -612,7 +643,7 @@ func TestParseErrorCallers(t *testing.T) {
 
 	err = AnalyzeSpec("").Error
 	var errs *ParseErrors
-	if !errors.Is(err, ErrEmptySpec) || !errors.Is(err, ErrEmpty) || !errors.As(err, &errs) {
+	if !errors.Is(err, ErrEmptySpec) || !errors.Is(err, ErrSpecEmpty) || !errors.As(err, &errs) {
 		t.Errorf("AnalyzeSpec(\"\") error is %T (%v), want *ParseErrors that matches ErrEmptySpec", err, err)
 	}
 }

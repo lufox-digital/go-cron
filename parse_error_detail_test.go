@@ -73,7 +73,7 @@ func TestParseErrorsDetail(t *testing.T) {
 		}},
 		{"tab and control character", "*\t\x1b\u202e\xff * * 8", []string{
 			"* ??\uFFFD * * 8",
-			"  |       |- day of the week: 8 is out of range, valid values are SUN through SAT",
+			"  |       |- day of the week: 8 is out of range, valid values are 0 through 7 or SUN through SAT",
 			"  |",
 			`  |- hour: "\x1b\u202e\xff" is not a number`,
 		}},

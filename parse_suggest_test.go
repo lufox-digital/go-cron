@@ -5,6 +5,7 @@ package cron
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -57,6 +58,13 @@ func TestParseErrorSuggestion(t *testing.T) {
 		{long, "@evry 5m", ""},
 		{roundUp, "@every 5 minutes", "5m"},
 		{roundUp, "@evry 5m", "@every 5m"},
+		// The spec with the suggestion would be one byte too long.
+		{NewParser(stdFields), "@evry " + strings.Repeat("0", MaxSpecLength-8) + "1s", ""},
+		{NewParser(stdFields), "@evry " + strings.Repeat("0", MaxSpecLength-9) + "1s", "@every " + strings.Repeat("0", MaxSpecLength-9) + "1s"},
+		// The same for a duration: 1w becomes 168h, two bytes longer, so the
+		// spec with it would be 1025 bytes, then 1024.
+		{NewParser(stdFields), "TZ=UTC" + strings.Repeat(" ", MaxSpecLength-16) + "@every 1w", ""},
+		{NewParser(stdFields), "TZ=UTC" + strings.Repeat(" ", MaxSpecLength-17) + "@every 1w", "168h"},
 
 		// Names.
 		{NewParser(stdFields), "0 0 * * MONDAY", "MON"},
