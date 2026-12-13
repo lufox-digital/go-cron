@@ -285,8 +285,8 @@ Saturday or Monday, Wednesday and Friday).
 	0 0 * * H        - midnight on one day of the week (job-a: Saturday)
 	0 0 * * H(1-5)   - midnight on one weekday         (job-a: Friday)
 
-On a Cron with the built-in Parser, a named job uses its name as the key, so
-jobs with the same H spec are spread without further setup:
+On a Cron with the built-in Parser or a NamedParser, a named job uses its name
+as the key, so jobs with the same H spec are spread without further setup:
 
 	c.AddFunc("H * * * *", backup, cron.WithName("job-a")) // minute 54
 	c.AddFunc("H * * * *", report, cron.WithName("job-b")) // minute 23
