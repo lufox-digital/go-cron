@@ -48,9 +48,11 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   did you mean "@daily"?`. `ParseError.Suggestion` has it on its own (#298)
 - `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
   a job's name as the hash key for `H` (#299)
-- A `ParseError` of a kind from another package prints its `Err` (#299)
 
 ### Changed
+- **Behavior change:** a `ParseError` of a kind from another package prints its
+  `Err`, where it printed the kind; without an `Err`, it still prints the kind
+  (#299)
 - **Behavior change:** the text of every parse error is different. It is one
   line with the spec, the field and what would be valid: `"60 * * * *": minute:
   60 is out of range, valid values are 0 through 59`. Code that looks for the

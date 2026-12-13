@@ -1,9 +1,8 @@
 # ADR-028: Entry Name as Hash Key
 
 ## Status
-Accepted. Amended 2026-12: a `ScheduleParser` that implements `NamedParser`
-gets the entry's name too, through `ParseNamed`, for the methods listed below
-and for the retry of `Cron.ValidateSpec`. The other rules stand.
+Accepted. Amended 2026-12 for custom parsers that implement `NamedParser`; see
+[Amendment](#amendment-2026-12). The other rules stand.
 
 ## Date
 2026-11-01
@@ -55,7 +54,24 @@ Pinned by `TestEntryNameIsHashKey`, `TestUpdateKeepsEntryNameAsHashKey`,
 `TestOtherParserUsesParse`, `TestAddWorkflowHashKey`, `TestCronValidateSpecHash`,
 `TestJobOptionsWithoutHash`, `TestJobOptionReadsScheduleWithHash` and
 `TestNilJobOption` in `hash_entry_name_test.go`; the amendment by
-`TestNamedParser` and `TestNamedParserEmbedsParser` in `named_parser_test.go`.
+`TestNamedParser`, `TestNamedParserEmbedsParser`, `TestNamedParserValidateSpec`
+and `TestNamedParserUpdates` in `named_parser_test.go`.
+
+## Amendment (2026-12)
+
+For the English schedules of #299, a custom parser needs the job's name too.
+The rules above change as follows; the reasons for them still apply.
+
+1. Rule 1 reads: the entry's name, if it has one and the parser is the built-in
+   `Parser` or implements `NamedParser`.
+2. `Cron` calls `ParseNamed(spec, name)` of a `NamedParser` where it would call
+   `ParseWithHashKey` of `Parser`: for a named entry whose spec has an `H`
+   word, in every method listed above. Every other parser, including a wrapper
+   that embeds `Parser`, is still called through `Parse`: `Parser` has no
+   `ParseNamed`, so embedding it does not provide one.
+3. The retry of `Cron.ValidateSpec` calls `ParseNamed` with the stand-in key on
+   a `NamedParser`, and it retries on the kind `ErrHashKeyRequired`, which a
+   parser from another package can report.
 
 ## Consequences
 

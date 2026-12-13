@@ -1754,6 +1754,8 @@ type NamedParser interface {
 
 NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for a spec with an `H` expression of a job with a name, so that the parser can use the name as the hash key, as the built-in `Parser` does. The method name is one `Parser` does not have, so a wrapper that embeds `Parser` does not provide it by accident.
 
+`Cron` calls ParseNamed for a named job whose spec has a word that starts with `H`, which can be more than the `H` expressions, and from `ValidateSpec` with the stand-in name `"validate"`. So ParseNamed has to accept every spec that Parse accepts, and not rely on the name belonging to a job. A wrapper of a NamedParser that changes Parse has to change ParseNamed too, or `Cron` calls the inner one.
+
 ---
 
 ### SpecSchedule
@@ -2854,7 +2856,8 @@ type ParseKindError string
 ```
 
 ParseKindError says what is wrong with a spec. Each kind is an error that
-`errors.Is` finds in the error from `Parse`:
+`errors.Is` finds in the error from `Parse`. A `ParseError` of a kind from
+another package prints its `Err` as it is, or the kind if `Err` is nil:
 
 ```go
 if errors.Is(err, cron.ErrOutOfRange) { ... }
