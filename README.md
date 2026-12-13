@@ -621,7 +621,7 @@ go-cron builds on [robfig/cron](https://github.com/robfig/cron) by [Rob Figueire
 
 [Norman Abramovitz](https://github.com/norman-abramovitz) wrote the plain-English descriptions of schedules (`DescribeSpec`, see [docs/DESCRIBE.md](docs/DESCRIBE.md)), the validation warnings for specs that never run, the parse errors that name the wrong field and suggest a correction, and the [guide for moving cron specs from other schedulers](docs/CRON_SPEC_MIGRATION.md).
 
-Everyone who has committed to this repository is listed on the [contributors page](https://github.com/lufox-digital/go-cron/graphs/contributors).
+GitHub's [contributors page](https://github.com/lufox-digital/go-cron/graphs/contributors) lists the other contributors by number of commits.
 
 ## Security
 
