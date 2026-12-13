@@ -145,6 +145,13 @@ type ScheduleParser interface {
 
 // NamedParser is an optional interface for a ScheduleParser that can use the
 // name of a job as the hash key of an H expression, as Parser does.
+//
+// Cron calls ParseNamed for a named job whose spec has a word that starts with
+// H, which can be more than the H expressions, and from ValidateSpec with the
+// stand-in name "validate". So ParseNamed has to accept every spec that Parse
+// accepts, and not rely on the name belonging to a job. A wrapper of a
+// NamedParser that changes Parse has to change ParseNamed too, or Cron calls
+// the inner one.
 type NamedParser interface {
 	ScheduleParser
 	// ParseNamed parses spec for the job called name, which is not empty.
@@ -834,8 +841,8 @@ func WithPriority(p int) JobOption {
 //
 // A spec with H passes without a hash key if the parser is the built-in Parser
 // with the Hash option, or a NamedParser, because a named job provides the key;
-// it is checked with a stand-in key then. An unnamed job still needs the parser's
-// key, and any other ScheduleParser needs its own key. With StrictDays, a spec whose
+// it is checked with a stand-in key then. An unnamed job still needs the
+// parser's key, and any other ScheduleParser needs its own key. With StrictDays, a spec whose
 // validity depends on the chosen value can pass or fail for another key.
 func (c *Cron) ValidateSpec(spec string) error {
 	if c == nil {
@@ -845,7 +852,7 @@ func (c *Cron) ValidateSpec(spec string) error {
 		return errors.New("cron: parser is nil; ensure cron.New is not configured with a nil parser")
 	}
 	_, err := c.parser.Parse(spec)
-	if errors.Is(err, errHashKeyRequired) {
+	if errors.Is(err, ErrHashKeyRequired) {
 		// The name of the job is unknown here, and AddFunc accepts this spec
 		// for a named job.
 		_, err = c.parseNamed(spec, "validate")

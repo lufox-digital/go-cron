@@ -1,10 +1,8 @@
 # ADR-028: Entry Name as Hash Key
 
 ## Status
-Accepted. Amended by [ADR-029](ADR-029-english-schedules.md): a
-`ScheduleParser` that implements `NamedParser` gets the entry's name too,
-through `ParseNamed`, for the methods listed below and for the retry of
-`Cron.ValidateSpec`.
+Accepted. Amended 2026-12 for custom parsers that implement `NamedParser`; see
+[Amendment](#amendment-2026-12). The other rules stand.
 
 ## Date
 2026-11-01
@@ -55,7 +53,26 @@ Pinned by `TestEntryNameIsHashKey`, `TestUpdateKeepsEntryNameAsHashKey`,
 `TestUpdateUnnamedEntryUsesParserKey`, `TestUnnamedJobHashKey`,
 `TestOtherParserUsesParse`, `TestAddWorkflowHashKey`, `TestCronValidateSpecHash`,
 `TestJobOptionsWithoutHash`, `TestJobOptionReadsScheduleWithHash` and
-`TestNilJobOption` in `hash_entry_name_test.go`.
+`TestNilJobOption` in `hash_entry_name_test.go`; the amendment by
+`TestNamedParser`, `TestNamedParserEmbedsParser`, `TestNamedParserValidateSpec`
+and `TestNamedParserUpdates` in `named_parser_test.go`.
+
+## Amendment (2026-12)
+
+For the English schedules of #299 ([ADR-029](ADR-029-english-schedules.md)), a
+custom parser needs the job's name too.
+The rules above change as follows; the reasons for them still apply.
+
+1. Rule 1 reads: the entry's name, if it has one and the parser is the built-in
+   `Parser` or implements `NamedParser`.
+2. `Cron` calls `ParseNamed(spec, name)` of a `NamedParser` where it would call
+   `ParseWithHashKey` of `Parser`: for a named entry whose spec has an `H`
+   word, in every method listed above. Every other parser, including a wrapper
+   that embeds `Parser`, is still called through `Parse`: `Parser` has no
+   `ParseNamed`, so embedding it does not provide one.
+3. The retry of `Cron.ValidateSpec` calls `ParseNamed` with the stand-in key on
+   a `NamedParser`, and it retries on the kind `ErrHashKeyRequired`, which a
+   parser from another package can report.
 
 ## Consequences
 
@@ -73,8 +90,8 @@ Pinned by `TestEntryNameIsHashKey`, `TestUpdateKeepsEntryNameAsHashKey`,
   unknown id with an invalid spec now reports `ErrEntryNotFound`, not the parse
   error.
 - A wrapper around `Parser` does not get the entry name as key. It needs its own
-  key, as before. (Since [ADR-029](ADR-029-english-schedules.md), it gets the
-  name if it is a `NamedParser`.)
+  key, as before. (Since the amendment, it gets the name if it is a
+  `NamedParser`.)
 - An unnamed job with an `H` spec passes `Cron.ValidateSpec` on a parser without a
   key and fails in `AddFunc`, with the missing-key error.
 - `ValidateSpec` cannot predict results that depend on the chosen value: with
@@ -116,5 +133,5 @@ error. Review of the first version measured that: a wrapper that prepends
 custom parser could not implement one. It can be added if a custom parser needs
 it, with a method name `Parser` does not have.
 
-**Update 2026-12-11:** `NamedParser` is that interface, with the method
-`ParseNamed` ([ADR-029](ADR-029-english-schedules.md)).
+**Update 2026-12:** `NamedParser` is that interface, with the method
+`ParseNamed`, for the English schedules of #299.
