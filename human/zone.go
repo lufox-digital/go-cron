@@ -40,7 +40,9 @@ func findZone(name string) (string, bool) {
 	for _, name := range names {
 		if unusual {
 			if spelled := zoneFile(name); spelled != "" {
-				return spelled, true
+				if _, err := time.LoadLocation(spelled); err == nil { // not a directory, such as America/Argentina
+					return spelled, true
+				}
 			}
 		}
 		if _, err := time.LoadLocation(name); err == nil {
