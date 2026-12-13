@@ -3514,6 +3514,8 @@ it, and in the `Error` field of a `SpecAnalysis`. Check for it with `errors.Is`:
 the error is a [`*ParseErrors`](#parseerrors) that wraps it, so `==` does not
 match.
 
+Deprecated: use `errors.Is(err, ErrSpecEmpty)`, which matches the same errors.
+
 ### ErrCycleDetected
 
 ```go

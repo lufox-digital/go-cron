@@ -69,6 +69,10 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   and `AnalyzeSpec` loads it twice, not five times: both take about 60% less
   time for such a spec
 
+### Deprecated
+- `ErrEmptySpec`: use `errors.Is(err, ErrSpecEmpty)`, which matches the same
+  errors. `ErrEmptySpec` still matches them (#298)
+
 ### Fixed
 - `AnalyzeSpec` splits the year off `Fields` as the parser does. With `Year`,
   `0 9 * * 1 *` reported the `*` year as the day of the week and the `9` as

@@ -133,8 +133,8 @@ func (k ParseKindError) Error() string {
 
 // The kinds of error in a spec.
 const (
-	// ErrSpecEmpty is the kind for an empty spec. Its error also matches
-	// ErrEmptySpec.
+	// ErrSpecEmpty is the kind for an empty spec. Its error also matches the
+	// deprecated ErrEmptySpec.
 	ErrSpecEmpty ParseKindError = "spec_empty"
 	// ErrSpecTooLong is the kind for a spec longer than MaxSpecLength.
 	ErrSpecTooLong ParseKindError = "spec_too_long"

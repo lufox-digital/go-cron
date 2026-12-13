@@ -315,6 +315,8 @@ From an earlier go-cron release: the error for an empty spec still matches
 `ErrEmptySpec` with `errors.Is`, but is no longer equal to it:
 `cron.AnalyzeSpec("").Error == cron.ErrEmptySpec` is false, and
 `errors.Is(cron.AnalyzeSpec("").Error, cron.ErrEmptySpec)` is true.
+`ErrEmptySpec` is deprecated: `errors.Is(err, cron.ErrSpecEmpty)` matches the
+same errors.
 
 ## Type Changes
 
