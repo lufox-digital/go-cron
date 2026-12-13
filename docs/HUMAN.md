@@ -63,10 +63,9 @@ The minimum applies to texts that stand for `@every`, as it does in cron specs:
 
 ## What you can write
 
-Upper and lower case don't matter, except in the mark `@lang-en`, in the name of
-a time zone that has an unusual one, such as "McMurdo", and in a duration such
-as "1h30m". The parts of a
-text can be in any order, each of them once.
+Upper and lower case don't matter, except in the mark `@lang-en` and in a
+duration such as "1h30m". The parts of a text can be in any order, each of them
+once.
 
 ### Times
 
@@ -155,11 +154,20 @@ from the start of the scheduler:
 | `at 9 am every day New York time` | `America/New_York` |
 | `at 9 am every day in America/New_York` | `America/New_York` |
 | `at 9 am UTC` | `UTC` |
+| `at 9 am GMT` | `GMT` |
 | `CRON_TZ=America/New_York daily at 9 am`, after the mark | `America/New_York` |
 
 A city is the last part of a name in the tz database. Abbreviations such as "EST"
 are an error: "EST" doesn't change to summer time, and "CST" is more than one
-zone. Without a zone, the times are the scheduler's.
+zone. "GMT" is read, as it is UTC+0 all year; for the time in London, write
+"London time". Without a zone, the times are the scheduler's.
+
+A zone's name is found in any case, and written in the spec as the tz database
+spells it ("us/eastern" is `US/Eastern`), by looking it up in the system's zone
+files in `/usr/share/zoneinfo`. Where that directory is missing, as on Windows
+or in a container that has the zones only in the program (`time/tzdata`), a
+name needs the capitals of the tz database where they are unusual, as in
+"McMurdo" or "US/Eastern".
 
 ## Descriptions
 

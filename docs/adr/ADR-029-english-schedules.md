@@ -43,8 +43,17 @@ passed to `WithParser`. Two things did not fit:
    hour, so it is an error that offers the wordings with one meaning.
 6. **`NamedParser`**, an optional interface for a `ScheduleParser` that takes a
    job's name. Its method is `ParseNamed`, a name that `Parser` does not have, so
-   that embedding `Parser` does not provide it by accident.
+   that embedding `Parser` does not provide it by accident. ADR-028's
+   amendment has the rules.
 7. **A `ParseError` of a kind from another package prints its `Err`.**
+
+Pinned by: decision 1 by the compiler (`cron` doesn't import `human`); 2 by
+`TestLanguageMark` and `TestLanguageMessages`; 3 by `TestCronSpecs`, `TestSpec`
+and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
+`TestEveryDaysPrev` and `TestEveryDaysInCron`; 5 by `TestEveryUneven` and
+`TestErrors`; 6 by `TestNamedParser`, `TestNamedParserEmbedsParser`,
+`TestNamedParserValidateSpec`, `TestNamedParserUpdates` and `TestParseNamed`;
+7 by `TestParseErrorTextFallback`.
 
 ## Consequences
 
