@@ -4,6 +4,7 @@
 package human
 
 import (
+	"strings"
 	"testing"
 
 	cron "github.com/netresearch/go-cron"
@@ -52,6 +53,11 @@ func TestZoneSpelling(t *testing.T) {
 		"CRON_TZ=us/eastern at 9 am every day":    "CRON_TZ=US/Eastern 0 9 * * *",
 		"TZ=america/new_york at 9 am every day":   "CRON_TZ=America/New_York 0 9 * * *",
 	} {
+		zone := strings.TrimPrefix(strings.Fields(want)[0], "CRON_TZ=")
+		if zoneFile(zone) == "" {
+			t.Logf("%s: no zone file; some systems install legacy names such as US/Eastern separately", zone)
+			continue
+		}
 		if got, err := h.Spec("@lang-en " + text); err != nil || got != want {
 			t.Errorf("Spec(%q) = %q, %v, want %q", text, got, err, want)
 		}

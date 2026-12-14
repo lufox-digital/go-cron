@@ -168,7 +168,8 @@ looking it up in the system's zone files in `/usr/share/zoneinfo`. Where that
 directory is missing, as on Windows, in a container that has the zones only in
 the program (`time/tzdata`), or with the zones elsewhere through `ZONEINFO`, a
 name needs the capitals of the tz database where they are unusual, as in
-"McMurdo" or "US/Eastern".
+"McMurdo" or "US/Eastern". So does a zone that the directory lacks, such as the
+`US/` names on systems that install them separately.
 
 ## Descriptions
 
