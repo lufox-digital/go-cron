@@ -63,8 +63,8 @@ The minimum applies to texts that stand for `@every`, as it does in cron specs:
 
 ## What you can write
 
-Upper and lower case don't matter, except in the mark `@lang-en` and in a
-duration such as "1h30m". The parts of a text can be in any order, each of them
+Upper and lower case don't matter, except in the mark `@lang-en`, the prefixes
+`TZ=` and `CRON_TZ=`, and a duration such as "1h30m". The parts of a text can be in any order, each of them
 once.
 
 ### Times
