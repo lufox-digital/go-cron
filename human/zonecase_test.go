@@ -52,6 +52,7 @@ func TestZoneSpelling(t *testing.T) {
 		"at 9 am every day mcmurdo time":          "CRON_TZ=Antarctica/McMurdo 0 9 * * *",
 		"CRON_TZ=us/eastern at 9 am every day":    "CRON_TZ=US/Eastern 0 9 * * *",
 		"TZ=america/new_york at 9 am every day":   "CRON_TZ=America/New_York 0 9 * * *",
+		"at 9 am every day in AMERICA/NEW_york":   "CRON_TZ=America/New_York 0 9 * * *",
 	} {
 		zone := strings.TrimPrefix(strings.Fields(want)[0], "CRON_TZ=")
 		if zoneFile(zone) == "" {
