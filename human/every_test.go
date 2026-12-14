@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -189,4 +190,17 @@ func TestNamedHourly(t *testing.T) {
 	if got := c.Entry(id).Schedule.Next(time.Now()).Minute(); got != 0 {
 		t.Errorf("runs at minute %d, want 0", got)
 	}
+}
+
+// TestEveryCountTooLarge verifies that a duration whose seconds don't fit in an
+// int is an error, not a count cut short. Only an int of 32 bits reaches it.
+func TestEveryCountTooLarge(t *testing.T) {
+	t.Parallel()
+	if strconv.IntSize > 32 {
+		t.Skip("every duration's seconds fit in a 64-bit int")
+	}
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every 4294967296s", cron.ErrOutOfRange, "4294967296s"},
+		{"every 4294967300s", cron.ErrOutOfRange, "4294967300s"},
+	})
 }

@@ -153,7 +153,7 @@ func (r *reader) amount() (*repeat, error) {
 	if !counted && unit == unitSecond && !r.isClauseEnd() {
 		return nil, r.unexpected() // "every second Friday" is not every second
 	}
-	if err := r.checkAmount(n, r.words[start].at, int(math.MaxInt64/unitLengths[unit])); err != nil {
+	if err := r.checkAmount(n, r.words[start].at, int(min(math.MaxInt64/unitLengths[unit], math.MaxInt))); err != nil {
 		return nil, err
 	}
 	return newRepeat(n, unit), nil
@@ -169,6 +169,11 @@ func (r *reader) duration() (*repeat, error) {
 	r.pos++
 	if d%time.Second != 0 {
 		return nil, oneError(r.text, s, ErrNoCronForm, "%q is not a whole number of seconds", r.at(s))
+	}
+	if secs := d / time.Second; time.Duration(int(secs)) != secs { // #nosec G115 -- the check itself; only where int has 32 bits
+		e := newError(r.text, s, cron.ErrOutOfRange, "must be at most %d seconds", math.MaxInt)
+		e.Min, e.Max = 1, math.MaxInt
+		return nil, &cron.ParseErrors{e}
 	}
 	return newDuration(d), r.checkAmount(int(min(d, 1)), s, 1)
 }
