@@ -13,6 +13,7 @@
   - [JobOption](#joboption)
   - [Schedule](#schedule)
   - [ScheduleWithPrev](#schedulewithprev)
+  - [NamedParser](#namedparser)
   - [SpecSchedule](#specschedule)
   - [ConstantDelaySchedule](#constantdelayschedule)
   - [UnionSchedule](#unionschedule)
@@ -1742,6 +1743,21 @@ ScheduleParser is an interface for schedule spec parsers.
 
 ---
 
+### NamedParser
+
+```go
+type NamedParser interface {
+    ScheduleParser
+    ParseNamed(spec, name string) (Schedule, error)
+}
+```
+
+NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for a spec with an `H` expression of a job with a name, so that the parser can use the name as the hash key, as the built-in `Parser` does. The method name is one `Parser` does not have, so a wrapper that embeds `Parser` does not provide it by accident.
+
+`Cron` calls ParseNamed for a named job whose spec has a word that starts with `H`, which can be more than the `H` expressions, and from `ValidateSpec` with the stand-in name `"validate"`. So ParseNamed has to accept every spec that Parse accepts, and not rely on the name belonging to a job. A wrapper of a NamedParser that changes Parse has to change ParseNamed too, or `Cron` calls the inner one.
+
+---
+
 ### SpecSchedule
 
 ```go
@@ -1983,7 +1999,7 @@ c.AddFunc("H * * * *", report, cron.WithName("job-b")) // minute 23
 
 The key is the entry's name, then the parser's `WithHashKey` for an unnamed job; without either, a spec with `H` is an error. For a key that differs from the name, use `ParseWithHashKey` and add the result with `ScheduleJob`.
 
-This needs the built-in `Parser`. `Cron` calls any other `ScheduleParser`, including a wrapper that embeds `Parser`, through `Parse`, also for named jobs; such a parser needs its own key.
+This needs the built-in `Parser` or a [NamedParser](#namedparser). `Cron` calls any other `ScheduleParser`, including a wrapper that embeds `Parser`, through `Parse`, also for named jobs; such a parser needs its own key.
 
 Each value above is checked by an `Example` function in `example_test.go`. The package documentation (`doc.go`, "Hash Expressions") describes the same syntax.
 
@@ -2840,7 +2856,9 @@ type ParseKindError string
 ```
 
 ParseKindError says what is wrong with a spec. Each kind is an error that
-`errors.Is` finds in the error from `Parse`:
+`errors.Is` finds in the error from `Parse`. A `ParseError` of a kind from
+another package prints its `Err` on one line (line breaks become "; "), or
+the kind if `Err` is nil:
 
 ```go
 if errors.Is(err, cron.ErrOutOfRange) { ... }

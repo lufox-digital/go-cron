@@ -163,9 +163,10 @@ func TestUnnamedJobHashKey(t *testing.T) {
 	}
 }
 
-// TestOtherParserUsesParse verifies that only the built-in Parser gets the name
-// as the key. Any other ScheduleParser is called through Parse, also a wrapper
-// that embeds Parser and so has ParseWithHashKey by promotion.
+// TestOtherParserUsesParse verifies that only the built-in Parser and a
+// NamedParser get the name as the key. Any other ScheduleParser is called
+// through Parse, also a wrapper that embeds Parser and so has ParseWithHashKey
+// by promotion.
 func TestOtherParserUsesParse(t *testing.T) {
 	t.Parallel()
 

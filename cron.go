@@ -143,6 +143,21 @@ type ScheduleParser interface {
 	Parse(spec string) (Schedule, error)
 }
 
+// NamedParser is an optional interface for a ScheduleParser that can use the
+// name of a job as the hash key of an H expression, as Parser does.
+//
+// Cron calls ParseNamed for a named job whose spec has a word that starts with
+// H, which can be more than the H expressions, and from ValidateSpec with the
+// stand-in name "validate". So ParseNamed has to accept every spec that Parse
+// accepts, and not rely on the name belonging to a job. A wrapper of a
+// NamedParser that changes Parse has to change ParseNamed too, or Cron calls
+// the inner one.
+type NamedParser interface {
+	ScheduleParser
+	// ParseNamed parses spec for the job called name, which is not empty.
+	ParseNamed(spec, name string) (Schedule, error)
+}
+
 // Job is an interface for submitted cron jobs.
 type Job interface {
 	Run()
@@ -825,9 +840,9 @@ func WithPriority(p int) JobOption {
 //	}
 //
 // A spec with H passes without a hash key if the parser is the built-in Parser
-// with the Hash option, because a named job provides the key; it is checked with
-// a stand-in key then. An unnamed job still needs the parser's key, and any other
-// ScheduleParser needs its own key. With StrictDays, a spec whose
+// with the Hash option, or a NamedParser, because a named job provides the key;
+// it is checked with a stand-in key then. An unnamed job still needs the
+// parser's key, and any other ScheduleParser needs its own key. With StrictDays, a spec whose
 // validity depends on the chosen value can pass or fail for another key.
 func (c *Cron) ValidateSpec(spec string) error {
 	if c == nil {
@@ -837,7 +852,7 @@ func (c *Cron) ValidateSpec(spec string) error {
 		return errors.New("cron: parser is nil; ensure cron.New is not configured with a nil parser")
 	}
 	_, err := c.parser.Parse(spec)
-	if errors.Is(err, errHashKeyRequired) {
+	if errors.Is(err, ErrHashKeyRequired) {
 		// The name of the job is unknown here, and AddFunc accepts this spec
 		// for a named job.
 		_, err = c.parseNamed(spec, "validate")
@@ -845,11 +860,11 @@ func (c *Cron) ValidateSpec(spec string) error {
 	return err
 }
 
-// parseNamed parses spec for the entry called name. With the built-in Parser,
-// the name is the hash key of a spec with an H expression; an unnamed entry
-// uses the parser's own key. Any other ScheduleParser gets Parse: a type
-// assertion on ParseWithHashKey would also match a wrapper that embeds Parser
-// and bypass the wrapper's own Parse.
+// parseNamed parses spec for the entry called name. With the built-in Parser or
+// a NamedParser, the name is the hash key of a spec with an H expression; an
+// unnamed entry uses the parser's own key. Any other ScheduleParser gets Parse:
+// a type assertion on ParseWithHashKey would also match a wrapper that embeds
+// Parser and bypass the wrapper's own Parse.
 func (c *Cron) parseNamed(spec, name string) (Schedule, error) {
 	if name == "" || !containsHashExpr(strings.Fields(spec)) {
 		return c.parser.Parse(spec)
@@ -859,6 +874,8 @@ func (c *Cron) parseNamed(spec, name string) (Schedule, error) {
 		return p.ParseWithHashKey(spec, name)
 	case *Parser:
 		return p.ParseWithHashKey(spec, name)
+	case NamedParser:
+		return p.ParseNamed(spec, name)
 	}
 	return c.parser.Parse(spec)
 }
@@ -931,7 +948,7 @@ func (c *Cron) AddOnceJob(spec string, cmd Job, opts ...JobOption) (EntryID, err
 //
 // The name of a named job is the hash key of its H expressions, so named jobs
 // with the same H spec are spread over the field. This needs the built-in
-// Parser; another ScheduleParser gets Parse.
+// Parser or a NamedParser; another ScheduleParser gets Parse.
 //
 // Returns ErrMaxEntriesReached if the maximum entry limit has been reached.
 // Returns ErrDuplicateName if a name is provided and already exists.

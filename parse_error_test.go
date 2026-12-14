@@ -595,6 +595,10 @@ func TestParseErrorTextFallback(t *testing.T) {
 	}{
 		{&ParseErrors{}, "no errors"},
 		{&ParseError{Spec: "x", Kind: "new"}, `"x": new`},
+		{&ParseError{Spec: "x", Kind: "new", Err: errors.New("plain")}, `"x": plain`},
+		{&ParseError{Spec: "x", Kind: "new", Err: errors.Join(errors.New("a"), errors.New("b"))}, `"x": a; b`},
+		{&ParseError{Spec: "x", Kind: "new", Err: errors.New("a\r\nb\rc")}, `"x": a; b; c`},
+		{&ParseErrors{{Spec: "x", Kind: "new", Err: errors.Join(errors.New("a"), errors.New("b"))}}, `"x": a; b`},
 		{&ParseError{Spec: "x", Kind: ErrExpressionMalformed, Err: errors.New("plain")}, `"x": plain`},
 		{&ParseError{Spec: "x", Kind: ErrTimeZoneInvalid, Got: "y"}, `"x": time zone "y" is not valid`},
 	}

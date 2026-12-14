@@ -46,8 +46,13 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
 - A parse error suggests a correction for a misspelled descriptor, an interval
   in words, and a month or weekday written out: `unknown descriptor "@dayly",
   did you mean "@daily"?`. `ParseError.Suggestion` has it on its own (#298)
+- `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
+  a job's name as the hash key for `H` (#299)
 
 ### Changed
+- **Behavior change:** a `ParseError` of a kind from another package prints its
+  `Err`, where it printed the kind; without an `Err`, it still prints the kind
+  (#299)
 - **Behavior change:** the text of every parse error is different. It is one
   line with the spec, the field and what would be valid: `"60 * * * *": minute:
   60 is out of range, valid values are 0 through 59`. Code that looks for the
