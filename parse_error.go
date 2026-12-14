@@ -532,10 +532,14 @@ func (e *ParseError) message() string {
 		return text(e)
 	}
 	if e.Err != nil {
-		return e.Err.Error() // a kind from another package
+		return oneLine.Replace(e.Err.Error()) // a kind from another package
 	}
 	return string(e.Kind)
 }
+
+// oneLine joins the lines of an error from another package, such as one from
+// errors.Join, so that Error stays one line.
+var oneLine = strings.NewReplacer("\r\n", "; ", "\n", "; ", "\r", "; ")
 
 // fieldCountMessage is the text for ErrFieldCount.
 func fieldCountMessage(e *ParseError) string {
