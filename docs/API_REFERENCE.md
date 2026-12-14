@@ -2858,7 +2858,8 @@ type ParseKindError string
 
 ParseKindError says what is wrong with a spec. Each kind is an error that
 `errors.Is` finds in the error from `Parse`. A `ParseError` of a kind from
-another package prints its `Err` as it is, or the kind if `Err` is nil:
+another package prints its `Err` on one line (line breaks become "; "), or
+the kind if `Err` is nil:
 
 ```go
 if errors.Is(err, cron.ErrOutOfRange) { ... }
