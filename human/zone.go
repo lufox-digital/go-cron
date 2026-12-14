@@ -201,7 +201,7 @@ func (r *reader) zoneClause() error {
 	case r.next(0) == wordUTC || r.next(0) == wordGMT:
 		r.zone = strings.ToUpper(r.next(0))
 		if !loads(r.zone) { // GMT is in the zone files; UTC is built in
-			return unknownZone(r.text, r.since(r.pos))
+			return unknownZone(r.text, r.words[r.pos].at)
 		}
 		r.pos++
 		r.take("time")
