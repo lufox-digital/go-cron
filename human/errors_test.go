@@ -6,6 +6,7 @@ package human_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,6 +133,26 @@ func TestSuggestions(t *testing.T) {
 		_, err := human.New(cron.StandardParser()).Parse(en(text))
 		if got := parseError(t, text, err).Suggestion; got != want {
 			t.Errorf("%q: got the suggestion %q, want %q", text, got, want)
+		}
+	}
+}
+
+// TestSuggestionWithinLimit verifies that no suggestion makes the text longer
+// than cron.MaxSpecLength.
+func TestSuggestionWithinLimit(t *testing.T) {
+	t.Parallel()
+	text := en("evry day")
+	for _, tt := range []struct {
+		pad  int
+		want string
+	}{
+		{cron.MaxSpecLength - len(text) - 1, "every"}, // the suggestion fills it
+		{cron.MaxSpecLength - len(text), ""},          // one byte too long
+	} {
+		padded := text + strings.Repeat(" ", tt.pad)
+		_, err := human.New(cron.StandardParser()).Parse(padded)
+		if got := parseError(t, padded, err).Suggestion; got != tt.want {
+			t.Errorf("%d bytes: got the suggestion %q, want %q", len(padded), got, tt.want)
 		}
 	}
 }

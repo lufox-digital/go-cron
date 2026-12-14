@@ -268,8 +268,12 @@ func (r *reader) unexpected() error {
 }
 
 // fits reports whether suggestion, in place of the word at s in text, is read
-// without an error there. A mistake further on doesn't count.
+// without an error there, and keeps text within cron.MaxSpecLength. A mistake
+// further on doesn't count.
 func fits(text string, s span, suggestion string) bool {
+	if len(text)-s.n+len(suggestion) > cron.MaxSpecLength {
+		return false
+	}
 	_, err := readText(text[:s.off]+suggestion+text[s.off+s.n:], true)
 	var errs *cron.ParseErrors
 	if !errors.As(err, &errs) {
