@@ -352,6 +352,8 @@ func TestDescribeRoundTrip(t *testing.T) {
 		err := readsBack(t, g)
 		reason, exempt := roundTripExempt[g.Want]
 		switch {
+		case errors.Is(err, errOtherRuns):
+			t.Errorf("%q (%s) reads back to other runs, a wrong reading", g.Want, g.Spec)
 		case exempt && err == nil:
 			t.Errorf("%q reads back; remove it from roundTripExempt (%s)", g.Want, reason)
 		case !exempt && err != nil:
