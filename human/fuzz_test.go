@@ -53,28 +53,43 @@ func FuzzParse(f *testing.F) {
 		"at midnight every day in year 2027", "at midnight every day in years 2027, 2034, 2041, … 2097 (every 7 years)",
 		"in year 5", "in year 2027, 3 days before the last day of the month", "monthly on Monday and the third Friday",
 		"on the 30th of the month; the 31st runs only in months that have one",
+		"at midnight on the 25th thru 5th of the month", "at midnight every day in years 2027 thru 2030 and 2035",
+		"at midnight every day in years 2027 and 2029 thru 2031", "at midnight on the 1st and 15th of the month (every 2 days)",
+		"at midnight every day in years 2027, 2034, 2041, … 2097 (every 8 years)",
 		// odd characters
 		"every 5 minuteſ", "evry – 5", "daily \xff", "İ daily", "daily\x00", "every 9223372036854775807 minutes",
 	} {
 		f.Add(text)
 		f.Add(langEnglish + " " + text)
 	}
-	p := New(cron.FullParser().WithHashKey("key"))
+	full := New(cron.FullParser().WithHashKey("key"))
+	// a parser that joins the day fields by either, with a year, for the texts
+	// that the first one refuses
+	either := New(cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Year |
+		cron.Extended | cron.DowOrDom | cron.StepWildcard))
 	f.Fuzz(func(t *testing.T, text string) {
-		sched, err := p.Parse(text)
-		if (sched == nil) == (err == nil) {
-			t.Fatalf("Parse(%q) = %v, %v", text, sched, err)
-		}
-		switch {
-		case !isEnglish(text):
-			checkWrapped(t, p, text, sched, err)
-		case err != nil:
-			checkEnglishError(t, text, err)
-		}
-		if err == nil {
-			checkSpec(t, p, text)
+		for _, p := range []Parser{full, either} {
+			checkText(t, p, text)
 		}
 	})
+}
+
+// checkText verifies what p gives for text.
+func checkText(t *testing.T, p Parser, text string) {
+	t.Helper()
+	sched, err := p.Parse(text)
+	if (sched == nil) == (err == nil) {
+		t.Fatalf("Parse(%q) = %v, %v", text, sched, err)
+	}
+	switch {
+	case !isEnglish(text):
+		checkWrapped(t, p, text, sched, err)
+	case err != nil:
+		checkEnglishError(t, text, err)
+	}
+	if err == nil {
+		checkSpec(t, p, text)
+	}
 }
 
 // checkWrapped verifies that Parse gave sched and err for text, which is not

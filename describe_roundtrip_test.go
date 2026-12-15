@@ -247,10 +247,16 @@ var roundTripExempt = map[string]string{
 // from the start of 2027 and from a leap day, zero times included.
 func sameRuns(t *testing.T, a, b cron.Schedule) bool {
 	t.Helper()
-	starts := []time.Time{
+	return sameRunsFrom(t, a, b, []time.Time{
 		time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2028, 2, 27, 0, 0, 0, 0, time.UTC),
-	}
+	})
+}
+
+// sameRunsFrom reports whether a and b run at the same times: the next 20 runs
+// from each of starts, zero times included.
+func sameRunsFrom(t *testing.T, a, b cron.Schedule, starts []time.Time) bool {
+	t.Helper()
 	for _, from := range starts {
 		x, y := from, from
 		for range 20 {
@@ -452,7 +458,7 @@ func randomDowItem(r *rand.Rand) string {
 	case 3:
 		return fmt.Sprintf("%d-%d", max(a, b), min(a, b))
 	case 4:
-		return fmt.Sprintf("*/%d", 2+r.IntN(5))
+		return fmt.Sprintf("*/%d", 2+r.IntN(6)) // */7 is Sunday alone
 	case 5:
 		return fmt.Sprintf("%d#%d", a, 1+r.IntN(5))
 	default:
@@ -487,7 +493,7 @@ func randomYear(r *rand.Rand) string {
 	case 3:
 		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
 	default:
-		return fmt.Sprintf("2027-2200/%d", 7+r.IntN(10))
+		return fmt.Sprintf("%d-2200/%d", min(a, b), 7+r.IntN(10))
 	}
 }
 
@@ -512,6 +518,7 @@ func TestDescribeRoundTripDays(t *testing.T) {
 		"star":   base | cron.DowOrDom | cron.StepWildcard,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := cron.NewParser(opts)
 			r := rand.New(rand.NewPCG(299, 2)) // fixed seed: the same specs on every run
 			skipped := 0
@@ -535,7 +542,9 @@ func TestDescribeRoundTripDays(t *testing.T) {
 
 // readsBackDays reports whether the description of spec, which p parses,
 // reads back as a schedule with the same runs, or errSkipped for a schedule
-// that never runs or has a description by field.
+// that never runs. The runs are compared from 1 January of each year from 2026
+// to 2202, so that the year before the first run of a year field, and the year
+// after its last, are seen.
 func readsBackDays(t *testing.T, p cron.Parser, spec string) (string, error) {
 	t.Helper()
 	want, err := p.Parse(spec)
@@ -546,15 +555,33 @@ func readsBackDays(t *testing.T, p cron.Parser, spec string) (string, error) {
 	if err != nil {
 		t.Fatalf("DescribeSpec(%q): %v", spec, err)
 	}
-	if desc == "never runs" || strings.HasPrefix(desc, "second ") {
+	if desc == "never runs" {
 		return desc, errSkipped
 	}
 	got, err := human.New(p).Parse("@lang-en " + desc)
 	if err != nil {
 		return desc, err
 	}
-	if !sameRuns(t, want, got) {
+	starts := yearStarts(spec)
+	if !sameRunsFrom(t, want, got, starts) {
 		return desc, errOtherRuns
 	}
 	return desc, nil
+}
+
+// yearStarts returns where to compare the runs of spec: the start of 2027 and
+// a leap day for a spec with any year, and else 1 January of each year from
+// 2026 to 2202.
+func yearStarts(spec string) []time.Time {
+	if strings.HasSuffix(spec, " *") {
+		return []time.Time{
+			time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
+			time.Date(2028, 2, 27, 0, 0, 0, 0, time.UTC),
+		}
+	}
+	var starts []time.Time
+	for y := 2026; y <= 2202; y++ {
+		starts = append(starts, time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC))
+	}
+	return starts
 }
