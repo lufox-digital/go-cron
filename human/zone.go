@@ -160,6 +160,9 @@ func (r *reader) prefixZone(start int, prefix string) error {
 		return unknownZone(r.text, span{start, len(prefix)})
 	}
 	spelled, ok := spelling(name)
+	if !ok { // without the zone files, a name needs the capitals it has there
+		spelled, ok = spelling(capitalize(name))
+	}
 	if !ok {
 		return unknownZone(r.text, span{start + eq, len(prefix) - eq})
 	}

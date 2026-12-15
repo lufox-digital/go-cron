@@ -50,7 +50,8 @@ passed to `WithParser`. Two things did not fit:
    system's zone files, so a spec written on a system whose file system ignores
    case (macOS) loads on one that minds it (Linux). "GMT" is read as a zone, as
    "UTC" is, since it is UTC+0 all year; abbreviations that change with summer
-   time, such as "EST", stay an error.
+   time, such as "EST", stay an error. After `TZ=` and `CRON_TZ=`, any name in
+   the tz database is read, "EST" too, as in a cron spec.
 9. **A text that says a join the parser doesn't have is an error.** "on the
    13th of the month when it falls on Friday" and "on the 13th of the month or
    on any Friday" are the same cron spec, `0 0 13 * 5`, which runs on other days

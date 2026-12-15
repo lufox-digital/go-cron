@@ -64,3 +64,36 @@ func TestZoneSpelling(t *testing.T) {
 		}
 	}
 }
+
+// TestZoneWithoutFiles verifies that a zone with ordinary capitals is found in
+// any case where the zone files are missing. It isn't parallel, as it hides them
+// from the whole package.
+func TestZoneWithoutFiles(t *testing.T) {
+	if caseBlind() {
+		t.Skip("the system finds a zone in any case")
+	}
+	read, ok := zoneLists.Load(zoneDir)
+	zoneLists.Store(zoneDir, []string{})
+	t.Cleanup(func() {
+		zoneLists.Delete(zoneDir)
+		if ok {
+			zoneLists.Store(zoneDir, read)
+		}
+	})
+	h := New(cron.FullParser())
+	for text, want := range map[string]string{
+		"daily in america/new_york":     "CRON_TZ=America/New_York 0 0 * * *",
+		"TZ=america/new_york daily":     "CRON_TZ=America/New_York 0 0 * * *",
+		"CRON_TZ=europe/berlin daily":   "CRON_TZ=Europe/Berlin 0 0 * * *",
+		"TZ='AMERICA/NEW_YORK' daily":   "CRON_TZ=America/New_York 0 0 * * *",
+		"TZ=Antarctica/McMurdo daily":   "CRON_TZ=Antarctica/McMurdo 0 0 * * *",
+		"CRON_TZ=Etc/GMT+5 at 9 am":     "CRON_TZ=Etc/GMT+5 0 9 * * *",
+		"TZ=antarctica/mcmurdo daily":   "", // unusual capitals
+		"TZ=america/new_yrok every day": "",
+	} {
+		got, err := h.Spec("@lang-en " + text)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("Spec(%q) = %q, %v, want %q", text, got, err, want)
+		}
+	}
+}
