@@ -48,6 +48,20 @@ func (r *reader) yearsClause() error {
 	return nil
 }
 
+// yearWords returns the next word, a number after "in", as a year: "year 2027",
+// or "years 2027" in front of more of them, "2027 and 2029" or "2027 thru 2029".
+func (r *reader) yearWords() string {
+	start := r.pos
+	l := &valueList{r: r, unit: fieldYear, least: leastYear, most: cron.YearMax, start: start}
+	_ = r.list(l.item) // only how far it reads matters here
+	end := r.pos
+	r.pos = start
+	if end > start+1 {
+		return unitYear + "s " + r.next(0)
+	}
+	return unitYear + " " + r.next(0)
+}
+
 // addYear adds a run of years, which the words at s stand for.
 func (r *reader) addYear(run valueRun, s span) {
 	r.years = append(r.years, run)

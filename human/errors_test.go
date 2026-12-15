@@ -22,6 +22,7 @@ func TestErrors(t *testing.T) {
 		want string
 	}{
 		{"evry 5 minutes", human.ErrUnknownWord, `"evry" is not a word for a schedule, did you mean "every"?`},
+		{"at 9 am in 2027", human.ErrUnknownWord, `"2027" is not a word for a schedule, did you mean "year 2027"?`},
 		{"on the first Monday, Wednesday and Friday", human.ErrMisplacedWord, `"Wednesday and Friday" is a second choice of days`},
 		{"on the third Friday at 9 am on Monday", human.ErrMisplacedWord, `"on Monday" is a second choice of days`},
 		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
@@ -148,6 +149,16 @@ func TestSuggestions(t *testing.T) {
 		"every xyzzy":       "",
 		"on the":            "",
 		"daily on abc":      "",
+
+		"at 9 am in 2027":                 "year 2027",
+		"every Monday in 2027 at 9 am":    "year 2027",
+		"in 2027, every Monday":           "year 2027",
+		"in 2027 and 2029":                "years 2027",
+		"in 2027, 2028, and 2030 at 9 am": "years 2027",
+		"in 2027 thru 2029":               "years 2027",
+		"in 2027, 2034, 2041, … 2097":     "years 2027",
+		"in 99999999999999999999":         "", // not a year
+		"on 2027":                         "",
 	} {
 		_, err := human.New(cron.StandardParser()).Parse(en(text))
 		if got := parseError(t, text, err).Suggestion; got != want {

@@ -308,7 +308,11 @@ func (r *reader) unexpected() error {
 		return oneError(r.text, w.at, ErrMisplacedWord, "%q does not fit here", r.at(w.at))
 	}
 	e := newError(r.text, w.at, ErrUnknownWord, "%q is not a word for a schedule", r.at(w.at))
-	if s := suggest(w.low); s != "" && !r.checking && fits(r.text, w.at, s) {
+	s := suggest(w.low)
+	if isNumber(w.low) && r.pos > 0 && r.words[r.pos-1].low == "in" {
+		s = r.yearWords()
+	}
+	if s != "" && !r.checking && fits(r.text, w.at, s) {
 		e.Suggestion = s
 	}
 	return &cron.ParseErrors{e}

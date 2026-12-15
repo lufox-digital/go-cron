@@ -145,6 +145,7 @@ other week.
 
 A year is "in year 2027"; more than one are "in years" and a list, with ranges,
 "2027 and 2029", and an ellipsis for a step: "in years 2027, 2034, 2041, … 2097".
+"in 2027" is an error that suggests "year 2027".
 A year below 100 is `cron.ErrOutOfRange`, as with `YearOptional` a small number
 in the year place could be another field. A range that ends before it starts is
 `cron.ErrReversedRange`, and one with more than 100,000 years is
