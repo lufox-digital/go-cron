@@ -184,6 +184,9 @@ type clockSpan struct {
 	at     span
 }
 
+// wraps reports whether cs runs past midnight.
+func (cs clockSpan) wraps() bool { return cs.hi.hour < cs.lo.hour }
+
 // isClock reports whether the word n on starts a clock time.
 func (r *reader) isClock(n int) bool {
 	w := r.next(n)
@@ -211,22 +214,43 @@ func (r *reader) rangesOf(isEnd func(n int) bool, end func() (clock, error)) ([]
 		if !isEnd(0) {
 			return false, nil
 		}
-		start := r.pos
-		lo, err := end()
-		if err != nil {
-			return false, err
-		}
-		if !r.takeThru() {
-			return false, r.endError(start)
-		}
-		hi, err := end()
-		if err != nil {
-			return false, err
-		}
-		ranges = append(ranges, clockSpan{lo, hi, r.since(start)})
-		return true, nil
+		cs, err := r.rangeOf(end)
+		ranges = append(ranges, cs)
+		return err == nil, err
 	})
 	return ranges, err
+}
+
+// rangeOf reads a range whose ends end reads. One that runs past midnight from
+// a start that could be in the morning or in the evening is an error: "9:00
+// thru 5:59" could be nine to five or most of a day. "22:00 thru 5:59" is not,
+// as its start is a 24-hour clock's.
+func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
+	start := r.pos
+	lo, err := end()
+	if err != nil {
+		return clockSpan{}, err
+	}
+	first, bare := r.since(start), r.isBare(start, lo)
+	if !r.takeThru() {
+		return clockSpan{}, r.endError(start)
+	}
+	hi, err := end()
+	if err != nil {
+		return clockSpan{}, err
+	}
+	cs := clockSpan{lo, hi, r.since(start)}
+	if bare && cs.wraps() {
+		return clockSpan{}, r.bareError(first)
+	}
+	return cs, nil
+}
+
+// isBare reports whether c, whose words are those from start on, could be in
+// the morning or in the evening: "9:00", but not "9 am", "noon" or "22:00".
+func (r *reader) isBare(start int, c clock) bool {
+	m := clockPattern.FindStringSubmatch(r.words[start].low)
+	return len(m) > 0 && m[4] == "" && r.pos == start+1 && c.isTwelve()
 }
 
 // endError returns the error for a range, from start on, that has no "thru"
@@ -301,7 +325,7 @@ func (r *reader) hoursOf(ranges []clockSpan, ends runEnds) ([]int, error) {
 // markWrap notes the words of cs if it is the first range of hours that runs
 // past midnight.
 func (r *reader) markWrap(cs clockSpan) {
-	if cs.hi.hour < cs.lo.hour && r.wrap.n == 0 {
+	if cs.wraps() && r.wrap.n == 0 {
 		r.wrap = cs.at
 	}
 }

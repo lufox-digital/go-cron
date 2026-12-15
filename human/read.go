@@ -50,6 +50,10 @@ const (
 // clock is a time of the day.
 type clock struct{ hour, minute, second int }
 
+// isTwelve reports whether a 12-hour clock has the hour of c as well, so that
+// without "am" or "pm" it could be one of two.
+func (c clock) isTwelve() bool { return c.hour >= 1 && c.hour <= 12 }
+
 // Words that start a clause, or something in one.
 const (
 	wordEvery    = "every"
@@ -514,7 +518,7 @@ func (r *reader) noteHalf(c clock, s span, half bool) {
 	switch {
 	case half:
 		r.half = true
-	case c.hour >= 1 && c.hour <= 12 && r.bare.n == 0:
+	case c.isTwelve() && r.bare.n == 0:
 		r.bare = s
 	}
 }
