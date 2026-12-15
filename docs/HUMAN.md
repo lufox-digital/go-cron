@@ -17,7 +17,9 @@ c.AddFunc("0 9 * * MON-FRI", task) // cron specs still work
 ```
 
 An English text is translated to a cron spec, and runs exactly as that spec
-does. `Spec` shows the translation:
+does. The exception is every N days or weeks at a time of day, such as "every 2
+days at 9 am": it runs, but has no cron spec, so `Spec` returns an error (see
+[Every N days or weeks](#every-n-days-or-weeks)). `Spec` shows the translation:
 
 ```go
 spec, err := human.New(cron.FullParser()).Spec("@lang-en weekdays at 6pm") // "0 18 * * 1-5"
@@ -160,7 +162,8 @@ from the start of the scheduler:
 A city is the last part of a name in the tz database. Abbreviations such as "EST"
 are an error: "EST" doesn't change to summer time, and "CST" is more than one
 zone. "GMT" is read, as it is UTC+0 all year; for the time in London, write
-"London time". Without a zone, the times are the scheduler's.
+"London time". After `TZ=` or `CRON_TZ=`, any name in the tz database is read, as
+in a cron spec, so `TZ=EST` is too. Without a zone, the times are the scheduler's.
 
 A zone's name, also after `TZ=` or `CRON_TZ=`, is found in any case, and written
 in the spec as the tz database spells it ("us/eastern" is `US/Eastern`), by
@@ -174,9 +177,11 @@ name needs the capitals of the tz database where they are unusual, as in
 ## Descriptions
 
 `DescribeSpec` writes a spec in English. The package reads the descriptions that
-have the forms on this page, with the mark in front, a zone's shift from UTC
-included: "at 9 am every day New York time, 5 hours behind UTC, 4 hours from
-March to November". The shift has no effect, as the zone says it.
+have the forms on this page, with the mark in front, the shift from UTC of a zone
+named after a city included: "at 9 am every day New York time, 5 hours behind UTC,
+4 hours from March to November". The shift has no effect, as the zone says it. A
+zone that has no area in the tz database, such as `Japan`, is not read from a
+description ("Japan time"); write "Tokyo time" or `TZ=Japan`.
 
 ## Errors
 
