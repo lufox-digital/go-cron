@@ -50,7 +50,8 @@ passed to `WithParser`. Two things did not fit:
    system's zone files, so a spec written on a system whose file system ignores
    case (macOS) loads on one that minds it (Linux). "GMT" is read as a zone, as
    "UTC" is, since it is UTC+0 all year; abbreviations that change with summer
-   time, such as "EST", stay an error.
+   time, such as "EST", stay an error. After `TZ=` and `CRON_TZ=`, any name in
+   the tz database is read, "EST" too, as in a cron spec.
 
 Pinned by: decision 1 by the compiler (`cron` doesn't import `human`); 2 by
 `TestLanguageMark` and `TestLanguageMessages`; 3 by `TestCronSpecs`, `TestSpec`

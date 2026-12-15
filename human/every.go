@@ -324,12 +324,24 @@ func (ph *phrase) repeatFields(f fields) (fields, error) {
 	return f, nil
 }
 
+// fieldClauses are the clauses that a cron spec says in its fields, which an
+// interval doesn't have.
+var fieldClauses = []clauseKind{clauseTime, clauseDays, clauseMonth}
+
+// hasFields reports whether ph has a clause for the fields of a cron spec.
+func (ph *phrase) hasFields() bool {
+	return slices.ContainsFunc(fieldClauses, func(kind clauseKind) bool {
+		_, ok := ph.clauses[kind]
+		return ok
+	})
+}
+
 // checkRepeat returns an error if a clause of ph doesn't go with its repeat.
 func (ph *phrase) checkRepeat() error {
 	if ph.repeat == nil {
 		return nil
 	}
-	for _, kind := range []clauseKind{clauseTime, clauseDays, clauseMonth} {
+	for _, kind := range fieldClauses {
 		// A time in parts says how often it runs.
 		if s, ok := ph.clauses[kind]; ok && (!ph.goesWithRepeat(kind) || kind == clauseTime && ph.times != nil) {
 			return oneError(ph.text, s, ErrMisplacedWord, "%q does not go with %q", ph.at(s), ph.at(ph.repeat.words))
@@ -377,7 +389,8 @@ func (ph *phrase) goesWithRepeat(kind clauseKind) bool {
 	}
 }
 
-// unevenError returns the error for a repeat that no cron spec can say.
+// unevenError returns the error for a repeat that no cron spec can say. It
+// offers the wordings that go with the rest of ph, if there are any.
 func (ph *phrase) unevenError() error {
 	rep := ph.repeat
 	words := ph.at(rep.words)
@@ -389,8 +402,11 @@ func (ph *phrase) unevenError() error {
 	if rep.n > 1 && rep.n < whole.size {
 		offers = append(offers, ", starting over each "+whole.unit)
 	}
-	if rep.duration > 0 {
+	if rep.duration > 0 && !ph.hasFields() {
 		offers = append(offers, " from Unix epoch", " from when scheduling started")
+	}
+	if len(offers) == 0 {
+		return oneError(ph.text, rep.words, ErrUneven, "%q does not come out even in %s", words, article(whole.unit))
 	}
 	for i, offer := range offers {
 		offers[i] = strconv.Quote(words + offer)
