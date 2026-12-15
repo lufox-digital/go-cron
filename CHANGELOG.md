@@ -60,6 +60,15 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   pm"; and hour steps, "every 2 hours starting at 12:30 am". A note such as
   "(every 7 minutes)" has to match the list it is about, or is the error
   `human.ErrNoteMismatch`. What it reads: `docs/HUMAN.md` (#299)
+- The package `human` reads back the days and years of `DescribeSpec`: days of
+  the month, "on the 1st, 3rd, 5th, … 31st of the month"; "3 days before the
+  last day of the month"; days of the week, "on Monday and the third Friday";
+  both day fields, "on the 13th of the month when it falls on Friday" and "or
+  on any Friday"; and years, "in years 2027, 2034, 2041, … 2097". A text that
+  joins the day fields the other way than the parser does is an error, and a
+  year needs a parser with `Year` or `YearOptional`. Notes and the clauses on
+  short months have to match the days, or are `human.ErrNoteMismatch`. What it
+  reads: `docs/HUMAN.md` (#299)
 
 ### Changed
 - **Behavior change:** a `ParseError` of a kind from another package prints its
