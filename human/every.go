@@ -156,7 +156,7 @@ func (r *reader) isClauseEnd() bool {
 	mark := r.pos
 	defer func() { r.pos = mark }()
 	r.take(",")
-	return r.cityWords() > 0 ||
+	return r.cityWords() > 0 || r.isBefore(0) ||
 		slices.Contains([]string{"", "at", wordEvery, wordFrom, "in", "on", wordStarting, wordUTC, wordGMT}, r.next(0))
 }
 

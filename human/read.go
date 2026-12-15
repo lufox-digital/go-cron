@@ -26,6 +26,7 @@ type phrase struct {
 	dom     string   // these three as in a cron spec
 	month   string
 	dow     string
+	days    []int // the days of the month in the text that have a number, sorted
 	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
@@ -64,6 +65,8 @@ const (
 	wordWithin   = "within"
 	wordThe      = "the"
 	wordAnd      = "and"
+	wordBefore   = "before"
+	wordLast     = "last"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -479,7 +482,7 @@ func (r *reader) time() (bool, error) {
 	case r.take("midnight"):
 		r.clocks = append(r.clocks, clock{})
 		return true, nil
-	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w):
+	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w) || r.isBefore(0):
 		return false, nil
 	}
 	c, s, half, err := r.clockAt("a time")
@@ -600,10 +603,15 @@ func nameIndex(names []string, name string) (int, bool) {
 
 // words that mean something in a schedule, besides names.
 var knownWords = []string{
-	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", "last", "midnight", "nearest", "noon", "of",
+	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", wordLast, "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
 	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", wordWithin, wordFor, ",", "(", ")", ";",
 }
+
+// descriptionWords mean something in a schedule as well. They are not among the
+// suggestions, where a second word near a misspelled one would leave it with
+// none.
+var descriptionWords = []string{wordBefore}
 
 // suggestions are the words that a misspelled word is compared with.
 var suggestions = slices.Concat(knownWords, ordinals, dayNames, months, units, plurals(units), slices.Sorted(maps.Keys(adverbs)))
@@ -623,6 +631,6 @@ func isKnown(low string) bool {
 	_, month := monthNumber(low)
 	_, unit := unitName(low)
 	_, ordinal := ordinalNumber(low)
-	return day || month || unit || adverbs[low] != "" || slices.Contains(knownWords, low) || slices.Contains(ordinals, low) ||
-		ordinal || clockPattern.MatchString(low)
+	return day || month || unit || adverbs[low] != "" || slices.Contains(knownWords, low) || slices.Contains(descriptionWords, low) ||
+		slices.Contains(ordinals, low) || ordinal || clockPattern.MatchString(low)
 }

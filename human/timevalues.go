@@ -4,6 +4,8 @@
 package human
 
 import (
+	"strconv"
+
 	cron "github.com/netresearch/go-cron"
 )
 
@@ -35,14 +37,37 @@ func (r *reader) values(unit string, most int) ([]int, error) {
 	}
 	var list []int
 	for _, run := range l.runs {
-		lo, hi := run[0], run[1]
-		if lo > hi {
-			list = append(list, numbers(0, hi)...)
-			hi = most
-		}
-		list = append(list, numbers(lo, hi)...)
+		list = append(list, run.values(0, most)...)
 	}
 	return unique(list), nil
+}
+
+// valueRun is the values from lo to hi, step apart. One whose hi is less than
+// its lo wraps, and has the step 1.
+type valueRun struct{ lo, hi, step int }
+
+// cron returns v as an item of a cron field: "1", "1-7" or "1-31/2".
+func (v valueRun) cron() string {
+	text := strconv.Itoa(v.lo)
+	if v.hi != v.lo {
+		text += "-" + strconv.Itoa(v.hi)
+	}
+	if v.step > 1 {
+		text += "/" + strconv.Itoa(v.step)
+	}
+	return text
+}
+
+// values returns the values of v in a field from least to most.
+func (v valueRun) values(least, most int) []int {
+	if v.lo > v.hi {
+		return append(numbers(least, v.hi), numbers(v.lo, most)...)
+	}
+	var list []int
+	for n := v.lo; n <= v.hi; n += v.step {
+		list = append(list, n)
+	}
+	return list
 }
 
 // numbers returns the numbers from lo to hi.
@@ -59,9 +84,9 @@ type valueList struct {
 	r     *reader
 	unit  string
 	most  int
-	start int      // the place of the first word
-	runs  [][2]int // the first and last value of each item
-	ended bool     // by an ellipsis, which is the last item
+	start int // the place of the first word
+	runs  []valueRun
+	ended bool // by an ellipsis, which is the last item
 }
 
 // isEllipsis reports whether a word is an ellipsis.
@@ -76,7 +101,7 @@ func (l *valueList) item() (bool, error) {
 	case isEllipsis(r.next(0)):
 		r.pos++
 		return true, l.ellipsis()
-	case !isNumber(r.next(0)) && len(l.runs) > 0:
+	case len(l.runs) > 0 && (!isNumber(r.next(0)) || r.isBefore(0)):
 		return false, nil // the list ends
 	}
 	lo, err := r.value(l.unit, l.most, r.pos-1)
@@ -89,12 +114,12 @@ func (l *valueList) item() (bool, error) {
 			return false, err
 		}
 	}
-	l.runs = append(l.runs, [2]int{lo, hi})
+	l.runs = append(l.runs, valueRun{lo, hi, 1})
 	return true, nil
 }
 
-// ellipsis reads the last value after an ellipsis, and adds the values that
-// the step before it gives up to it.
+// ellipsis reads the last value after an ellipsis, and carries the values in
+// front of it on to that.
 func (l *valueList) ellipsis() error {
 	r := l.r
 	last, err := r.value(l.unit, l.most, r.pos-1)
@@ -102,31 +127,46 @@ func (l *valueList) ellipsis() error {
 		return err
 	}
 	l.ended = true
-	step, ok := runStep(l.runs)
-	from := 0
-	if ok {
-		from = l.runs[len(l.runs)-1][0]
+	runs, ok := carryOn(l.runs, last)
+	if !ok {
+		return r.stepError(l.start)
 	}
-	if !ok || last <= from || (last-from)%step != 0 {
-		s := r.since(l.start)
-		return oneError(r.text, s, ErrMisplacedWord,
-			"%q is not a step: the values before the ellipsis have to be evenly apart, rising to the last", r.at(s))
-	}
-	for n := from + step; n <= last; n += step {
-		l.runs = append(l.runs, [2]int{n, n})
-	}
+	l.runs = runs
 	return nil
+}
+
+// stepError returns the error for values, the words from start on, whose
+// ellipsis doesn't carry on a step.
+func (r *reader) stepError(start int) error {
+	s := r.since(start)
+	return oneError(r.text, s, ErrMisplacedWord,
+		"%q is not a step: the values before the ellipsis have to be evenly apart, rising to the last", r.at(s))
+}
+
+// carryOn returns runs, the single values in front of an ellipsis, as one run
+// that goes on with their step up to last. It reports false if they are fewer
+// than two or don't rise evenly to it.
+func carryOn(runs []valueRun, last int) ([]valueRun, bool) {
+	step, ok := runStep(runs)
+	if !ok {
+		return nil, false
+	}
+	from := runs[len(runs)-1].lo
+	if last <= from || (last-from)%step != 0 {
+		return nil, false
+	}
+	return []valueRun{{runs[0].lo, last, step}}, true
 }
 
 // runStep returns the step between runs that are single values, at least two,
 // rising evenly. It reports false if they are not.
-func runStep(runs [][2]int) (int, bool) {
+func runStep(runs []valueRun) (int, bool) {
 	if len(runs) < 2 {
 		return 0, false
 	}
-	step := runs[1][0] - runs[0][0]
+	step := runs[1].lo - runs[0].lo
 	for i, run := range runs {
-		if run[0] != run[1] || i > 0 && run[0]-runs[i-1][0] != step {
+		if run.lo != run.hi || i > 0 && run.lo-runs[i-1].lo != step {
 			return 0, false
 		}
 	}
