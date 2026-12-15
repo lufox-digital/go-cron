@@ -58,7 +58,7 @@ type stepForm struct {
 func (r *reader) clockForm() stepForm { return stepForm{"at", "at", r.isClock, r.clockTime} }
 
 // hourForm returns the form of an hour step after minutes or seconds.
-func (r *reader) hourForm() stepForm { return stepForm{wordWith, "during", r.isTheHour, r.theHour} }
+func (r *reader) hourForm() stepForm { return stepForm{wordWith, wordDuring, r.isTheHour, r.theHour} }
 
 // hourStep is an hour step as it is read: every n hours from a start over the
 // whole day, or over ranges, with parts of one run beside them.

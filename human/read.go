@@ -59,6 +59,7 @@ const (
 	wordEvery    = "every"
 	wordFrom     = "from"
 	wordStarting = "starting"
+	wordDuring   = "during"
 	wordWith     = "with"
 	wordFor      = "for"
 	wordWithin   = "within"
@@ -749,7 +750,8 @@ func nameIndex(names []string, name string) (int, bool) {
 var knownWords = []string{
 	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", "last", "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
-	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", wordWithin, wordFor, ",", "(", ")", ";",
+	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", wordDuring,
+	wordWith, wordWithin, wordFor, ",", "(", ")", ";",
 }
 
 // suggestions are the words that a misspelled word is compared with.

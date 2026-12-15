@@ -25,6 +25,8 @@ func TestErrors(t *testing.T) {
 		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
 		{"at 9:30 am at noon", human.ErrMisplacedWord, `"at noon" is a second time`},
 		{"from Unix epoch daily", human.ErrMisplacedWord, `"from" does not fit here`},
+		{"at 9 am during the 9 am hour", human.ErrMisplacedWord, `"during" does not fit here`},
+		{"at 9 am with the 9 am hour", human.ErrMisplacedWord, `"with" does not fit here`},
 		{"starting over each", human.ErrMissingWord, `something is missing after "each"`},
 		{"daily thru", human.ErrMisplacedWord, `"thru" does not fit here`},
 		{"at 9 am every 5 minutes", human.ErrMisplacedWord, `"at 9 am" does not go with "every 5 minutes"`},
@@ -131,20 +133,21 @@ func TestParserRejects(t *testing.T) {
 func TestSuggestions(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"evry 5 minutes":    "every",
-		"every Mnday":       "Monday",
-		"at Mnday":          "", // "at Monday" is no better
-		"every Mondya":      "Monday",
-		"every 5 minuets":   "minutes",
-		"every 5 mniutes":   "minutes",
-		"daily in Jannuary": "January",
-		"daily in Juny":     "", // June or July
-		"dayly":             "daily",
-		"every 30 secnds":   "seconds",
-		"the secnd Friday":  "second",
-		"every xyzzy":       "",
-		"on the":            "",
-		"daily on abc":      "",
+		"evry 5 minutes":                    "every",
+		"every Mnday":                       "Monday",
+		"at Mnday":                          "", // "at Monday" is no better
+		"every Mondya":                      "Monday",
+		"every 5 minuets":                   "minutes",
+		"every 5 mniutes":                   "minutes",
+		"daily in Jannuary":                 "January",
+		"daily in Juny":                     "", // June or July
+		"dayly":                             "daily",
+		"every 30 secnds":                   "seconds",
+		"the secnd Friday":                  "second",
+		"every xyzzy":                       "",
+		"every minute duirng the 9 am hour": "during",
+		"on the":                            "",
+		"daily on abc":                      "",
 	} {
 		_, err := human.New(cron.StandardParser()).Parse(en(text))
 		if got := parseError(t, text, err).Suggestion; got != want {
