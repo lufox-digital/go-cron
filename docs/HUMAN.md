@@ -153,11 +153,11 @@ without `Year` or `YearOptional`, is `cron.ErrOptionRequired`.
 
 "monthly" takes days of the month and a counted day of the week: "monthly on the
 1st and 15th", "monthly on the last day", "monthly on the third Friday". "weekly"
-takes days of the week by name: "weekly on Monday and Friday". Anything else is
-`human.ErrMisplacedWord`: a mixed list, "monthly on Monday and the third Friday",
-which would run every Monday as "monthly on Monday" does; a choice of days of
-both fields, "monthly on the 13th when it falls on Friday" and "monthly on the 1st
-or on any Monday"; and the days of the other kind, "weekly on the 1st".
+takes days of the week by name, weekdays or weekends: "weekly on Monday and
+Friday". Anything else is `human.ErrMisplacedWord`: "monthly on Monday" and a
+mixed list, "monthly on Monday and the third Friday", as both would run every
+Monday; a choice of days of both fields, "monthly on the 13th when it falls on
+Friday" and "monthly on the 1st or on any Monday"; and "weekly on the 1st".
 
 ### Both day fields
 
