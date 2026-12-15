@@ -286,7 +286,10 @@ func readsBack(t *testing.T, g cron.DescribeGolden) error {
 	if err != nil {
 		return err
 	}
-	if !sameRuns(t, want, got) {
+	// The next 20 runs of a dense schedule are all in its first minutes.
+	wantBits, isSpec := timeBits(want)
+	gotBits, ok := timeBits(got)
+	if ok != isSpec || gotBits != wantBits || !sameRuns(t, want, got) {
 		return errOtherRuns
 	}
 	return nil

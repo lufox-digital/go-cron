@@ -40,7 +40,7 @@ func (r *reader) isTimeParts() bool {
 // second" or "every minute". "from Unix epoch" is an origin.
 func (r *reader) isPartJoin(n int) bool {
 	switch r.next(n) {
-	case wordFor, wordWithin, "during":
+	case wordFor, wordWithin, wordDuring:
 		return true
 	case wordFrom:
 		return r.next(n+1) != "unix" && r.next(n+1) != "when"
@@ -113,10 +113,10 @@ func (r *reader) topHours(ts *timeSet) error {
 func (r *reader) hourJoin(ts *timeSet) error {
 	switch {
 	case r.take("past", wordThe, unitHour):
-	case r.take("during"):
+	case r.take(wordDuring):
 		return r.namedHours(ts, "in")
 	case r.take("in", wordEvery, unitHour):
-		return r.everyHourFrom(ts, "during")
+		return r.everyHourFrom(ts, wordDuring)
 	case r.isStepWords():
 		return r.stepJoin(ts)
 	case ts.minutes == nil && r.next(0) == wordFrom && r.isClock(1):
