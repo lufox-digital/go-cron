@@ -84,22 +84,17 @@ func (p Parser) layoutFor(ph *phrase, second string, words span) (layout, error)
 	if second != "0" && !p.seconds.ok {
 		return layout{}, secondsError(ph.text, words)
 	}
-	l := p.plain
-	switch {
-	case ph.year != "" && second != "0":
-		l = p.secondsYear
-	case ph.year != "":
-		l = p.plainYear
-	case second != "0":
-		l = p.seconds
+	l, withYear := p.plain, p.plainYear
+	if second != "0" {
+		l, withYear = p.seconds, p.secondsYear
 	}
 	switch {
-	case l.ok:
+	case ph.year == "":
 		return l, nil
-	case ph.year != "":
+	case !withYear.ok:
 		return layout{}, yearError(ph.text, ph.clauses[clauseYear])
 	}
-	return layout{}, secondsError(ph.text, words)
+	return withYear, nil
 }
 
 // yearError returns the error for a year, at s in text, for a parser without

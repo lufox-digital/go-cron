@@ -253,6 +253,7 @@ func TestYears(t *testing.T) {
 		{"every 5 minutes in year 2027", "*/5 * * * * 2027"},
 		{"yearly in year 2027", "0 0 1 1 * 2027"},
 		{"in year 2027, 3 days before the last day of the month", "0 0 L-3 * * 2027"},
+		{"in years 2026, 2027, 3 days before the last day of the month", "0 0 L-3 * * 2026,2027"},
 		{"at 9:00:30 am in year 2027", "30 0 9 * * * 2027"},
 		// a year that stays a run, and one that is the least a parser takes
 		{"in years 2026, 2027, 2028, … 2100", "0 0 * * * 2026-2100"},
