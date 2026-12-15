@@ -28,7 +28,9 @@ type phrase struct {
 	dow     string
 	year    string     // the cron field of the years, never expanded
 	years   []valueRun // the years, as they are written
-	days    []int      // the days of the month given by number, sorted, without the 15th of "the weekday nearest the 15th"
+	days    []int      // the days of the month given by number, sorted, without those in nearest
+	nearest []int      // the 15th of each "the weekday nearest the 15th"
+	before  []int      // the 3 of each "3 days before the last day"
 	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
@@ -48,7 +50,8 @@ const (
 	clauseMonth clauseKind = "choice of months"
 	clauseYear  clauseKind = "choice of years"
 
-	clauseNote clauseKind = "note"
+	clauseNote  clauseKind = "note"
+	clauseShort clauseKind = "condition on months"
 
 	clauseRepeat clauseKind = "interval"
 	clauseOrigin clauseKind = "start"
@@ -73,6 +76,7 @@ const (
 	wordThe      = "the"
 	wordAnd      = "and"
 	wordOr       = "or"
+	wordIt       = "it"
 	wordBefore   = "before"
 	wordLast     = "last"
 	wordWeekday  = "weekday"
@@ -340,6 +344,10 @@ func (r *reader) clause() (clauseKind, error) {
 		if r.isLateNote() {
 			return clauseNote, r.note()
 		}
+	case ";":
+		if r.isShortMonths() {
+			return clauseShort, r.shortMonths()
+		}
 	case wordEvery:
 		if kind, read := r.everyClause(); read != nil {
 			return kind, read()
@@ -425,11 +433,12 @@ func (r *reader) rangeAfter(s span) error {
 			"as in \"at minutes 0 and 30 in every hour from 9 am thru 5 pm\"", r.at(words), r.at(s))
 }
 
-// isLateNote reports whether the note of a time in parts comes after other
-// clauses: "at minutes 0, 15, 30, and 45 past the hour on Monday (every 15
-// minutes)".
+// isLateNote reports whether a note can come behind the clauses read so far: a
+// time in parts, with or without others behind it, as in "at minutes 0, 15, 30,
+// and 45 past the hour on Monday (every 15 minutes)", or a choice of days of the
+// month or of years. A text has one note.
 func (r *reader) isLateNote() bool {
-	return r.phrase.times != nil && !r.noted
+	return !r.noted && (r.phrase.times != nil || len(r.phrase.days) > 0 || len(r.years) > 0)
 }
 
 // list reads one or more items with commas or "and" between them. read reads
@@ -629,7 +638,9 @@ var knownWords = []string{
 // descriptionWords mean something in a schedule as well. They are not among the
 // suggestions, where a second word near a misspelled one would leave it with
 // none.
-var descriptionWords = []string{"any", wordBefore, "falls", "it", wordOr}
+var descriptionWords = []string{
+	"any", wordBefore, "falls", "have", wordIt, "more", "one", "only", wordOr, "run", "runs", "that", "them",
+}
 
 // suggestions are the words that a misspelled word is compared with.
 var suggestions = slices.Concat(knownWords, ordinals, dayNames, months, units, plurals(units), slices.Sorted(maps.Keys(adverbs)))

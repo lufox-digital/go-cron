@@ -4,6 +4,7 @@
 package human
 
 import (
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -150,10 +151,8 @@ func (r *reader) joinedDays() error {
 	case r.take(wordOr, "on"):
 		r.join = joinEither
 	case r.take("when"):
-		for _, w := range []string{"it", "falls", "on"} {
-			if err := r.want(w); err != nil {
-				return err
-			}
+		if err := r.want(wordIt, "falls", "on"); err != nil {
+			return err
 		}
 		r.join = joinBoth
 	default:
@@ -351,25 +350,31 @@ func (l *dayList) nearest(start int) error {
 	if err != nil {
 		return err
 	}
+	l.r.nearest = append(l.r.nearest, day)
 	l.add(strconv.Itoa(day)+"W", start)
 	return nil
 }
 
 // before reads "3 days before the last day", which isBefore found.
 func (l *dayList) before(start int) error {
-	r := l.r
-	n := number(r.next(0))
-	if n < 1 || n > lastDay-1 {
-		return &cron.ParseErrors{limitError(r.text, r.words[r.pos].at, fieldDom, 1, lastDay-1)}
+	n, err := l.r.beforeLast()
+	if err != nil {
+		return err
 	}
-	r.pos += 3
-	for _, w := range []string{wordThe, wordLast, unitDay} {
-		if err := r.want(w); err != nil {
-			return err
-		}
-	}
+	l.r.before = append(l.r.before, n)
 	l.add("L-"+strconv.Itoa(n), start)
 	return nil
+}
+
+// beforeLast reads "3 days before the last day", which isBefore found, and
+// returns the 3.
+func (r *reader) beforeLast() (int, error) {
+	n := number(r.next(0))
+	if n < 1 || n > lastDay-1 {
+		return 0, &cron.ParseErrors{limitError(r.text, r.words[r.pos].at, fieldDom, 1, lastDay-1)}
+	}
+	r.pos += 3
+	return n, r.want(wordThe, wordLast, unitDay)
 }
 
 // isBefore reports whether the words n on are a number of days before another
@@ -379,10 +384,11 @@ func (r *reader) isBefore(n int) bool {
 	return isNumber(r.next(n)) && unit == unitDay && r.next(n+2) == wordBefore
 }
 
-// lastDay is the last day of the longest months, and lastWeekday the number of
-// Saturday.
+// lastDay is the last day of the longest months, safeDay the last one that
+// every month has, and lastWeekday the number of Saturday.
 const (
 	lastDay     = 31
+	safeDay     = 28
 	lastWeekday = 6
 )
 
@@ -413,4 +419,135 @@ func (r *reader) ordinal() (int, error) {
 		return 0, &cron.ParseErrors{limitError(r.text, r.words[r.pos-1].at, fieldDom, 1, lastDay)}
 	}
 	return day, nil
+}
+
+// isShortMonths reports whether a clause about days that some months lack comes
+// next, behind the choice of days: "; the 31st runs only in months that have
+// one".
+func (r *reader) isShortMonths() bool {
+	_, ok := r.clauses[clauseDays]
+	return ok && r.next(0) == ";" && (r.next(1) == wordThe || r.next(1) == wordIt || r.isBefore(1))
+}
+
+// shortMonths reads the clauses that isShortMonths finds. Like a note, each has
+// to be true for the days of the text, and changes nothing.
+func (r *reader) shortMonths() error {
+	for r.isShortMonths() {
+		r.pos++ // ";"
+		read := r.shortBefore
+		if r.next(0) == wordThe {
+			read = r.shortDays
+		}
+		if err := read(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// shortDays reads a clause about days by number: "the 31st runs only in months
+// that have one", "the 30th and 31st run only in months that have them".
+func (r *reader) shortDays() error {
+	start, count := r.pos, 0
+	r.pos++ // "the"
+	err := r.list(func() (bool, error) {
+		if count > 0 {
+			start = r.pos
+		}
+		if _, ok := ordinalNumber(r.next(0)); !ok {
+			return false, nil
+		}
+		day, err := r.ordinal()
+		if err != nil {
+			return false, err
+		}
+		count++
+		return true, r.checkShort(day > safeDay, r.hasDay(day), start)
+	})
+	if err != nil {
+		return err
+	}
+	runs, one := "runs", "one"
+	if count > 1 {
+		runs, one = "run", "them"
+	}
+	return r.want(runs, "only", "in", unitMonth+"s", "that", "have", one)
+}
+
+// hasDay reports whether the text has a day of the month by number, or the
+// weekday nearest it.
+func (ph *phrase) hasDay(day int) bool {
+	return slices.Contains(ph.days, day) || slices.Contains(ph.nearest, day)
+}
+
+// checkShort returns the error for a day that a clause is about, the words from
+// start on, if it is not short, so that every month has it, or the text
+// doesn't have it.
+func (r *reader) checkShort(short, has bool, start int) error {
+	s := r.since(start)
+	switch {
+	case !has:
+		return oneError(r.text, s, ErrNoteMismatch, "%q is not a day that the schedule names", r.at(s))
+	case !short:
+		return oneError(r.text, s, ErrNoteMismatch, "%q is in every month", r.at(s))
+	}
+	return nil
+}
+
+// shortBefore reads a clause about a number of days before the last day: "it
+// runs only in months of 31 days", "28 days before the last day runs only in
+// months of 29 days or more".
+func (r *reader) shortBefore() error {
+	start := r.pos
+	n, has := r.onlyBefore()
+	if !r.take(wordIt) {
+		var err error
+		if n, err = r.beforeLast(); err != nil {
+			return err
+		}
+		has = slices.Contains(r.before, n)
+	}
+	if err := r.checkShort(n >= safeDay, has, start); err != nil {
+		return err
+	}
+	if err := r.want("runs", "only", "in"); err != nil {
+		return err
+	}
+	return r.monthsOf(n + 1)
+}
+
+// onlyBefore returns the 3 of "3 days before the last day" if that is all the
+// text says about days of the month that it runs on, so that "it" stands for
+// that day.
+func (ph *phrase) onlyBefore() (int, bool) {
+	if len(ph.before) != 1 || ph.join == joinEither {
+		return 0, false
+	}
+	n := ph.before[0]
+	return n, ph.dom == "L-"+strconv.Itoa(n)
+}
+
+// monthsOf reads the months that have a number of days, "months of 29 days or
+// more" or "months of 31 days", as no month has more.
+func (r *reader) monthsOf(days int) error {
+	start := r.pos
+	if err := r.want(unitMonth+"s", "of"); err != nil {
+		return err
+	}
+	n, err := r.value(unitDay, math.MaxInt, r.pos-1)
+	if err != nil {
+		return err
+	}
+	if err := r.want(unitDay + "s"); err != nil {
+		return err
+	}
+	if more := r.take(wordOr, "more"); n != days || more != (days < lastDay) {
+		right := "months of " + strconv.Itoa(days) + " days"
+		if days < lastDay {
+			right += " or more"
+		}
+		s := r.since(start)
+		return oneError(r.text, s, ErrNoteMismatch, "%q has to be %q", r.at(s), right)
+	}
+	return nil
 }

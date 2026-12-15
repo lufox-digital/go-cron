@@ -363,3 +363,113 @@ func TestHugeYears(t *testing.T) {
 		}
 	}
 }
+
+// TestDateNotes verifies the notes on an interval of days or years.
+func TestDateNotes(t *testing.T) {
+	t.Parallel()
+	const days, years = "on the 1st, 3rd, 5th, … 31st of the month", "in years 2026, 2028, 2030, … 2098"
+	checkSpecs(t, cron.FullParser(), []specTest{
+		{days + " (every 2 days, starting over each month)", "0 0 1-31/2 * *"},
+		{
+			"at minutes 0, 7, 14, … 56 past the hour " + days +
+				" (every 7 minutes, starting over each hour; every 2 days, starting over each month)",
+			"*/7 * 1-31/2 * *",
+		},
+		{"on the 1st, 3rd, 5th, … 31st and the last day of the month (every 2 days)", "0 0 1-31/2,L * *"},
+		{years + " (every 2 years)", "0 0 * * * 2026-2098/2"},
+		{"in years 2026, 2028, and 2030 (every 2 years)", "0 0 * * * 2026,2028,2030"},
+		{"in years 2030, 2026, and 2028 (every 2 years)", "0 0 * * * 2030,2026,2028"},
+		{"in years 2026 thru 2028 (every year)", "0 0 * * * 2026-2028"},
+		{days + " " + years + " (every 2 days; every 2 years)", "0 0 1-31/2 * * 2026-2098/2"},
+		// a note in front of other clauses
+		{days + " (every 2 days) at noon New York time", "CRON_TZ=America/New_York 0 12 1-31/2 * *"},
+	})
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{days + " (every 3 days)", human.ErrNoteMismatch, "every 3 days"},
+		{years + " (every 3 years)", human.ErrNoteMismatch, "every 3 years"},
+		{"in years 2026, 2028, and 2031 (every 2 years)", human.ErrNoteMismatch, "every 2 years"},
+		{"in years 2026 thru 2028 and 2030 (every 2 years)", human.ErrNoteMismatch, "every 2 years"},
+		{"in year 2026 (every year)", human.ErrNoteMismatch, "every year"},
+		{"at 9 am (every 2 days)", human.ErrMisplacedWord, "("},
+		{"on the last day of the month (every 2 days)", human.ErrMisplacedWord, "("},
+		{days + " (every 2 years)", human.ErrMisplacedWord, "years"},
+		{days + " (every 2 minutes)", human.ErrMisplacedWord, "minutes"},
+		{days + " (every 2 days, starting over each year)", human.ErrMisplacedWord, "year"},
+		// nothing starts over behind a year
+		{years + " (every 2 years, starting over each month)", human.ErrMisplacedWord, "month"},
+		{years + " (every 2 years, starting over each", human.ErrMissingWord, "each"},
+		// one note a text
+		{days + " (every 2 days) (every 2 days)", human.ErrMisplacedWord, "("},
+		{days + " (every 2 days) at minutes 0, 7, 14, … 56 past the hour (every 7 minutes)", human.ErrMisplacedWord, "("},
+	})
+	// a wide range of years is compared as a range
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"in years 2026 thru 2147483647 (every 2 years)", human.ErrNoteMismatch, "every 2 years"},
+	})
+}
+
+// TestShortMonths verifies the clauses about days that some months lack.
+func TestShortMonths(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		{"on the 31st of the month; the 31st runs only in months that have one", "0 0 31 * *"},
+		{"on the 30th and 31st of the month; the 30th and 31st run only in months that have them", "0 0 30,31 * *"},
+		{"on the 25th thru 5th; the 29th, 30th, and 31st run only in months that have them", "0 0 25-5 * *"},
+		{"on the weekday nearest the 31st; the 31st runs only in months that have one", "0 0 31W * *"},
+		{"30 days before the last day of the month; it runs only in months of 31 days", "0 0 L-30 * *"},
+		{
+			"on the 29th and 28 days before the last day of the month; the 29th runs only in months that have one; " +
+				"28 days before the last day runs only in months of 29 days or more",
+			"0 0 29,L-28 * *",
+		},
+		{"29 days before the last day when it falls on Friday; it runs only in months of 30 days or more", "0 0 L-29 * 5"},
+		// a clause about some of the days, and clauses behind it
+		{"on the 30th and 31st of the month; the 31st runs only in months that have one", "0 0 30,31 * *"},
+		{"on the 31st; the 31st runs only in months that have one, at noon", "0 12 31 * *"},
+	})
+	either := cron.MustNewParser(standardFields | cron.Extended | cron.DowOrDom)
+	checkSpecs(t, either, []specTest{{
+		"30 days before the last day or on any Friday; 30 days before the last day runs only in months of 31 days",
+		"0 0 L-30 * 5",
+	}})
+	checkErrors(t, either, []errorTest{
+		{"30 days before the last day or on any Friday; it runs only in months of 31 days", human.ErrNoteMismatch, "it"},
+	})
+}
+
+// TestShortMonthErrors verifies that a clause about days that some months lack
+// has to be true for the days of the text.
+func TestShortMonthErrors(t *testing.T) {
+	t.Parallel()
+	const only31 = "on the 31st of the month; "
+	const before30 = "30 days before the last day of the month; "
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"on the 30th of the month; the 31st runs only in months that have one", human.ErrNoteMismatch, "the 31st"},
+		{only31 + "the 30th and 31st run only in months that have them", human.ErrNoteMismatch, "the 30th"},
+		{only31 + "the 31st and 30th run only in months that have them", human.ErrNoteMismatch, "30th"},
+		{"on the 15th of the month; the 15th runs only in months that have one", human.ErrNoteMismatch, "the 15th"},
+		{"on Monday; the 31st runs only in months that have one", human.ErrNoteMismatch, "the 31st"},
+		{before30 + "it runs only in months of 30 days or more", human.ErrNoteMismatch, "months of 30 days or more"},
+		{before30 + "it runs only in months of 31 days or more", human.ErrNoteMismatch, "months of 31 days or more"},
+		{"29 days before the last day; it runs only in months of 30 days", human.ErrNoteMismatch, "months of 30 days"},
+		{"3 days before the last day of the month; it runs only in months of 31 days", human.ErrNoteMismatch, "it"},
+		{only31 + "it runs only in months of 31 days", human.ErrNoteMismatch, "it"},
+		{"on the 1st and 30 days before the last day; it runs only in months of 31 days", human.ErrNoteMismatch, "it"},
+		{"on the last day and 30 days before the last day; it runs only in months of 31 days", human.ErrNoteMismatch, "it"},
+		{before30 + "29 days before the last day runs only in months of 30 days or more", human.ErrNoteMismatch, "29 days before the last day"},
+		{"3 days before the last day; 3 days before the last day runs only in months of 4 days or more", human.ErrNoteMismatch, "3 days before the last day"},
+		// one day or several
+		{only31 + "the 31st run only in months that have one", human.ErrMisplacedWord, "run"},
+		{only31 + "the 31st runs only in months that have them", human.ErrMisplacedWord, "them"},
+		{"on the 30th and 31st; the 30th and 31st runs only in months that have them", human.ErrMisplacedWord, "runs"},
+		{"on the 30th and 31st; the 30th and 31st run only in months that have one", human.ErrMisplacedWord, "one"},
+		{before30 + "it run only in months of 31 days", human.ErrMisplacedWord, "run"},
+		// clauses in a wrong place or cut off
+		{"at noon; the 31st runs only in months that have one on the 31st of the month", human.ErrMisplacedWord, ";"},
+		{"on the 31st; at noon", human.ErrMisplacedWord, ";"},
+		{"on the 31st;", human.ErrMisplacedWord, ";"},
+		{only31 + "the 31st runs", human.ErrMissingWord, "runs"},
+		{before30 + "it runs only in months of", human.ErrMissingWord, "of"},
+		{only31 + "the 31st runs only in months that have one at noon; the 31st runs only in months that have one", human.ErrMisplacedWord, "; the 31st runs only in months that have one"},
+	})
+}

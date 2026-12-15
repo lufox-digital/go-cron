@@ -166,10 +166,8 @@ func (r *reader) span() error {
 	if top { // one minute, which "every hour" takes
 		return r.unexpected()
 	}
-	for _, w := range []string{"past", "each", unitHour} {
-		if err := r.want(w); err != nil {
-			return err
-		}
+	if err := r.want("past", "each", unitHour); err != nil {
+		return err
 	}
 	if ts.hours, err = r.hoursOf(ranges, ts.ends()); err != nil {
 		return err

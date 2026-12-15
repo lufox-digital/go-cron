@@ -4,6 +4,7 @@
 package human
 
 import (
+	"slices"
 	"strconv"
 
 	cron "github.com/netresearch/go-cron"
@@ -182,11 +183,11 @@ func runStep(runs []valueRun) (int, bool) {
 	return step, step > 0
 }
 
-// note reads the note after a time in parts, if there is one: "(every 7
-// minutes, starting over each hour)". Each interval in it has to be the step
-// of the list of its unit.
+// note reads the note after a time in parts or a choice of days or years, if
+// there is one and the text has had none: "(every 7 minutes, starting over each
+// hour)". Each interval in it has to be the step of the list of its unit.
 func (r *reader) note() error {
-	if !r.take("(") {
+	if r.noted || !r.take("(") {
 		return nil
 	}
 	r.noted = true
@@ -215,36 +216,53 @@ func (r *reader) interval() error {
 		r.pos++
 	}
 	unit, _ := unitName(r.next(0))
-	list, ok := r.phrase.times.list(unit)
-	if !ok {
+	follows, listed := r.followsStep(unit, step)
+	if !listed {
 		return r.unexpected()
 	}
 	r.pos++
 	if r.take(",", wordStarting, "over", "each") {
-		if whole, _ := unitName(r.next(0)); whole != wholes[unit].unit {
+		if whole, ok := unitName(r.next(0)); !ok || whole != wholes[unit].unit {
 			return r.unexpected()
 		}
 		r.pos++
 	}
-	if !isStep(list, step) {
+	if !follows {
 		s := r.since(start)
 		return oneError(r.text, s, ErrNoteMismatch, "%q does not match the %ss of the schedule", r.at(s), unit)
 	}
 	return nil
 }
 
-// list returns the list of a unit, and reports false for a unit it doesn't
-// have.
-func (ts *timeSet) list(unit string) ([]int, bool) {
-	switch unit {
-	case unitSecond:
-		return ts.seconds, true
-	case unitMinute:
-		return ts.minutes, true
-	case unitHour:
-		return ts.hours, true
+// followsStep reports whether the values that the text lists for unit are step
+// apart, and whether it lists any. The days are those given by number.
+func (ph *phrase) followsStep(unit string, step int) (ok, has bool) {
+	switch {
+	case unit == unitDay && len(ph.days) > 0:
+		return isStep(ph.days, step), true
+	case unit == unitYear && len(ph.years) > 0:
+		return isRunStep(ph.years, step), true
+	case ph.times == nil:
+		return false, false
+	case unit == unitSecond:
+		return isStep(ph.times.seconds, step), true
+	case unit == unitMinute:
+		return isStep(ph.times.minutes, step), true
+	case unit == unitHour:
+		return isStep(ph.times.hours, step), true
 	}
-	return nil, false
+	return false, false
+}
+
+// isRunStep is isStep for runs, in any order: one run with the step, or single
+// values that far apart.
+func isRunStep(runs []valueRun, step int) bool {
+	runs = slices.SortedFunc(slices.Values(runs), func(a, b valueRun) int { return a.lo - b.lo })
+	if len(runs) == 1 {
+		return runs[0].lo != runs[0].hi && runs[0].step == step
+	}
+	apart, ok := runStep(runs)
+	return ok && apart == step
 }
 
 // isStep reports whether list rises by step from its first value. Every value

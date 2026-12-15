@@ -168,10 +168,12 @@ func (r *reader) atParts(ts *timeSet) (bool, error) {
 	return false, r.minuteJoin(ts)
 }
 
-// want moves past word, or returns the error for what comes instead.
-func (r *reader) want(word string) error {
-	if !r.take(word) {
-		return r.unexpected()
+// want moves past words, or returns the error for what comes instead of one.
+func (r *reader) want(words ...string) error {
+	for _, w := range words {
+		if !r.take(w) {
+			return r.unexpected()
+		}
 	}
 	return nil
 }
