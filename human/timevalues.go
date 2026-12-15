@@ -12,6 +12,11 @@ import (
 // value reads a number from 0 to most, a value of unit. after is the place of
 // the word before it, which an error for a missing number points at.
 func (r *reader) value(unit string, most, after int) (int, error) {
+	return r.bounded(unit, 0, most, after)
+}
+
+// bounded reads a number from least to most, a value of unit, as value does.
+func (r *reader) bounded(unit string, least, most, after int) (int, error) {
 	w := r.next(0)
 	if !isNumber(w) {
 		if w == "" || !isKnown(w) {
@@ -22,8 +27,8 @@ func (r *reader) value(unit string, most, after int) (int, error) {
 	}
 	n := number(w)
 	r.pos++
-	if n > most {
-		return 0, &cron.ParseErrors{limitError(r.text, r.words[r.pos-1].at, unit, 0, most)}
+	if n < least || n > most {
+		return 0, &cron.ParseErrors{limitError(r.text, r.words[r.pos-1].at, unit, least, most)}
 	}
 	return n, nil
 }
@@ -83,10 +88,12 @@ func numbers(lo, hi int) []int {
 type valueList struct {
 	r     *reader
 	unit  string
+	least int // 0 but for years
 	most  int
 	start int // the place of the first word
 	runs  []valueRun
-	ended bool // by an ellipsis, which is the last item
+	spans []span // the words of each run
+	ended bool   // by an ellipsis, which is the last item
 }
 
 // isEllipsis reports whether a word is an ellipsis.
@@ -104,17 +111,19 @@ func (l *valueList) item() (bool, error) {
 	case len(l.runs) > 0 && (!isNumber(r.next(0)) || r.isBefore(0)):
 		return false, nil // the list ends
 	}
-	lo, err := r.value(l.unit, l.most, r.pos-1)
+	start := r.pos
+	lo, err := r.bounded(l.unit, l.least, l.most, r.pos-1)
 	if err != nil {
 		return false, err
 	}
 	hi := lo
 	if r.takeThru() {
-		if hi, err = r.value(l.unit, l.most, r.pos-1); err != nil {
+		if hi, err = r.bounded(l.unit, l.least, l.most, r.pos-1); err != nil {
 			return false, err
 		}
 	}
 	l.runs = append(l.runs, valueRun{lo, hi, 1})
+	l.spans = append(l.spans, r.since(start))
 	return true, nil
 }
 
@@ -122,7 +131,7 @@ func (l *valueList) item() (bool, error) {
 // front of it on to that.
 func (l *valueList) ellipsis() error {
 	r := l.r
-	last, err := r.value(l.unit, l.most, r.pos-1)
+	last, err := r.bounded(l.unit, l.least, l.most, r.pos-1)
 	if err != nil {
 		return err
 	}
@@ -131,7 +140,7 @@ func (l *valueList) ellipsis() error {
 	if !ok {
 		return r.stepError(l.start)
 	}
-	l.runs = runs
+	l.runs, l.spans = runs, []span{r.since(l.start)}
 	return nil
 }
 

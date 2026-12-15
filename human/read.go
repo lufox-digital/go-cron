@@ -26,7 +26,9 @@ type phrase struct {
 	dom     string   // these three as in a cron spec
 	month   string
 	dow     string
-	days    []int // the days of the month given by number, sorted, without the 15th of "the weekday nearest the 15th"
+	year    string     // the cron field of the years, never expanded
+	years   []valueRun // the years, as they are written
+	days    []int      // the days of the month given by number, sorted, without the 15th of "the weekday nearest the 15th"
 	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
@@ -44,6 +46,7 @@ const (
 	clauseTime  clauseKind = "time"
 	clauseDays  clauseKind = "choice of days"
 	clauseMonth clauseKind = "choice of months"
+	clauseYear  clauseKind = "choice of years"
 
 	clauseNote clauseKind = "note"
 
@@ -87,6 +90,7 @@ type item struct {
 const (
 	fieldDom   = "day_of_month"
 	fieldMonth = "month"
+	fieldYear  = "year"
 	fieldDow   = "day_of_week"
 )
 
@@ -327,11 +331,7 @@ func (r *reader) clause() (clauseKind, error) {
 	case "at":
 		return clauseTime, r.atClause()
 	case "in":
-		r.pos++
-		if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
-			return clauseMonth, r.months()
-		}
-		return clauseZone, r.zoneClause()
+		return r.inClause()
 	case wordUTC, wordGMT:
 		return clauseZone, r.zoneClause()
 	case wordStarting, wordFrom:
@@ -352,6 +352,18 @@ func (r *reader) clause() (clauseKind, error) {
 		return clauseZone, r.zoneClause()
 	}
 	return clauseDays, r.days()
+}
+
+// inClause reads a clause that starts with "in": months, years or a time zone.
+func (r *reader) inClause() (clauseKind, error) {
+	r.pos++
+	if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
+		return clauseMonth, r.months()
+	}
+	if r.next(0) == unitYear || r.next(0) == unitYear+"s" {
+		return clauseYear, r.yearsClause()
+	}
+	return clauseZone, r.zoneClause()
 }
 
 // everyClause returns the kind of a clause that starts with "every", and what

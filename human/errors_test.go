@@ -38,7 +38,7 @@ func TestErrors(t *testing.T) {
 		{"at 9:00:30 am and 5:00:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:00:45 pm" needs more than one schedule, because the seconds differ`},
 		{"at 9:00:30 am and 5:30:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:30:45 pm" needs more than one schedule, because the minutes and seconds differ`},
 		{"every minute from 5 pm thru 9:59 am on Monday", human.ErrNoCronForm, `"5 pm thru 9:59 am" runs past midnight, ` +
-			`which a cron spec can't carry into the next day when days or months are named; ` +
+			`which a cron spec can't carry into the next day when days, months or years are named; ` +
 			`write the hours after midnight and the hours before it as two ranges`},
 		{"every 15 minutes from 9 am to 5 pm on weekdays", human.ErrMisplacedWord, `"from 9 am to 5 pm" does not go with ` +
 			`"every 15 minutes"; a range of hours follows "every minute", "every hour" or "every N hours", ` +

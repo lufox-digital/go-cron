@@ -70,14 +70,44 @@ func (p Parser) zonelessSpec(ph *phrase) (string, error) {
 		}
 		words = ph.repeat.words
 	}
+	l, err := p.layoutFor(ph, f.second, words)
+	if err != nil {
+		return "", err
+	}
+	return l.spec(f.second, strings.Join([]string{f.minute, f.hour, f.dom, f.month, f.dow}, " "), cmp.Or(ph.year, "*")), nil
+}
+
+// layoutFor returns the layout of the spec for ph, whose seconds are second. It
+// returns the error for a parser without the seconds, or without the year, at
+// the words of the time, or at the years.
+func (p Parser) layoutFor(ph *phrase, second string, words span) (layout, error) {
+	if second != "0" && !p.seconds.ok {
+		return layout{}, secondsError(ph.text, words)
+	}
 	l := p.plain
-	if f.second != "0" {
+	switch {
+	case ph.year != "" && second != "0":
+		l = p.secondsYear
+	case ph.year != "":
+		l = p.plainYear
+	case second != "0":
 		l = p.seconds
 	}
-	if !l.ok {
-		return "", secondsError(ph.text, words)
+	switch {
+	case l.ok:
+		return l, nil
+	case ph.year != "":
+		return layout{}, yearError(ph.text, ph.clauses[clauseYear])
 	}
-	return l.spec(f.second, strings.Join([]string{f.minute, f.hour, f.dom, f.month, f.dow}, " ")), nil
+	return layout{}, secondsError(ph.text, words)
+}
+
+// yearError returns the error for a year, at s in text, for a parser without
+// the field.
+func yearError(text string, s span) error {
+	e := newError(text, s, cron.ErrOptionRequired, "years need a parser with the field")
+	e.Options = []string{"Year", "YearOptional"}
+	return &cron.ParseErrors{e}
 }
 
 // secondsError returns the error for a schedule with seconds, at s in text, for

@@ -329,7 +329,7 @@ func (ph *phrase) checkRepeat() error {
 	if ph.repeat == nil {
 		return nil
 	}
-	for _, kind := range []clauseKind{clauseTime, clauseDays, clauseMonth} {
+	for _, kind := range []clauseKind{clauseTime, clauseDays, clauseMonth, clauseYear} {
 		// A time in parts says how often it runs.
 		if s, ok := ph.clauses[kind]; ok && (!ph.goesWithRepeat(kind) || kind == clauseTime && ph.times != nil) {
 			return oneError(ph.text, s, ErrMisplacedWord, "%q does not go with %q", ph.at(s), ph.at(ph.repeat.words))

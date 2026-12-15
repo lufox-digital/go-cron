@@ -367,11 +367,11 @@ func (r *reader) markWrap(cs clockSpan) {
 // it names, not on the day after each of them, so "from 5 pm thru 9:59 am on
 // Monday" could mean Monday night or the two ends of Monday.
 func (ph *phrase) checkWrap() error {
-	if ph.wrap.n == 0 || ph.dom == "" && ph.month == "" && ph.dow == "" {
+	if ph.wrap.n == 0 || ph.dom == "" && ph.month == "" && ph.dow == "" && ph.year == "" {
 		return nil
 	}
 	return oneError(ph.text, ph.wrap, ErrNoCronForm,
-		"%q runs past midnight, which a cron spec can't carry into the next day when days or months are named; "+
+		"%q runs past midnight, which a cron spec can't carry into the next day when days, months or years are named; "+
 			"write the hours after midnight and the hours before it as two ranges", ph.at(ph.wrap))
 }
 

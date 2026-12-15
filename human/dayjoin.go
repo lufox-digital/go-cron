@@ -21,7 +21,7 @@ type dayLogic struct {
 // findDayLogic returns how p joins the day fields of a spec in layout l.
 func findDayLogic(p cron.Parser, l layout) dayLogic {
 	const starBit = 1 << 63 // marks a field with a star
-	sched, err := p.Parse(l.spec("0", "0 0 */2 * 1"))
+	sched, err := p.Parse(l.spec("0", "0 0 */2 * 1", "*"))
 	if err != nil {
 		return dayLogic{}
 	}

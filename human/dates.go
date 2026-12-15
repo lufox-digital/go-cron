@@ -20,6 +20,39 @@ func (r *reader) months() error {
 	})
 }
 
+// leastYear is the least number that a parser with an optional year field takes
+// for a year; a smaller one could be another field.
+const leastYear = 100
+
+// yearsClause reads the years after "in": "year 2027", or "years" and a list
+// that can hold runs and an ellipsis. A run stays a run, however many years it
+// has.
+func (r *reader) yearsClause() error {
+	if r.take(unitYear) {
+		start := r.pos
+		n, err := r.bounded(fieldYear, leastYear, cron.YearMax, start-1)
+		if err == nil {
+			r.addYear(valueRun{n, n, 1}, r.since(start))
+		}
+		return err
+	}
+	r.pos++ // "years"
+	l := &valueList{r: r, unit: fieldYear, least: leastYear, most: cron.YearMax, start: r.pos}
+	if err := r.list(l.item); err != nil {
+		return err
+	}
+	for i, run := range l.runs {
+		r.addYear(run, l.spans[i])
+	}
+	return nil
+}
+
+// addYear adds a run of years, which the words at s stand for.
+func (r *reader) addYear(run valueRun, s span) {
+	r.years = append(r.years, run)
+	r.addTo(&r.year, item{fieldYear, run.cron(), s})
+}
+
 // name reads a name or a range of them into the cron field at to, and returns
 // the numbers they stand for. It reports false if no name comes next.
 func (r *reader) name(field string, to *string, value func(string) (int, bool)) (valueRun, bool, error) {

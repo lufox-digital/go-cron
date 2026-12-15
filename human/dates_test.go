@@ -4,6 +4,8 @@
 package human_test
 
 import (
+	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -237,5 +239,126 @@ func TestJoinedDaysBesideClauses(t *testing.T) {
 	want := `"when it falls on Friday" has no cron spec for this parser: with DowOrDom, it runs on the days that match either choice`
 	if got := parseError(t, text, err).Message(); got != want {
 		t.Errorf("%q:\n got %s\nwant %s", text, got, want)
+	}
+}
+
+// TestYears verifies a choice of years, as descriptions give it.
+func TestYears(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		{"at 9 am in year 2027", "0 9 * * * 2027"},
+		{"on the 1st of the month in January in years 2026 thru 2028", "0 0 1 1 * 2026-2028"},
+		{"in years 2026 and 2030", "0 0 * * * 2026,2030"},
+		{"in years 2026, 2028, 2030, … 2098", "0 0 * * * 2026-2098/2"},
+		{"every 5 minutes in year 2027", "*/5 * * * * 2027"},
+		{"yearly in year 2027", "0 0 1 1 * 2027"},
+		{"in year 2027, 3 days before the last day of the month", "0 0 L-3 * * 2027"},
+		{"at 9:00:30 am in year 2027", "30 0 9 * * * 2027"},
+		// a year that stays a run, and one that is the least a parser takes
+		{"in years 2026, 2027, 2028, … 2100", "0 0 * * * 2026-2100"},
+		{"in year 100", "0 0 * * * 100"},
+		{"in years 100 thru 2027", "0 0 * * * 100-2027"},
+	})
+}
+
+// TestYearLayouts verifies that a year goes where the parser wants it.
+func TestYearLayouts(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		options cron.ParseOption
+		want    string // at 9 am in year 2027
+	}{
+		{cron.Year, "0 9 * * * 2027"},
+		{cron.YearOptional, "0 9 * * * 2027"},
+		{cron.SecondOptional | cron.Year, "0 9 * * * 2027"},
+		{cron.SecondOptional | cron.YearOptional, "0 9 * * * 2027"},
+		{cron.Second | cron.Year, "0 0 9 * * * 2027"},
+		{cron.Second | cron.YearOptional, "0 0 9 * * * 2027"},
+	} {
+		p := cron.MustNewParser(standardFields | tt.options)
+		checkSpecs(t, p, []specTest{{"at 9 am in year 2027", tt.want}})
+	}
+	// a text without a year gives the spec it did before
+	for _, tt := range []struct {
+		options cron.ParseOption
+		want    string // at 9 am
+	}{
+		{cron.Year, "0 9 * * * *"},
+		{cron.YearOptional, "0 9 * * *"},
+		{cron.SecondOptional | cron.Year, "0 0 9 * * *"},
+		{cron.Second | cron.YearOptional, "0 0 9 * * *"},
+	} {
+		checkSpecs(t, cron.MustNewParser(standardFields|tt.options), []specTest{{"at 9 am", tt.want}})
+	}
+	// seconds and a year
+	checkSpecs(t, cron.MustNewParser(standardFields|cron.SecondOptional|cron.Year), []specTest{
+		{"at 9:00:30 am in year 2027", "30 0 9 * * * 2027"},
+	})
+}
+
+// TestYearErrors verifies the errors in a choice of years.
+func TestYearErrors(t *testing.T) {
+	t.Parallel()
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"in years 2028 thru 2026", cron.ErrReversedRange, "2028 thru 2026"},
+		{"every 2 days in year 2027", human.ErrMisplacedWord, "in year 2027"},
+		{"every 7 minutes from Unix epoch in year 2027", human.ErrMisplacedWord, "in year 2027"},
+		{"every 2 days at 9 am in year 2027", human.ErrMisplacedWord, "in year 2027"},
+		{"every minute from 5 pm thru 9:59 am in year 2027", human.ErrNoCronForm, "5 pm thru 9:59 am"},
+		{"in year 5", cron.ErrOutOfRange, "5"},
+		{"in years 5 thru 2027", cron.ErrOutOfRange, "5"},
+		{"in year 99", cron.ErrOutOfRange, "99"},
+		{"in years 2026 thru 99", cron.ErrOutOfRange, "99"},
+		{"in years 99, 2028, 2030, … 2098", cron.ErrOutOfRange, "99"},
+		{"in years 2026, 2028, 2030, … 99", cron.ErrOutOfRange, "99"},
+		{"in year 99999999999999999999", cron.ErrOutOfRange, "99999999999999999999"},
+		{"in year", human.ErrMissingWord, "year"},
+		{"in years 2026 and", human.ErrMissingWord, "and"},
+		{"in year 2026 and 2030", human.ErrMisplacedWord, "and"},
+		{"in year 2026 in year 2027", human.ErrMisplacedWord, "in year 2027"},
+		{"in years 2026, 2028, 2031, … 2098", human.ErrMisplacedWord, "2026, 2028, 2031, … 2098"},
+	})
+	for _, text := range []string{"in year 5", "in years 5 thru 2027", "in year 99"} {
+		_, err := human.New(cron.FullParser()).Parse(en(text))
+		if e := parseError(t, text, err); e.Min != 100 || e.Max != cron.YearMax {
+			t.Errorf("%q: got the limits %d and %d, want 100 and %d", text, e.Min, e.Max, cron.YearMax)
+		}
+	}
+	// the standard parser has no year
+	text := en("in year 2027")
+	_, err := human.New(cron.StandardParser()).Parse(text)
+	e := parseError(t, text, err)
+	if !errors.Is(err, cron.ErrOptionRequired) || e.Got != "in year 2027" || !slices.Equal(e.Options, []string{"Year", "YearOptional"}) {
+		t.Errorf("%q: got %q at %q with the options %q", text, err, e.Got, e.Options)
+	}
+	// seconds are reported first, for a parser that lacks both
+	text = en("at 9:00:30 am in year 2027")
+	_, err = human.New(cron.StandardParser()).Parse(text)
+	if e := parseError(t, text, err); !slices.Equal(e.Options, []string{"Second", "SecondOptional"}) {
+		t.Errorf("%q: got the options %q", text, e.Options)
+	}
+	// a parser with seconds but no year
+	_, err = human.New(cron.MustNewParser(standardFields | cron.Second)).Parse(text)
+	if e := parseError(t, text, err); !slices.Equal(e.Options, []string{"Year", "YearOptional"}) {
+		t.Errorf("%q: got the options %q", text, e.Options)
+	}
+}
+
+// TestHugeYears verifies that years are kept as ranges: reading a range up to
+// the largest year takes little memory, and is an error. It does not run in
+// parallel, as the memory it measures is the whole process's.
+func TestHugeYears(t *testing.T) {
+	p := human.New(cron.FullParser())
+	for _, text := range []string{"in years 2026 thru 2147483647", "in years 2026, 2027, 2028, … 2147483647"} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err := p.Parse(en(text))
+		runtime.ReadMemStats(&after)
+		if !errors.Is(err, cron.ErrTooManyValues) {
+			t.Errorf("Parse(%q): got %v, want the kind %s", text, err, cron.ErrTooManyValues)
+		}
+		if used := after.TotalAlloc - before.TotalAlloc; used > 1<<20 {
+			t.Errorf("Parse(%q) allocated %d bytes, want less than 1 MiB", text, used)
+		}
 	}
 }
