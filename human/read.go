@@ -111,8 +111,9 @@ func readText(text string, checking bool) (*phrase, error) {
 		return nil, oneError(text, span{start, len(given)}, ErrMissingWord, "something is missing after %q", given)
 	}
 	for r.isOpen() || r.pos < len(r.words) {
-		if r.pos > 0 && !r.take(",") && r.next(1) == "at" {
-			r.take("and") // "at 9 am and at 5 pm", a second time
+		if r.pos > 0 {
+			r.take(",")
+			r.secondTime()
 		}
 		start := r.pos
 		kind, err := r.clause()
@@ -127,6 +128,14 @@ func readText(text string, checking bool) (*phrase, error) {
 		return nil, err
 	}
 	return &r.phrase, nil
+}
+
+// secondTime moves past "and" in front of a time when the text has one, so
+// that "at 9 am and at 5 pm" reads as a second time, which is an error.
+func (r *reader) secondTime() {
+	if _, ok := r.clauses[clauseTime]; ok && r.next(1) == "at" {
+		r.take("and")
+	}
 }
 
 // markStart returns where langEnglish is in text, which isEnglish accepts, or an
