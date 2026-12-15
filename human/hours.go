@@ -278,7 +278,8 @@ func (r *reader) bareSince(start int, c clock) span {
 func (r *reader) isFull(start int, c clock) bool { return r.isDigits(start) && !c.isTwelve() }
 
 // isDigits reports whether the time just read, from start on, is digits alone,
-// "9:00" or "22:00". clockWord lets none stand in a text with "am" or "pm".
+// "9:00" or "22:00". After a time with "am" or "pm" it reports false, which does no
+// harm: clockWord rejects "9:00" there, so no time is left in doubt.
 func (r *reader) isDigits(start int) bool {
 	return !r.half && clockPattern.MatchString(r.words[start].low)
 }
