@@ -170,6 +170,25 @@ func TestJoinedDays(t *testing.T) {
 	}
 }
 
+// TestJoinedDaysLayouts verifies that New finds out how a parser joins the
+// days also where its specs have more than the five standard fields.
+func TestJoinedDaysLayouts(t *testing.T) {
+	t.Parallel()
+	const both, either = "on the 13th of the month when it falls on Friday", "on the 1st of the month or on any Monday"
+	for _, tt := range []struct {
+		options      cron.ParseOption
+		both, either string
+	}{
+		{cron.Second, "0 0 0 13 * 5", needsOption},
+		{cron.Second | cron.DowOrDom, noCronForm, "0 0 0 1 * 1"},
+		{cron.Year, "0 0 13 * 5 *", needsOption},
+		{cron.Year | cron.DowOrDom, noCronForm, "0 0 1 * 1 *"},
+	} {
+		checkJoined(t, tt.options, both, tt.both)
+		checkJoined(t, tt.options, either, tt.either)
+	}
+}
+
 // checkJoined verifies that text stands for the spec want in a parser with
 // options, or gives the kind of error want at the words of the second choice.
 func checkJoined(t *testing.T, options cron.ParseOption, text, want string) {
