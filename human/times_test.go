@@ -356,6 +356,15 @@ func TestTimeRangeErrors(t *testing.T) {
 		{"every minute from 9 am to", human.ErrMissingWord, "to"},
 		{"every minute from 9 am every day", human.ErrMisplacedWord, "every"},
 		{"at the top of every hour from 13 pm thru 5 pm", human.ErrTimeInvalid, "13 pm"},
+		// a range after a repeat or a time
+		{"every 15 minutes from 9 am to 5 pm on weekdays", human.ErrMisplacedWord, "from 9 am to 5 pm"},
+		{"every 30 minutes from 9 am thru 5 pm", human.ErrMisplacedWord, "from 9 am thru 5 pm"},
+		{"every 5 minutes from 9 am thru 5 pm every day", human.ErrMisplacedWord, "from 9 am thru 5 pm"},
+		{"hourly from 9 am thru 5 pm", human.ErrMisplacedWord, "from 9 am thru 5 pm"},
+		{"every second for minute 30 from 9 am thru 5 pm", human.ErrMisplacedWord, "from 9 am thru 5 pm"},
+		{"at 9 am from 9 am thru 5 pm", human.ErrMisplacedWord, "from 9 am thru 5 pm"},
+		{"at minutes 0 and 30 past the hour from 9 am thru 5 pm", human.ErrMisplacedWord, "from 9 am thru 5 pm"},
+		{"every 15 minutes from 9 am", human.ErrMissingWord, "9 am"},
 		// the words of the span form
 		{"from 9 am thru 5 pm every day", human.ErrMissingWord, "day"},
 		{"from 9 am thru 5:30 pm every day at minutes 0 and 30 past each hour", human.ErrMisplacedWord, "at"},

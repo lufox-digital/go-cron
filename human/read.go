@@ -372,12 +372,32 @@ func (r *reader) atClause() error {
 }
 
 // fromClause reads a clause that starts with "from" or "starting": the span
-// form when a clock time follows "from", and otherwise an origin.
+// form when a clock time follows "from", and otherwise an origin. A range of
+// clock times after a time or a repeat is an error.
 func (r *reader) fromClause() (clauseKind, error) {
-	if r.next(0) == wordFrom && r.isClock(1) {
-		return clauseTime, r.span()
+	if r.next(0) != wordFrom || !r.isClock(1) {
+		return clauseOrigin, r.origin()
 	}
-	return clauseOrigin, r.origin()
+	for _, kind := range []clauseKind{clauseTime, clauseRepeat} {
+		if s, ok := r.clauses[kind]; ok {
+			return clauseTime, r.rangeAfter(s)
+		}
+	}
+	return clauseTime, r.span()
+}
+
+// rangeAfter returns the error for a range of clock times after the time or
+// the repeat at s, which no range follows: "every 15 minutes from 9 am thru 5
+// pm".
+func (r *reader) rangeAfter(s span) error {
+	start := r.pos
+	if _, err := r.clockRanges(); err != nil {
+		return err
+	}
+	words := r.since(start)
+	return oneError(r.text, words, ErrMisplacedWord,
+		"%q does not go with %q; a range of hours follows \"every minute\", \"every hour\" or \"every N hours\", "+
+			"as in \"at minutes 0 and 30 in every hour from 9 am thru 5 pm\"", r.at(words), r.at(s))
 }
 
 // isLateNote reports whether the note of a time in parts comes after other

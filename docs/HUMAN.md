@@ -232,6 +232,10 @@ spec, because a cron spec runs at each of its minutes in each of its hours. The
 same goes for a single run beside a range at another minute or second: "at 12:15
 am and at 30 minutes past every hour from 6 pm thru 11 pm" needs two schedules.
 
+A repeat or a list of times takes no range of hours: "every 15 minutes from 9 am
+to 5 pm" and "at 9 am from 9 am thru 5 pm" are errors. Name the minutes instead,
+as in "at minutes 0, 15, 30, and 45 in every hour from 9 am thru 5 pm".
+
 An hour step takes its minute and second from its clock times, which all have to
 have the same ones: "every 2 hours from 9:15 am thru 11:30 pm" is an error. Each
 range of the step runs from its own start, and its end has to be a run of the

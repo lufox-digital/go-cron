@@ -40,6 +40,12 @@ func TestErrors(t *testing.T) {
 		{"every minute from 5 pm thru 9:59 am on Monday", human.ErrNoCronForm, `"5 pm thru 9:59 am" runs past midnight, ` +
 			`which a cron spec can't carry into the next day when days or months are named; ` +
 			`write the hours after midnight and the hours before it as two ranges`},
+		{"every 15 minutes from 9 am to 5 pm on weekdays", human.ErrMisplacedWord, `"from 9 am to 5 pm" does not go with ` +
+			`"every 15 minutes"; a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"at 9 am from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" does not go with "at 9 am"; ` +
+			`a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
 		{"daily New York time, 5 hours behind Nowhere time", cron.ErrTimeZoneUnknown, `unknown time zone "Nowhere"`},
 		{"at 9:00:30 am", cron.ErrOptionRequired, `"at 9:00:30 am" needs the parse option Second or SecondOptional`},
 		{"on the 32nd", cron.ErrOutOfRange, `day of the month: 32nd is out of range, valid values are 1 through 31`},
