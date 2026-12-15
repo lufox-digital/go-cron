@@ -30,7 +30,7 @@ func (r *reader) isTimeParts() bool {
 		return (r.next(1) == unitSecond || r.next(1) == unitMinute) && r.isPartJoin(2)
 	}
 	w := r.next(1)
-	return r.next(0) == "at" && (w == "minutes" || w == "seconds" || w == "the" && r.next(2) == "top" ||
+	return r.next(0) == "at" && (w == "minutes" || w == "seconds" || w == wordThe && r.next(2) == "top" ||
 		isNumber(w) && slices.Contains(partUnits, r.next(2)))
 }
 
@@ -68,14 +68,128 @@ func (r *reader) timeParts() error {
 		return err
 	}
 	if top {
-		if r.takeAny("the", wordEvery) == "" || !r.take(unitHour) {
-			return r.unexpected()
-		}
-	} else if !r.take("past", "the", unitHour) {
-		r.take("in", wordEvery, unitHour)
+		err = r.topHours(ts)
+	} else {
+		err = r.hourJoin(ts)
+	}
+	if err != nil {
+		return err
 	}
 	r.phrase.times = ts
 	return r.note()
+}
+
+// topHours reads the hours after "the top of" or "minutes past": "the hour",
+// "every hour", "the 9 am hour", "the hours of midnight, 6 am, noon, and 6 pm
+// in every day".
+func (r *reader) topHours(ts *timeSet) error {
+	switch {
+	case r.take(wordEvery, unitHour), r.take(wordThe, unitHour):
+		return nil
+	case r.next(0) == wordThe:
+		return r.namedHours(ts)
+	}
+	return r.unexpected()
+}
+
+// hourJoin reads the hours after minutes or seconds, if there are any: "past
+// the hour", "in every hour", "during the 9 am hour".
+func (r *reader) hourJoin(ts *timeSet) error {
+	switch {
+	case r.take("past", wordThe, unitHour):
+	case r.take("during"):
+		return r.namedHours(ts)
+	default:
+		r.take("in", wordEvery, unitHour)
+	}
+	return nil
+}
+
+// namedHours reads hours by name and the "in every day" that may follow them.
+func (r *reader) namedHours(ts *timeSet) error {
+	var err error
+	if ts.hours, err = r.hourNames(); err != nil {
+		return err
+	}
+	r.take("in", wordEvery, unitDay)
+	return nil
+}
+
+// hourNames reads hours by name: "the 9 am hour", "the 9 am hour and the 5 pm
+// hour", "the hours of midnight, 6 am, noon, and 6 pm".
+func (r *reader) hourNames() ([]int, error) {
+	if !r.take(wordThe, "hours", "of") {
+		return r.hourPair()
+	}
+	start := r.pos
+	var list []int
+	err := r.list(func() (bool, error) {
+		h, err := r.hourClock()
+		list = append(list, h)
+		return err == nil, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(list) < 3 {
+		s := r.since(start)
+		return nil, oneError(r.text, s, ErrMisplacedWord,
+			"%q is too few hours for \"the hours of\": one or two read \"the 9 am hour and the 5 pm hour\"", r.at(s))
+	}
+	return sortedHours(list), nil
+}
+
+// hourPair reads one or two hours that each have "the" and "hour": "the 9 am
+// hour and the 5 pm hour".
+func (r *reader) hourPair() ([]int, error) {
+	list := make([]int, 0, 2)
+	for {
+		if err := r.want(wordThe); err != nil {
+			return nil, err
+		}
+		h, err := r.hourClock()
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, h)
+		if err := r.want(unitHour); err != nil {
+			return nil, err
+		}
+		if len(list) == 2 || !r.take("and", wordThe) {
+			return sortedHours(list), nil
+		}
+		r.pos-- // the "the"
+	}
+}
+
+// sortedHours returns list sorted, each hour once.
+func sortedHours(list []int) []int {
+	slices.Sort(list)
+	return slices.Compact(list)
+}
+
+// hourClock reads the clock of an hour: "9 am", "midnight", "noon". An hour
+// has no minutes.
+func (r *reader) hourClock() (int, error) {
+	switch {
+	case r.take("midnight"):
+		return 0, nil
+	case r.take("noon"):
+		return 12, nil
+	}
+	m := clockPattern.FindStringSubmatch(r.next(0))
+	if m == nil {
+		return 0, r.unexpected()
+	}
+	start := r.pos
+	r.pos++
+	half := r.takeAny("am", "pm")
+	c, ok := parseClock(m, half)
+	if !ok || half == "" && m[4] == "" || c.minute != 0 || c.second != 0 {
+		s := r.since(start)
+		return 0, oneError(r.text, s, ErrTimeInvalid, "%q is not an hour", r.at(s))
+	}
+	return c.hour, nil
 }
 
 // atParts reads what follows "at" in a time in parts. It reports true if the

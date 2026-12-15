@@ -54,6 +54,7 @@ const (
 	wordStarting = "starting"
 	wordFor      = "for"
 	wordWithin   = "within"
+	wordThe      = "the"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )

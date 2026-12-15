@@ -164,3 +164,57 @@ func TestTimeErrors(t *testing.T) {
 		{"at 5 seconds within a minute", cron.ErrOptionRequired, "at 5 seconds within a minute"},
 	})
 }
+
+// TestTimeHours verifies hours by name after a time in parts.
+func TestTimeHours(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		// hourjoin
+		{"every minute during the 9 am hour", "* 9 * * *"},
+		{"every minute during the 1 am hour", "* 1 * * *"},
+		{"every minute during the hours of midnight, 1 am, 2 am, 3 am, 4 am, and 5 am", "* 0-5 * * *"},
+		{"every minute during the hours of midnight, 6 am, noon, and 6 pm in every day", "* */6 * * *"},
+		{"at minutes 0 and 30 during the 9 am hour and the 5 pm hour", "0,30 9,17 * * *"},
+		{"at minutes 0 and 30 during the hours of midnight, 6 am, noon, and 6 pm in every day", "0,30 */6 * * *"},
+		{"at minutes 0, 5, 10, … 55 during the 9 am hour (every 5 minutes)", "*/5 9 * * *"},
+		{
+			"at minutes 0, 7, 14, … 56 during the hours of midnight, 1 am, 2 am, 10 pm, and 11 pm " +
+				"(every 7 minutes, starting over each hour)",
+			"*/7 0-2,22,23 * * *",
+		},
+		{"every second during the 9 am hour", "* * 9 * * *"},
+		{"every second during the hours of midnight, 6 am, noon, and 6 pm in every day", "* * */6 * * *"},
+		{"every second for minute 30 during the 9 am hour", "* 30 9 * * *"},
+		{"at 5 seconds within every minute during the 9 am hour", "5 * 9 * * *"},
+		{"at 5 seconds within minutes 0 and 30 during the 9 am hour and the 5 pm hour", "5 0,30 9,17 * * *"},
+		{"at seconds 0 and 30 within minute 30 during the 9 am hour", "0,30 30 9 * * *"},
+		// tophours
+		{"at the top of the hours of midnight, 6 am, noon, and 6 pm in every day", "0 */6 * * *"},
+		{"at 30 minutes past the hours of midnight, 6 am, noon, and 6 pm in every day", "30 */6 * * *"},
+		{"at 5 seconds past the top of the hours of midnight, 6 am, noon, and 6 pm in every day", "5 0 */6 * * *"},
+		{"at seconds 0 and 30 past the top of the 9 am hour", "0,30 0 9 * * *"},
+		{"at the top of the 9 am hour and the 5 pm hour", "0 9,17 * * *"},
+		{"at 30 minutes past the 9 am hour", "30 9 * * *"},
+		// hand-written variants
+		{"every minute during the hours of midnight, 6 am and noon", "* 0-12/6 * * *"},
+		{"every minute during the 9am hour", "* 9 * * *"},
+		{"every minute during the 12 am hour and the 12 pm hour", "* 0,12 * * *"},
+		{"every minute during the 5 pm hour and the 9 am hour", "* 9,17 * * *"},
+		{"EVERY MINUTE DURING THE 9 AM HOUR", "* 9 * * *"},
+	})
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every minute during the 9:30 am hour", human.ErrTimeInvalid, "9:30 am"},
+		{"every minute during the 13 pm hour", human.ErrTimeInvalid, "13 pm"},
+		{"every minute during the 9 hour", human.ErrTimeInvalid, "9"},
+		{"every minute during the 17:00 hour", human.ErrTimeInvalid, "17:00"},
+		{"every minute during the 9 am", human.ErrMissingWord, "am"},
+		{"every minute during the hours of 9 am and 5 pm", human.ErrMisplacedWord, "9 am and 5 pm"},
+		{"every minute during the hours of 9 am", human.ErrMisplacedWord, "9 am"},
+		{"every minute during the 9 am hour and the 10 am hour and the 11 am hour", human.ErrMisplacedWord, "and"},
+		{"every minute during 9 am", human.ErrMisplacedWord, "9"},
+		{"every minute during the day", human.ErrMisplacedWord, "day"},
+		{"every minute during", human.ErrMissingWord, "during"},
+		{"at the top of the day", human.ErrMisplacedWord, "day"},
+		{"every minute during the hours of midnight, 6 am, noon, and", human.ErrMissingWord, "and"},
+	})
+}
