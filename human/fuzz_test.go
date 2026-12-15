@@ -65,7 +65,7 @@ func FuzzParse(f *testing.F) {
 	full := New(cron.FullParser().WithHashKey("key"))
 	// a parser that joins the day fields by either, with a year, for the texts
 	// that the first one refuses
-	either := New(cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Year |
+	either := New(cron.MustNewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Year |
 		cron.Extended | cron.DowOrDom | cron.StepWildcard))
 	f.Fuzz(func(t *testing.T, text string) {
 		for _, p := range []Parser{full, either} {
