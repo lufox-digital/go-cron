@@ -208,7 +208,7 @@ func (r *reader) stepHours(st *hourStep) ([]int, error) {
 	for _, p := range st.runs {
 		list = append(list, p.lo.hour)
 	}
-	return sortedHours(list), nil
+	return unique(list), nil
 }
 
 // wholeStep returns the hours of a step over the whole day from its start,
