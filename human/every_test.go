@@ -84,30 +84,43 @@ var offered = regexp.MustCompile(`"(every [^"]*)"`)
 func TestEveryUneven(t *testing.T) {
 	t.Parallel()
 	h := human.New(cron.FullParser())
-	for text, offers := range map[string][]string{
-		"every 7 minutes":  {", starting over each hour", " from Unix epoch", " from when scheduling started"},
-		"every 7m":         {", starting over each hour", " from Unix epoch", " from when scheduling started"},
-		"every 7 seconds":  {", starting over each minute", " from Unix epoch", " from when scheduling started"},
-		"every 5 hours":    {", starting over each day", " from Unix epoch", " from when scheduling started"},
-		"every 90 minutes": {" from Unix epoch", " from when scheduling started"},
-		"every 1h30m":      {" from Unix epoch", " from when scheduling started"},
-		"every 36 hours":   {" from Unix epoch", " from when scheduling started"},
-		"every 5 months":   {", starting over each year"},
+	for _, tt := range []struct {
+		repeat, rest string
+		offers       []string
+	}{
+		{"every 7 minutes", "", []string{", starting over each hour", " from Unix epoch", " from when scheduling started"}},
+		{"every 7m", "", []string{", starting over each hour", " from Unix epoch", " from when scheduling started"}},
+		{"every 7 seconds", "", []string{", starting over each minute", " from Unix epoch", " from when scheduling started"}},
+		{"every 5 hours", "", []string{", starting over each day", " from Unix epoch", " from when scheduling started"}},
+		{"every 90 minutes", "", []string{" from Unix epoch", " from when scheduling started"}},
+		{"every 1h30m", "", []string{" from Unix epoch", " from when scheduling started"}},
+		{"every 36 hours", "", []string{" from Unix epoch", " from when scheduling started"}},
+		{"every 5 months", "", []string{", starting over each year"}},
+		// a zone goes with every offer, days and months only with a cron spec
+		{"every 90 minutes", " New York time", []string{" from Unix epoch", " from when scheduling started"}},
+		{"every 7 minutes", " on Monday", []string{", starting over each hour"}},
+		{"every 7 minutes", " in June", []string{", starting over each hour"}},
+		{"every 5 hours", " on the 15th in June", []string{", starting over each day"}},
+		{"every 5 months", " at 9 am", []string{", starting over each year"}},
+		{"every 90 minutes", " on Monday", nil},
+		{"every 25 hours", " on Monday", nil},
+		{"every 1h30m", " in June", nil},
 	} {
+		text := tt.repeat + tt.rest
 		_, err := h.Parse(en(text))
 		if !errors.Is(err, human.ErrUneven) {
 			t.Errorf("%q: got %v", text, err)
 			continue
 		}
-		_, after, _ := strings.Cut(err.Error(), "write ")
+		_, after, writes := strings.Cut(err.Error(), ", write ")
 		var got []string
 		for _, m := range offered.FindAllStringSubmatch(after, -1) {
-			if _, err := h.Parse(en(m[1])); err != nil {
+			if _, err := h.Parse(en(m[1] + tt.rest)); err != nil {
 				t.Errorf("%q offers %q: %v", text, m[1], err)
 			}
-			got = append(got, strings.TrimPrefix(m[1], text))
+			got = append(got, strings.TrimPrefix(m[1], tt.repeat))
 		}
-		if !slices.Equal(got, offers) {
+		if !slices.Equal(got, tt.offers) || writes != (tt.offers != nil) {
 			t.Errorf("%q: offers %q in %v", text, got, err)
 		}
 	}
