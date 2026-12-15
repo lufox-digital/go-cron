@@ -46,6 +46,13 @@ func TestErrors(t *testing.T) {
 		{"at 9 am from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" does not go with "at 9 am"; ` +
 			`a range of hours follows "every minute", "every hour" or "every N hours", ` +
 			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"every minute from 9 thru 5:59 pm", human.ErrTimeInvalid, `"9" could be in the morning or in the evening, write "9 am" or "9 pm"`},
+		{
+			"every minute from 9:00 thru 5:59 pm", human.ErrTimeInvalid,
+			`"9:00" could be in the morning or in the evening, write "9:00 am" or "9:00 pm"`,
+		},
+		{"every minute during the 9 hour", human.ErrTimeInvalid, `"9" could be in the morning or in the evening, write "9 am" or "9 pm"`},
+		{"every minute during the 17:00 hour", human.ErrTimeInvalid, `"17:00" needs "am" or "pm" to name an hour, as in "the 5 pm hour"`},
 		{"daily New York time, 5 hours behind Nowhere time", cron.ErrTimeZoneUnknown, `unknown time zone "Nowhere"`},
 		{"at 9:00:30 am", cron.ErrOptionRequired, `"at 9:00:30 am" needs the parse option Second or SecondOptional`},
 		{"on the 32nd", cron.ErrOutOfRange, `day of the month: 32nd is out of range, valid values are 1 through 31`},

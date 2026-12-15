@@ -281,8 +281,8 @@ func (r *reader) isHourStep() bool {
 // isRunLead reports whether a part of one run in front of a range starts n
 // words on: "at midnight and from 4 am thru 10 pm".
 func (r *reader) isRunLead(n int) bool {
-	mark := r.pos
-	defer func() { r.pos = mark }()
+	mark, half, bare := r.pos, r.half, r.bare
+	defer func() { r.pos, r.half, r.bare = mark, half, bare }()
 	r.pos += n
 	_, err := r.clockTime()
 	return err == nil && r.next(0) == wordAnd && r.next(1) == wordFrom
@@ -560,7 +560,7 @@ func (r *reader) clockRanges() ([]clockSpan, error) {
 	return r.rangesOf(r.isClock, r.clockTime)
 }
 
-// clockTime reads a clock time with "am" or "pm", "midnight" or "noon".
+// clockTime reads a clock time: "9 am", "17:30", "midnight" or "noon".
 func (r *reader) clockTime() (clock, error) { return r.clockOf("a time") }
 
 // rangesOf reads a list of ranges, each from where isEnd finds an end, whose
@@ -742,40 +742,53 @@ func sortedHours(list []int) []int {
 	return slices.Compact(list)
 }
 
-// hourClock reads the clock of an hour: "9 am", "midnight", "noon". An hour
-// has no minutes.
+// hourClock reads the clock of an hour by name: "9 am", "midnight", "noon".
+// An hour has no minutes, and its name has "am" or "pm".
 func (r *reader) hourClock() (int, error) {
 	start := r.pos
-	c, err := r.clockOf("an hour")
-	if err == nil && (c.minute != 0 || c.second != 0) {
-		s := r.since(start)
+	c, named, err := r.clockWord("an hour")
+	if err != nil {
+		return c.hour, err
+	}
+	s := r.since(start)
+	switch {
+	case c.minute != 0 || c.second != 0:
 		err = oneError(r.text, s, ErrTimeInvalid, "%q is not an hour", r.at(s))
+	case !named:
+		err = oneError(r.text, s, ErrTimeInvalid, "%q needs \"am\" or \"pm\" to name an hour, as in \"the 5 pm hour\"", r.at(s))
 	}
 	return c.hour, err
 }
 
-// clockOf reads a clock time with "am" or "pm", "midnight" or "noon". what
+// clockOf reads a clock time: "9 am", "17:30", "midnight" or "noon". what
 // names it in the error for one that is not.
 func (r *reader) clockOf(what string) (clock, error) {
+	c, _, err := r.clockWord(what)
+	return c, err
+}
+
+// clockWord is clockOf, and reports whether the time is "midnight", "noon" or
+// has "am" or "pm". A time without them that could be in the morning or in
+// the evening, "9:00", is an error beside a time with them, as it is after
+// "at".
+func (r *reader) clockWord(what string) (clock, bool, error) {
 	switch {
 	case r.take("midnight"):
-		return clock{}, nil
+		return clock{}, true, nil
 	case r.take("noon"):
-		return clock{hour: 12}, nil
+		return clock{hour: 12}, true, nil
+	case !clockPattern.MatchString(r.next(0)):
+		return clock{}, false, r.unexpected()
 	}
-	m := clockPattern.FindStringSubmatch(r.next(0))
-	if m == nil {
-		return clock{}, r.unexpected()
+	c, s, half, err := r.clockAt(what)
+	if err != nil {
+		return clock{}, false, err
 	}
-	start := r.pos
-	r.pos++
-	half := r.takeAny("am", "pm")
-	c, ok := parseClock(m, half)
-	if !ok || half == "" && m[4] == "" {
-		s := r.since(start)
-		return clock{}, oneError(r.text, s, ErrTimeInvalid, "%q is not %s", r.at(s), what)
+	r.noteHalf(c, s, half)
+	if r.half && r.bare.n > 0 {
+		return clock{}, false, r.bareError(r.bare)
 	}
-	return c, nil
+	return c, half, nil
 }
 
 // atParts reads what follows "at" in a time in parts. It reports true if the

@@ -468,7 +468,6 @@ var clockPattern = regexp.MustCompile(`^(\d{1,2})(?::(\d\d)(?::(\d\d))?)?(am|pm)
 
 // time reads a time, such as "9:30 am", "17:30" or "noon".
 func (r *reader) time() (bool, error) {
-	start := r.pos
 	switch w := r.next(0); {
 	case r.take("noon"):
 		r.clocks = append(r.clocks, clock{hour: 12})
@@ -479,24 +478,45 @@ func (r *reader) time() (bool, error) {
 	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w):
 		return false, nil
 	}
+	c, s, half, err := r.clockAt("a time")
+	if err != nil {
+		return false, err
+	}
+	r.noteHalf(c, s, half)
+	r.clocks = append(r.clocks, c)
+	return true, nil
+}
+
+// clockAt reads the clock time at the next word, and "am" or "pm" behind it,
+// and returns the time, its words and whether it has "am" or "pm". what names
+// it in the error for one that is not a time. A time with neither minutes nor
+// "am" or "pm", "9", could be one of two.
+func (r *reader) clockAt(what string) (clock, span, bool, error) {
+	start := r.pos
 	m := clockPattern.FindStringSubmatch(r.next(0))
 	r.pos++
 	half := r.takeAny("am", "pm")
 	s := r.since(start)
 	c, ok := parseClock(m, half)
-	if !ok {
-		return false, oneError(r.text, s, ErrTimeInvalid, "%q is not a time", r.at(s))
-	}
 	switch {
-	case m[4] != "" || half != "":
+	case !ok:
+		return clock{}, s, false, oneError(r.text, s, ErrTimeInvalid, "%q is not %s", r.at(s), what)
+	case m[4] == "" && half == "" && m[2] == "":
+		return clock{}, s, false, r.bareError(s)
+	}
+	return c, s, m[4] != "" || half != "", nil
+}
+
+// noteHalf notes whether the time c at s has "am" or "pm", and the first time
+// without them that could be in the morning or in the evening, "5:00". Beside
+// a time with "am" or "pm", such a time is one of two.
+func (r *reader) noteHalf(c clock, s span, half bool) {
+	switch {
+	case half:
 		r.half = true
-	case m[2] == "":
-		return false, r.bareError(s)
 	case c.hour >= 1 && c.hour <= 12 && r.bare.n == 0:
 		r.bare = s
 	}
-	r.clocks = append(r.clocks, c)
-	return true, nil
 }
 
 // bareError returns the error for a time, at s, that could be one of two.

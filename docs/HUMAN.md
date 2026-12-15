@@ -213,6 +213,12 @@ ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am a
 5 pm thru 11:59 pm on Monday". A range from an hour to the same hour, "from 9 am
 thru 9 am", is that one hour.
 
+The clock times of ranges, steps and single runs are written as after "at":
+"every minute from 9:00 thru 17:59" is `* 9-17 * * *`. As after "at", a time
+such as "9:00" beside one with "am" or "pm" could be one of two, and is an error:
+"every minute from 9:00 thru 5:59 pm". An hour by name has "am" or "pm": "the 5 pm
+hour", not "the 17:00 hour".
+
 An ellipsis carries on the step of the values in front of it up to the last
 value: "at minutes 0, 7, 14, … 56" is every 7 minutes. The values in front of it
 have to rise evenly, and the last value has to be on the step, or the list is an
@@ -331,11 +337,11 @@ hourjoin: "past" "the" "hour" | "in" "every" "hour" [hourfrom] | "during" hours 
         | "from" list{crange}                  // when it runs every minute
 hours:    (hour ["and" hour] | "the" "hours" "of" list{ampm}) ["in" "every" "day"]   // three or more after "of"
 hour:     "the" ampm "hour"                    // ampm on the hour
-hourfrom: "from" list{crange} ["and" "at" ampm | "and" ["during"] hour]   // "during" after "in every hour"
-crange:   ampm thru ampm
-step:     "every" INT "hours" ("starting" "at" ampm | "at" ampm "and" "from" list{crange}
-                              | "from" list{crange} ["and" "at" ampm]) ["in" "every" "day"] [note]
-        | "every" "hour" "from" list{crange} ["and" "at" ampm] ["in" "every" "day"] [note]
+hourfrom: "from" list{crange} ["and" "at" clock | "and" ["during"] hour]   // "during" after "in every hour"
+crange:   clock thru clock
+step:     "every" INT "hours" ("starting" "at" clock | "at" clock "and" "from" list{crange}
+                              | "from" list{crange} ["and" "at" clock]) ["in" "every" "day"] [note]
+        | "every" "hour" "from" list{crange} ["and" "at" clock] ["in" "every" "day"] [note]
 hourstep: "every" INT "hours" ("starting" "with" hour | "during" hour "and" "from" list{hour thru hour}
                               | "from" list{hour thru hour} ["and" "during" hour]) ["in" "every" "day"]
 span:     "from" list{crange} ["every" "day"] "," inner "past" "each" "hour" [note]
