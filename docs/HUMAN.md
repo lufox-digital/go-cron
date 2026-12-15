@@ -210,8 +210,11 @@ names no day or month. Beside a day or a month, a range of hours past midnight i
 an error: a cron spec runs the hours after midnight on the days it names, so
 "every minute from 5 pm thru 9:59 am on Monday" could be Monday night or the two
 ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am and
-5 pm thru 11:59 pm on Monday". A range from an hour to the same hour, "from 9 am
-thru 9 am", is that one hour.
+5 pm thru 11:59 pm on Monday". After "every hour" and in an hour step, a range
+from an hour to the same hour is that one hour: "at the top of every hour from 9
+am thru 9 am" and "every 2 hours from 9 am thru 9 am" run at 9 am. After "every
+minute", the range of one hour ends at its last run: "every minute from 9 am thru
+9:59 am".
 
 The clock times of ranges, steps and single runs are written as after "at":
 "every minute from 9:00 thru 17:59" is `* 9-17 * * *`. As after "at", a time
@@ -226,17 +229,19 @@ error, as in "at minutes 0, 7, 15, … 56". Three dots, "...", are read as "…"
 
 A note in parentheses, such as "(every 7 minutes, starting over each hour)", has
 to match the list it is about: "at minutes 0, 15, 30, and 45 past the hour (every
-7 minutes)" is an error. The note can come right after the time, or after a day
-or a zone that follows it: "at minutes 0, 15, 30, and 45 past the hour UTC (every
+7 minutes)" is an error. The note can come right after the time, or after the
+clauses that follow it: "at minutes 0, 15, 30, and 45 past the hour UTC (every
 15 minutes)". Only a time like the ones in the table above takes a note: "at 9 am
 (every 7 minutes)" is an error.
 
 The ends of a range are the first and the last run in their hours: "every minute
-from 9 am thru 5:59 pm", "at the top of every hour from 9 am thru 5 pm". A range
-whose end is not a run, as in "every minute from 9 am thru 5:30 pm", has no cron
-spec, because a cron spec runs at each of its minutes in each of its hours. The
-same goes for a single run beside a range at another minute or second: "at 12:15
-am and at 30 minutes past every hour from 6 pm thru 11 pm" needs two schedules.
+from 9 am thru 5:59 pm", "at the top of every hour from 9 am thru 5 pm". When
+the seconds are named within every minute, an end can leave them out: "at
+seconds 0 and 30 within every minute from 9 am thru 5:59 pm". A range whose end
+is not a run, as in "every minute from 9 am thru 5:30 pm", has no cron spec,
+because a cron spec runs at each of its minutes in each of its hours. The same
+goes for a single run beside a range at another minute or second: "at 12:15 am
+and at 30 minutes past every hour from 6 pm thru 11 pm" needs two schedules.
 
 A repeat or a list of times takes no range of hours: "every 15 minutes from 9 am
 to 5 pm" and "at 9 am from 9 am thru 5 pm" are errors. Name the minutes instead,
@@ -334,7 +339,7 @@ tophours: "the" "hour" | "every" "hour" [hourfrom] | hours | hourstep
         | hour "and" "every" "hour" "from" list{crange}
 hourjoin: "past" "the" "hour" | "in" "every" "hour" [hourfrom] | "during" hours | hourstep
         | "during" hour "and" "in" "every" "hour" "from" list{crange}
-        | "from" list{crange}                  // when it runs every minute
+        | "from" list{crange}                  // when the minutes are every minute
 hours:    (hour ["and" hour] | "the" "hours" "of" list{ampm}) ["in" "every" "day"]   // three or more after "of"
 hour:     "the" ampm "hour"                    // ampm on the hour
 hourfrom: "from" list{crange} ["and" "at" clock | "and" ["during"] hour]   // "during" after "in every hour"
@@ -344,7 +349,8 @@ step:     "every" INT "hours" ("starting" "at" clock | "at" clock "and" "from" l
         | "every" "hour" "from" list{crange} ["and" "at" clock] ["in" "every" "day"] [note]
 hourstep: "every" INT "hours" ("starting" "with" hour | "during" hour "and" "from" list{hour thru hour}
                               | "from" list{hour thru hour} ["and" "during" hour]) ["in" "every" "day"]
-span:     "from" list{crange} ["every" "day"] "," inner "past" "each" "hour" [note]
+span:     "from" list{crange} ["every" "day"] "," spanparts "past" "each" "hour" [note]
+spanparts: secs within | "at" "minutes" values | "every" "second" ("for" minutes | within)   // not "every minute"
 values:   list{INT [thru INT]} | INT ("," INT)+ "," "…" INT     // "..." for "…"
 note:     "(" ival [(";" ival)+] ")"
 ival:     "every" [INT] ("second" | "minute" | "hour") ["," "starting" "over" "each" unit]   // or with an s
