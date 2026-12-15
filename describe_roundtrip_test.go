@@ -5,6 +5,10 @@ package cron_test
 
 import (
 	"errors"
+	"fmt"
+	"math/rand/v2"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -353,5 +357,107 @@ func TestDescribeRoundTrip(t *testing.T) {
 		case !exempt && err != nil:
 			t.Errorf("%q (%s) does not read back as its spec: %v", g.Want, g.Spec, err)
 		}
+	}
+}
+
+// randomTimeItem returns one item of a field over 0 thru hi: a value, a
+// range, a wrapped range or a step.
+func randomTimeItem(r *rand.Rand, hi int) string {
+	a, b := r.IntN(hi+1), r.IntN(hi+1)
+	lo, top := min(a, b), max(a, b)
+	switch k := r.IntN(6); {
+	case k < 2:
+		return strconv.Itoa(a)
+	case k == 2:
+		return fmt.Sprintf("%d-%d", lo, top)
+	case k == 3:
+		return fmt.Sprintf("%d-%d", top, lo)
+	case k == 4:
+		return fmt.Sprintf("*/%d", 2+r.IntN(hi/2))
+	case top-lo < 2: // too short for a step
+		return strconv.Itoa(a)
+	default:
+		return fmt.Sprintf("%d-%d/%d", lo, top, 2+r.IntN(min(6, top-lo-1)))
+	}
+}
+
+// randomTimeField returns a field over 0 thru hi: *, one item, or a list of
+// two or three items.
+func randomTimeField(r *rand.Rand, hi int) string {
+	n := r.IntN(4)
+	if n == 0 {
+		return "*"
+	}
+	if n == 1 {
+		return randomTimeItem(r, hi)
+	}
+	items := make([]string, n)
+	for i := range items {
+		items[i] = randomTimeItem(r, hi)
+	}
+	return strings.Join(items, ",")
+}
+
+// timeBits is the second, minute and hour fields of a schedule as one value
+// to compare, without the bit that marks a field written as *.
+func timeBits(s cron.Schedule) ([3]uint64, bool) {
+	spec, ok := s.(*cron.SpecSchedule)
+	if !ok {
+		return [3]uint64{}, false
+	}
+	const sixty, day = 1<<60 - 1, 1<<24 - 1
+	return [3]uint64{spec.Second & sixty, spec.Minute & sixty, spec.Hour & day}, true
+}
+
+// readsBackTimes reports whether the description of spec, which p parses,
+// reads back as a schedule with the same seconds, minutes and hours, or
+// errSkipped for a description no reader takes.
+func readsBackTimes(t *testing.T, p cron.Parser, spec string) (string, error) {
+	t.Helper()
+	want, err := p.Parse(spec)
+	if err != nil {
+		t.Fatalf("parse %q: %v", spec, err)
+	}
+	desc, err := p.DescribeSpec(spec)
+	if err != nil {
+		t.Fatalf("DescribeSpec(%q): %v", spec, err)
+	}
+	if desc == "never runs" || strings.HasPrefix(desc, "second ") {
+		return desc, errSkipped
+	}
+	got, err := human.New(p).Parse("@lang-en " + desc)
+	if err != nil {
+		return desc, err
+	}
+	gotBits, ok := timeBits(got)
+	wantBits, _ := timeBits(want)
+	if !ok || gotBits != wantBits || !sameRuns(t, want, got) {
+		return desc, errOtherRuns
+	}
+	return desc, nil
+}
+
+var errSkipped = errors.New("never runs or given field by field")
+
+// TestDescribeRoundTripTimes reads back the descriptions of random specs over
+// the second, minute and hour fields, with every day.
+func TestDescribeRoundTripTimes(t *testing.T) {
+	const n, seed = 2000, 299
+	p := cron.NewParser(cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+	r := rand.New(rand.NewPCG(seed, seed)) // fixed seed: the same specs on every run
+	skipped := 0
+	for range n {
+		spec := randomTimeField(r, 59) + " " + randomTimeField(r, 59) + " " + randomTimeField(r, 23) + " * * *"
+		desc, err := readsBackTimes(t, p, spec)
+		switch {
+		case errors.Is(err, errSkipped):
+			skipped++
+		case err != nil:
+			t.Errorf("%q (%s) does not read back as its spec: %v", desc, spec, err)
+		}
+	}
+	t.Logf("%d of %d random specs skipped (%.1f%%)", skipped, n, 100*float64(skipped)/n)
+	if skipped*20 > n {
+		t.Errorf("%d of %d random specs skipped, want at most 5%%", skipped, n)
 	}
 }
