@@ -475,6 +475,11 @@ func TestShortMonthErrors(t *testing.T) {
 		{"on the 31st; at noon", human.ErrMisplacedWord, ";"},
 		{"on the 31st;", human.ErrMisplacedWord, ";"},
 		{only31 + "the 31st runs", human.ErrMissingWord, "runs"},
+		{only31 + "the 31st and", human.ErrMissingWord, "and"},
+		{only31 + "the 32nd runs only in months that have one", cron.ErrOutOfRange, "32nd"},
+		{before30 + "31 days before the last day runs only in months of 32 days", cron.ErrOutOfRange, "31"},
+		{before30 + "it runs only in years of 31 days", human.ErrMisplacedWord, "years"},
+		{before30 + "it runs only in months of 31", human.ErrMissingWord, "31"},
 		{before30 + "it runs only in months of", human.ErrMissingWord, "of"},
 		{only31 + "the 31st runs only in months that have one at noon; the 31st runs only in months that have one", human.ErrMisplacedWord, "; the 31st runs only in months that have one"},
 	})
