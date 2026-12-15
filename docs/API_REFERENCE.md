@@ -51,6 +51,7 @@
 - [Functions](#functions)
 - [Constants](#constants)
 - [Errors](#errors)
+- [Package human](#package-human)
 
 ---
 
@@ -1752,7 +1753,7 @@ type NamedParser interface {
 }
 ```
 
-NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for a spec with an `H` expression of a job with a name, so that the parser can use the name as the hash key, as the built-in `Parser` does. The method name is one `Parser` does not have, so a wrapper that embeds `Parser` does not provide it by accident.
+NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for a spec with an `H` expression of a job with a name, so that the parser can use the name as the hash key, as the built-in `Parser` does. The method name is one `Parser` does not have, so a wrapper that embeds `Parser` does not provide it by accident. The parser of package `human` implements it.
 
 `Cron` calls ParseNamed for a named job whose spec has a word that starts with `H`, which can be more than the `H` expressions, and from `ValidateSpec` with the stand-in name `"validate"`. So ParseNamed has to accept every spec that Parse accepts, and not rely on the name belonging to a job. A wrapper of a NamedParser that changes Parse has to change ParseNamed too, or `Cron` calls the inner one.
 
@@ -3585,6 +3586,48 @@ var ErrEmptyWorkflow = errors.New("cron: workflow has no steps")
 ```
 
 Returned by `AddWorkflow` when the workflow has no steps.
+
+---
+
+## Package human
+
+```go
+import "github.com/netresearch/go-cron/human"
+```
+
+Package human reads schedules in English beside cron specs. [HUMAN.md](HUMAN.md) has what can be written, and the kinds of error.
+
+### func New
+
+```go
+func New(p cron.Parser) Parser
+```
+
+New returns a parser that reads schedules in English, after `@lang-en`, and everything else as p does. English without the mark is not recognized: it gets p's error. New also uses p for the cron specs that English stands for, so p's options apply to them: "last day of the month" needs `cron.DomL`, for example, which `cron.FullParser` has and `cron.StandardParser` doesn't.
+
+### func (Parser) Parse
+
+```go
+func (p Parser) Parse(text string) (cron.Schedule, error)
+```
+
+Parse returns the schedule that text stands for: in English if it starts with `@lang-en`, after white space, and as the wrapped parser reads it otherwise. A time zone comes after the mark. An error for a text in English is a `*cron.ParseErrors`.
+
+### func (Parser) ParseNamed
+
+```go
+func (p Parser) ParseNamed(text, name string) (cron.Schedule, error)
+```
+
+ParseNamed is Parse for the job called name, which is the hash key of an `H` expression in a cron spec.
+
+### func (Parser) Spec
+
+```go
+func (p Parser) Spec(text string) (string, error)
+```
+
+Spec returns the cron spec that text stands for, such as `"0 18 * * 1-5"` for "@lang-en weekdays at 6pm". It returns a cron spec as it is, if the wrapped parser accepts it; a spec with `H` needs a parser with a hash key. "@lang-en every 2 days at 9 am" has no cron spec, which is an error.
 
 ---
 

@@ -44,6 +44,7 @@ An Architecture Decision Record captures a significant decision made about the a
 | [ADR-026](ADR-026-aligned-intervals.md) | Aligned Intervals | Accepted | 2026-10 |
 | [ADR-027](ADR-027-fall-back-by-rhythm.md) | DST Fall-Back by Rhythm | Accepted | 2026-10 |
 | [ADR-028](ADR-028-entry-name-as-hash-key.md) | Entry Name as Hash Key | Accepted, amended 2026-12 | 2026-11 |
+| [ADR-029](ADR-029-english-schedules.md) | English Schedules | Accepted | 2026-12 |
 
 ## ADR Template
 

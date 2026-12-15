@@ -22,6 +22,7 @@ Welcome to the go-cron documentation. This guide helps you find the right docume
 | [MIGRATION.md](MIGRATION.md) | Step-by-step migration from robfig/cron |
 | [CRON_SPEC_MIGRATION.md](CRON_SPEC_MIGRATION.md) | Cron specs from other schedulers, rewritten for go-cron |
 | [FAQ.md](FAQ.md) | Frequently asked questions |
+| [HUMAN.md](HUMAN.md) | Schedules in English, such as "@lang-en weekdays at 6pm" |
 | [DST_HANDLING.md](DST_HANDLING.md) | How daylight saving time transitions are handled |
 
 ### Integration Guides

@@ -1,0 +1,176 @@
+// Copyright (c) 2025-2026 Lufox Digital GmbH
+// SPDX-License-Identifier: MIT.
+
+package human_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	cron "github.com/netresearch/go-cron"
+	"github.com/netresearch/go-cron/human"
+)
+
+func TestErrors(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		text string
+		kind cron.ParseKindError
+		want string
+	}{
+		{"evry 5 minutes", human.ErrUnknownWord, `"evry" is not a word for a schedule, did you mean "every"?`},
+		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
+		{"at 9:30 am at noon", human.ErrMisplacedWord, `"at noon" is a second time`},
+		{"from Unix epoch daily", human.ErrMisplacedWord, `"from" does not fit here`},
+		{"starting over each", human.ErrMissingWord, `something is missing after "each"`},
+		{"daily thru", human.ErrMisplacedWord, `"thru" does not fit here`},
+		{"at 9 am every 5 minutes", human.ErrMisplacedWord, `"at 9 am" does not go with "every 5 minutes"`},
+		{"every", human.ErrMissingWord, `something is missing after "every"`},
+		{"daily at 25:00", human.ErrTimeInvalid, `"25:00" is not a time`},
+		{"daily at 9", human.ErrTimeInvalid, `"9" could be in the morning or in the evening, write "9 am" or "9 pm"`},
+		{"every 7 minutes", human.ErrUneven, `"every 7 minutes" does not come out even in an hour, write ` +
+			`"every 7 minutes, starting over each hour", "every 7 minutes from Unix epoch" or "every 7 minutes from when scheduling started"`},
+		{"every 5 months", human.ErrUneven, `"every 5 months" does not come out even in a year, write "every 5 months, starting over each year"`},
+		{"at 9 am and 5:30 pm", human.ErrNoCronForm, `"9 am and 5:30 pm" needs more than one schedule, because the minutes differ`},
+		{"at 9:00:30 am and 5:00:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:00:45 pm" needs more than one schedule, because the seconds differ`},
+		{"at 9:00:30 am and 5:30:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:30:45 pm" needs more than one schedule, because the minutes and seconds differ`},
+		{"daily New York time, 5 hours behind Nowhere time", cron.ErrTimeZoneUnknown, `unknown time zone "Nowhere"`},
+		{"at 9:00:30 am", cron.ErrOptionRequired, `"at 9:00:30 am" needs the parse option Second or SecondOptional`},
+		{"on the 32nd", cron.ErrOutOfRange, `day of the month: 32nd is out of range, valid values are 1 through 31`},
+		{"every 0 minutes", cron.ErrStepNotPositive, `step 0 is too small, the minimum is 1`},
+		{"daily in America/New_Yrok", cron.ErrTimeZoneUnknown, `unknown time zone "America/New_Yrok"`},
+		{"last day of month", cron.ErrOptionRequired, `day of the month: "last day" needs the parse option DomL`},
+		{"on the 1st and the last weekday", cron.ErrOptionRequired, `day of the month: "last weekday" needs the parse option DomW`},
+		{"on the third Friday", cron.ErrOptionRequired, `day of the week: "third Friday" needs the parse option DowNth`},
+	} {
+		text := en(tt.text)
+		h := human.New(cron.StandardParser())
+		_, err := h.Parse(text)
+		if !errors.Is(err, tt.kind) {
+			t.Errorf("%q: got %v, want the kind %s", tt.text, err, tt.kind)
+			continue
+		}
+		e := parseError(t, text, err)
+		if got := e.Message(); got != tt.want {
+			t.Errorf("%q:\n got %s\nwant %s", tt.text, got, tt.want)
+		}
+		if e.Spec != text || text[e.Offset:e.Offset+e.Len] != e.Got {
+			t.Errorf("%q: the words %q are not at %d in %q", tt.text, e.Got, e.Offset, e.Spec)
+		}
+		if _, specErr := h.Spec(text); specErr == nil || specErr.Error() != err.Error() {
+			t.Errorf("%q: Spec gives the error %v", tt.text, specErr)
+		}
+	}
+}
+
+// TestParserRejects verifies the error for a spec that the wrapped parser
+// rejects: it is about the text.
+func TestParserRejects(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		parser  cron.Parser
+		text    string
+		kind    cron.ParseKindError
+		options []string
+		want    string
+	}{
+		{
+			cron.StandardParser().WithMinEveryInterval(time.Hour), "every 7 minutes from Unix epoch",
+			cron.ErrIntervalTooShort, nil, `every 7 minutes is shorter than the minimum, 1h0m0s`,
+		},
+		{
+			cron.MustNewParser(standardFields), "every 2 days",
+			cron.ErrOptionRequired,
+			[]string{"Descriptor"},
+			`"every 2 days" needs the parse option Descriptor`,
+		},
+		{
+			cron.MustNewParser(standardFields | cron.StrictDays), "on the 31st in February",
+			cron.ErrNeverOccurs, nil, `day of the month: "31st" matches no day when the month is "February"`,
+		},
+		{
+			cron.MustNewParser(standardFields | cron.StrictDays), "at noon on the 30th and 31st in Feb",
+			cron.ErrNeverOccurs, nil, `day of the month: "30th and 31st" matches no day when the month is "Feb"`,
+		},
+	} {
+		text := en(tt.text)
+		_, err := human.New(tt.parser).Parse(text)
+		if !errors.Is(err, tt.kind) {
+			t.Errorf("%q: got %v, want the kind %s", tt.text, err, tt.kind)
+			continue
+		}
+		e := parseError(t, text, err)
+		if got := e.Message(); got != tt.want {
+			t.Errorf("%q:\n got %s\nwant %s", tt.text, got, tt.want)
+		}
+		if !slices.Equal(e.Options, tt.options) || text[e.Offset:e.Offset+e.Len] != e.Got {
+			t.Errorf("%q: %+v", tt.text, e)
+		}
+	}
+}
+
+func TestSuggestions(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"evry 5 minutes":    "every",
+		"every Mnday":       "Monday",
+		"at Mnday":          "", // "at Monday" is no better
+		"every Mondya":      "Monday",
+		"every 5 minuets":   "minutes",
+		"every 5 mniutes":   "minutes",
+		"daily in Jannuary": "January",
+		"daily in Juny":     "", // June or July
+		"dayly":             "daily",
+		"every 30 secnds":   "seconds",
+		"the secnd Friday":  "second",
+		"every xyzzy":       "",
+		"on the":            "",
+		"daily on abc":      "",
+	} {
+		_, err := human.New(cron.StandardParser()).Parse(en(text))
+		if got := parseError(t, text, err).Suggestion; got != want {
+			t.Errorf("%q: got the suggestion %q, want %q", text, got, want)
+		}
+	}
+}
+
+// TestSuggestionWithinLimit verifies that no suggestion makes the text longer
+// than cron.MaxSpecLength.
+func TestSuggestionWithinLimit(t *testing.T) {
+	t.Parallel()
+	text := en("evry day")
+	for _, tt := range []struct {
+		pad  int
+		want string
+	}{
+		{cron.MaxSpecLength - len(text) - 1, "every"}, // the suggestion fills it
+		{cron.MaxSpecLength - len(text), ""},          // one byte too long
+	} {
+		padded := text + strings.Repeat(" ", tt.pad)
+		_, err := human.New(cron.StandardParser()).Parse(padded)
+		if got := parseError(t, padded, err).Suggestion; got != tt.want {
+			t.Errorf("%d bytes: got the suggestion %q, want %q", len(padded), got, tt.want)
+		}
+	}
+}
+
+// TestLanguageMessages verifies the text of the errors about the mark.
+func TestLanguageMessages(t *testing.T) {
+	t.Parallel()
+	h := human.New(cron.StandardParser())
+	for text, want := range map[string]string{
+		"@lang-fr daily":        `language "fr" is not supported`,
+		"@lang-endaily":         `"endaily" is not a language code, which has 2 or 3 letters`,
+		"@lang- daily":          `the language code is missing after "@lang-"`,
+		"@LANG-EN daily":        `"@LANG-EN" has to be in lower case, did you mean "@lang-en"?`,
+		"TZ=UTC @lang-en daily": `"TZ=UTC" comes after "@lang-en"`,
+	} {
+		_, err := h.Parse(text)
+		if got := parseError(t, text, err).Message(); got != want {
+			t.Errorf("%q:\n got %s\nwant %s", text, got, want)
+		}
+	}
+}

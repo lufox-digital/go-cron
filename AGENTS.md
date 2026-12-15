@@ -66,6 +66,7 @@ Cron spec parser and job scheduler for Go (successor to robfig/cron).
 | [ADR-026](docs/adr/ADR-026-aligned-intervals.md) | Aligned Intervals | `@every_aligned` fires on the epoch grid, `@every_start` from start; `AlignEvery` sets plain `@every`; intervals skip the DST fall-back guard |
 | [ADR-027](docs/adr/ADR-027-fall-back-by-rhythm.md) | Fall-Back by Rhythm | In a repeated fall-back hour, specs that run hourly or more often keep their rhythm; fixed times run once (supersedes the fall-back part of ADR-016) |
 | [ADR-028](docs/adr/ADR-028-entry-name-as-hash-key.md) | Entry Name as Hash Key | A named job on the built-in `Parser` uses its name as the `H` key, then the parser's key; a custom parser gets the name through the optional `NamedParser` |
+| [ADR-029](docs/adr/ADR-029-english-schedules.md) | English Schedules | Package `human` translates English to a cron spec for the built-in `Parser`; `NamedParser` gives a custom parser the job's name |
 
 When proposing changes that conflict with an ADR, you MUST:
 1. Read the full ADR including alternatives considered
@@ -151,6 +152,7 @@ import (
 | `retry.go` | `RetryWithBackoff`, `RetryOnError`, `CircuitBreaker` wrappers |
 | `validate.go` | `ValidateSpec`, `ValidateSpecWith`, `AnalyzeSpec` for expression validation |
 | `describe.go` | `DescribeSpec` English descriptions of specs (see `docs/DESCRIBE.md`) |
+| `human/` | Package `human`: a parser for schedules in English (see `docs/HUMAN.md`) |
 | `introspect.go` | Schedule introspection: `Bounds()`, `Fields()`, `Matches()` |
 | `observability.go` | `ObservabilityHooks` for metrics integration |
 | `logger.go` | Logger interface compatible with go-logr/logr |
@@ -212,12 +214,13 @@ than chasing it.
 | `docs/CRON_SPEC_MIGRATION.md` | Moving cron specs from other schedulers |
 | `docs/API_REFERENCE.md` | Public API documentation |
 | `docs/DST_HANDLING.md` | Daylight saving time behavior |
+| `docs/HUMAN.md` | Schedules in English: what can be written, and its grammar (EBNF) |
 | `docs/DESCRIBE.md` | `DescribeSpec` wording, grammar (EBNF), reader-trial method |
 | `docs/TESTING_GUIDE.md` | Testing strategies and FakeClock usage |
 | `docs/OPERATIONS.md` | Production deployment, shutdown, monitoring |
 | `docs/TROUBLESHOOTING.md` | Common issues and debugging techniques |
 | `docs/PROJECT_INDEX.md` | Complete project file index |
-| `docs/adr/` | Architecture Decision Records (29 ADRs) |
+| `docs/adr/` | Architecture Decision Records (30 ADRs) |
 
 ## Releasing
 

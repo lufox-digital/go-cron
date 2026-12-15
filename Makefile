@@ -41,9 +41,10 @@ test-coverage:
 # Run fuzz tests (short duration for local dev)
 test-fuzz:
 	@echo "==> Running fuzz tests (30s each)..."
-	@go test -fuzz=FuzzParseStandard -fuzztime=30s ./...
-	@go test -fuzz=FuzzScheduleNext -fuzztime=30s ./...
-	@go test -fuzz=FuzzDescribeSpec -fuzztime=30s ./...
+	@go test -fuzz=FuzzParseStandard -fuzztime=30s .
+	@go test -fuzz=FuzzScheduleNext -fuzztime=30s .
+	@go test -fuzz=FuzzDescribeSpec -fuzztime=30s .
+	@go test -fuzz=FuzzParse -fuzztime=30s ./human
 
 # Run benchmarks
 benchmark:

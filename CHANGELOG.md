@@ -46,6 +46,12 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
 - A parse error suggests a correction for a misspelled descriptor, an interval
   in words, and a month or weekday written out: `unknown descriptor "@dayly",
   did you mean "@daily"?`. `ParseError.Suggestion` has it on its own (#298)
+- The package `human` reads schedules in English beside cron specs:
+  `cron.New(cron.WithParser(human.New(cron.FullParser())))` accepts "@lang-en
+  weekdays at 6pm" and "@lang-en every 5 minutes"; a text without a `@lang-` mark
+  is read as a cron spec. The mark takes a language code: a code other than `en`
+  is the error `human.ErrLanguageUnsupported`. What it reads: `docs/HUMAN.md`;
+  ADR-029 records the decision (#299)
 - `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
   a job's name as the hash key for `H` (#299)
 

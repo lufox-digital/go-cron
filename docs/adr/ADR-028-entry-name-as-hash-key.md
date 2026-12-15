@@ -59,7 +59,8 @@ and `TestNamedParserUpdates` in `named_parser_test.go`.
 
 ## Amendment (2026-12)
 
-For the English schedules of #299, a custom parser needs the job's name too.
+For the English schedules of #299 ([ADR-029](ADR-029-english-schedules.md)), a
+custom parser needs the job's name too.
 The rules above change as follows; the reasons for them still apply.
 
 1. Rule 1 reads: the entry's name, if it has one and the parser is the built-in
