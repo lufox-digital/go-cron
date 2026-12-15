@@ -312,6 +312,11 @@ func TestTimeRanges(t *testing.T) {
 		{"every minute from noon thru 0:59", "* 0,12-23 * * *"},
 		{"every minute from noon thru 5:59 pm", "* 12-17 * * *"},
 		{"every minute from noon thru 17:59", "* 12-17 * * *"},
+		// a list of ranges in order, or with a time only a 24-hour clock has
+		{"every minute from 1:00 thru 5:59 and 9:00 thru 11:59", "* 1-5,9-11 * * *"},
+		{"every minute from 9:00 thru 11:59 and 13:00 thru 17:59", "* 9-11,13-17 * * *"},
+		{"every minute from 9:00 thru 17:59 and 1:00 thru 5:59", "* 1-5,9-17 * * *"},
+		{"every minute from 9:00 thru 11:59 and 1:00 thru 17:59", "* 1-17 * * *"},
 		// hand-written variants
 		{"at the top of every hour from 9 am thru 5 pm", "0 9-17 * * *"},
 		{"at the top of every hour from 9 am through 5 pm every day", "0 9-17 * * *"},
@@ -389,6 +394,10 @@ func TestTimeRangeErrors(t *testing.T) {
 		// past midnight from noon, to an end that could be one of two
 		{"every minute from noon thru 5:59", human.ErrTimeInvalid, "5:59"},
 		{"at the top of every hour from noon thru 5:00", human.ErrTimeInvalid, "5:00"},
+		// a start before the one in front of it, which could be in the evening
+		{"every minute from 9:00 thru 11:59 and 1:00 thru 5:59", human.ErrTimeInvalid, "1:00"},
+		{"every minute from noon thru 12:59 and 1:00 thru 5:59", human.ErrTimeInvalid, "1:00"},
+		{"at the top of every hour from 9:00 thru 11:00 and 1:00 thru 5:00", human.ErrTimeInvalid, "1:00"},
 		{"at the top of every hour from 1 pm thru 5 pm and at 9:00", human.ErrTimeInvalid, "9:00"},
 		{"at 9:00 and at the top of every hour from 1 pm thru 5 pm", human.ErrTimeInvalid, "9:00"},
 		{"every minute from 9 am to", human.ErrMissingWord, "to"},
@@ -540,6 +549,7 @@ func TestTimeHourStepErrors(t *testing.T) {
 		{"every 2 hours from 9:00 thru 5:00", human.ErrTimeInvalid, "9:00"},
 		{"every hour from 9:00 thru 5:00", human.ErrTimeInvalid, "9:00"},
 		{"every 2 hours from noon thru 4:00", human.ErrTimeInvalid, "4:00"},
+		{"every 2 hours from 9:00 thru 11:00 and 1:00 thru 5:00", human.ErrTimeInvalid, "1:00"},
 		{"every 2 hours starting at 9", human.ErrTimeInvalid, "9"},
 		{"every 2 hours at 9:00 and from 1 pm thru 5 pm", human.ErrTimeInvalid, "9:00"},
 		{"every 2 hours from 9 am thur 5 pm", human.ErrUnknownWord, "thur"},

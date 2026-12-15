@@ -182,6 +182,8 @@ func (r *reader) span() error {
 type clockSpan struct {
 	lo, hi clock
 	at     span
+	bare   span // the words of lo, if it could be in the morning or in the evening
+	full   bool // whether lo or hi is a time that only a 24-hour clock has, "22:00"
 }
 
 // wraps reports whether cs runs past midnight.
@@ -207,16 +209,27 @@ func (r *reader) clockTime() (clock, error) { return r.clockOf("a time") }
 
 // rangesOf reads a list of ranges, each from where isEnd finds an end, whose
 // ends end reads: "9 am thru 5 pm and 8 pm thru 11 pm". The list stops before
-// an "and" that no range follows.
+// an "and" that no range follows. A start that could be in the morning or in
+// the evening is an error when it comes before the start in front of it, "9:00
+// thru 11:59 and 1:00 thru 5:59", unless a time up to the end of its range is
+// one that only a 24-hour clock has.
 func (r *reader) rangesOf(isEnd func(n int) bool, end func() (clock, error)) ([]clockSpan, error) {
 	var ranges []clockSpan
+	full := false
 	err := r.list(func() (bool, error) {
 		if !isEnd(0) {
 			return false, nil
 		}
 		cs, err := r.rangeOf(end)
+		if err != nil {
+			return false, err
+		}
+		full = full || cs.full
+		if n := len(ranges); n > 0 && !full && cs.bare.n > 0 && cs.lo.hour < ranges[n-1].lo.hour {
+			return false, r.bareError(cs.bare)
+		}
 		ranges = append(ranges, cs)
-		return err == nil, err
+		return true, nil
 	})
 	return ranges, err
 }
@@ -231,19 +244,19 @@ func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
 	if err != nil {
 		return clockSpan{}, err
 	}
-	bare := r.bareSince(start, lo)
+	cs := clockSpan{lo: lo, bare: r.bareSince(start, lo), full: r.isFull(start, lo)}
 	if !r.takeThru() {
 		return clockSpan{}, r.endError(start)
 	}
 	last := r.pos
-	hi, err := end()
-	if err != nil {
+	if cs.hi, err = end(); err != nil {
 		return clockSpan{}, err
 	}
+	cs.at, cs.full = r.since(start), cs.full || r.isFull(last, cs.hi)
+	bare := cs.bare
 	if bare.n == 0 {
-		bare = r.bareSince(last, hi)
+		bare = r.bareSince(last, cs.hi)
 	}
-	cs := clockSpan{lo, hi, r.since(start)}
 	if bare.n > 0 && cs.wraps() && lo.isTwelve() {
 		return clockSpan{}, r.bareError(bare)
 	}
@@ -258,6 +271,10 @@ func (r *reader) bareSince(start int, c clock) span {
 	}
 	return r.since(start)
 }
+
+// isFull reports whether c, whose words are those from start on, is a time that
+// only a 24-hour clock has: "22:00" or "0:59", but not "midnight".
+func (r *reader) isFull(start int, c clock) bool { return r.isDigits(start) && !c.isTwelve() }
 
 // isDigits reports whether the time just read, from start on, is digits alone,
 // "9:00" or "22:00". clockWord lets none stand in a text with "am" or "pm".

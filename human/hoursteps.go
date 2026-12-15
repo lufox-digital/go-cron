@@ -171,7 +171,7 @@ func (r *reader) onePart(f stepForm, start int) (clockSpan, error) {
 	if err != nil {
 		return clockSpan{}, err
 	}
-	return clockSpan{c, c, r.since(start)}, nil
+	return clockSpan{lo: c, hi: c, at: r.since(start)}, nil
 }
 
 // stepRun returns the minute and second of an hour step on its own, which
