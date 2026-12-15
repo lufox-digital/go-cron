@@ -61,6 +61,7 @@ func TestErrors(t *testing.T) {
 		{"last day of month", cron.ErrOptionRequired, `day of the month: "last day" needs the parse option DomL`},
 		{"on the 1st and the last weekday", cron.ErrOptionRequired, `day of the month: "last weekday" needs the parse option DomW`},
 		{"on the third Friday", cron.ErrOptionRequired, `day of the week: "third Friday" needs the parse option DowNth`},
+		{"on the 1st or on any Monday", cron.ErrOptionRequired, `"or on any Monday" needs the parse option DowOrDom`},
 	} {
 		text := en(tt.text)
 		h := human.New(cron.StandardParser())

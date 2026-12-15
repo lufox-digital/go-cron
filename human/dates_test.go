@@ -4,6 +4,8 @@
 package human_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	cron "github.com/netresearch/go-cron"
@@ -72,5 +74,123 @@ func TestMonthDayErrors(t *testing.T) {
 	_, err := human.New(cron.FullParser()).Parse(text)
 	if e := parseError(t, text, err); e.Min != 1 || e.Max != 30 {
 		t.Errorf("%q: got the limits %d and %d, want 1 and 30", text, e.Min, e.Max)
+	}
+}
+
+// TestWeekDays verifies lists of days of the week, each day or counted ones.
+func TestWeekDays(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		{"on Monday and the third Friday", "0 0 * * 1,5#3"},
+		{"on Monday thru Friday and the second Sunday", "0 0 * * 1-5,0#2"},
+		{"on the third Friday", "0 0 * * 5#3"},
+		{"on the first Monday, the third Monday, and the last Friday of the month", "0 0 * * 1#1,1#3,5#L"},
+		{"at 9 am on Friday thru Friday", "0 9 * * 5-5"},
+	})
+	checkErrors(t, cron.FullParser(), []errorTest{
+		{"on the first Monday and Friday", human.ErrMisplacedWord, "and"}, // the first Friday, or each?
+		{"on any Monday", human.ErrMisplacedWord, "any"},
+		{"on Monday and the third", human.ErrMisplacedWord, "and"},
+		{"on the third Friday and Monday of the month", human.ErrMisplacedWord, "and"},
+		{"on Monday of the month", human.ErrMisplacedWord, "of"},
+	})
+}
+
+// joinedTest is a text with both choices of days, and for each way a parser
+// joins the two day fields the cron spec it stands for, or the kind of error.
+type joinedTest struct{ text, both, either, stepWildcard string }
+
+// joinedTests has the rows of TestJoinedDays.
+var joinedTests = []joinedTest{
+	{"on the 13th of the month when it falls on Friday", "0 0 13 * 5", noCronForm, noCronForm},
+	{"on the last day of the month when it falls on the fourth Monday", "0 0 L * 1#4", noCronForm, noCronForm},
+	{"on the 1st of the month or on any Monday", needsOption, "0 0 1 * 1", "0 0 1 * 1"},
+	{"on the 13th of the month or on any Monday and any last Friday", needsOption, "0 0 13 * 1,5#L", "0 0 13 * 1,5#L"},
+	{"on the weekday nearest the 15th or on any Friday", needsOption, "0 0 15W * 5", "0 0 15W * 5"},
+	{"on the 1st, 3rd, 5th, … 31st of the month when it falls on Monday", "0 0 1-31/2 * 1", noCronForm, "0 0 */2 * 1"},
+	{
+		"on the 1st, 3rd, 5th, … 31st and the last day of the month when it falls on Monday",
+		"0 0 1-31/2,L * 1", noCronForm, "0 0 */2,L * 1",
+	},
+	{
+		"on the 1st of the month when it falls on Sunday, Tuesday, Thursday, Saturday, and the third Friday",
+		"0 0 1 * 0,2,4,6,5#3", noCronForm, "0 0 1 * */2,5#3",
+	},
+	{"on the 1st of the month when it falls on Sunday", "0 0 1 * 0", noCronForm, "0 0 1 * */7"},
+	{"on the 1st, 3rd, 5th, … 31st of the month or on any Monday", needsOption, "0 0 1-31/2 * 1", "0 0 1-31/2 * 1"},
+	// a star step in place of several items, or none that has just these days
+	{"on the last day, 17th, and 1st when it falls on Monday", "0 0 L,17,1 * 1", noCronForm, "0 0 */16,L * 1"},
+	{"on the 1st and 16th when it falls on Monday", "0 0 1,16 * 1", noCronForm, noCronForm},
+	{"on the 2nd, 4th, 6th, … 30th when it falls on Monday", "0 0 2-30/2 * 1", noCronForm, noCronForm},
+	{"on the 13th when it falls on Friday thru Thursday", "0 0 13 * 5-4", noCronForm, "0 0 13 * */1"},
+	{"on the last day when it falls on Saturday thru Sunday", "0 0 L * 6-0", noCronForm, "0 0 L * */6"},
+}
+
+// The kinds of error in joinedTests.
+const (
+	noCronForm  = string(human.ErrNoCronForm)
+	needsOption = string(cron.ErrOptionRequired)
+)
+
+// TestJoinedDays verifies days of the month with days of the week. A parser
+// runs on the days that are in both or in either, so a text that says the
+// other one is an error.
+func TestJoinedDays(t *testing.T) {
+	t.Parallel()
+	for _, tt := range joinedTests {
+		checkJoined(t, 0, tt.text, tt.both)
+		checkJoined(t, cron.DowOrDom, tt.text, tt.either)
+		checkJoined(t, cron.DowOrDom|cron.StepWildcard, tt.text, tt.stepWildcard)
+	}
+}
+
+// checkJoined verifies that text stands for the spec want in a parser with
+// options, or gives the kind of error want at the words of the second choice.
+func checkJoined(t *testing.T, options cron.ParseOption, text, want string) {
+	t.Helper()
+	p := cron.MustNewParser(standardFields | cron.Extended | options)
+	var missing []string
+	switch want {
+	case needsOption:
+		missing = []string{"DowOrDom"}
+	case noCronForm:
+	default:
+		checkSpecs(t, p, []specTest{{text, want}})
+		return
+	}
+	second := text[max(strings.Index(text, "when it falls on"), strings.Index(text, "or on")):]
+	checkErrors(t, p, []errorTest{{text, cron.ParseKindError(want), second}})
+	_, err := human.New(p).Parse(en(text))
+	if e := parseError(t, text, err); !slices.Equal(e.Options, missing) {
+		t.Errorf("%q: got the options %q, want %q", text, e.Options, missing)
+	}
+}
+
+// TestJoinedDaysBesideClauses verifies that a joined choice of days is one
+// clause, with others on either side, and the words that don't fit in it.
+func TestJoinedDaysBesideClauses(t *testing.T) {
+	t.Parallel()
+	p := cron.MustNewParser(standardFields | cron.Extended | cron.DowOrDom)
+	checkSpecs(t, p, []specTest{
+		{"at noon on the 1st or on any Monday thru Friday in June", "0 12 1 6 1-5"},
+		{"3 days before the last day or on the third Friday of the month, at noon", "0 12 L-3 * 5#3"},
+		{"on the 1st or on any third Friday and any Monday", "0 0 1 * 5#3,1"},
+	})
+	checkErrors(t, p, []errorTest{
+		{"on the 1st or 15th", human.ErrMisplacedWord, "or"},
+		{"on the 1st or on any", human.ErrMissingWord, "any"},
+		{"on the 1st or on any weekday", human.ErrMisplacedWord, "weekday"},
+		{"on the 1st or on any the third Friday", human.ErrMisplacedWord, "the"},
+		{"on the 1st when it falls", human.ErrMissingWord, "falls"},
+		{"on the 1st when it falls on any Friday", human.ErrMisplacedWord, "any"},
+		{"on the 1st when it falls on Friday or on any Monday", human.ErrMisplacedWord, "or"},
+		{"on Monday or on any Friday", human.ErrMisplacedWord, "or"},
+		{"on the 1st or on any Monday on Friday", human.ErrMisplacedWord, "on Friday"},
+	})
+	text := en("on the 13th when it falls on Friday")
+	_, err := human.New(p).Parse(text)
+	want := `"when it falls on Friday" has no cron spec for this parser: with DowOrDom, it runs on the days that match either choice`
+	if got := parseError(t, text, err).Message(); got != want {
+		t.Errorf("%q:\n got %s\nwant %s", text, got, want)
 	}
 }

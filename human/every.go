@@ -354,26 +354,36 @@ func (ph *phrase) goesWithRepeat(kind clauseKind) bool {
 	if rep.isInterval() {
 		return false
 	}
-	counted := strings.Contains(ph.dow, "#") // such as the third Friday
+	if kind == clauseDays {
+		return ph.daysGoWithRepeat()
+	}
 	switch rep.unit {
 	case unitDay:
-		if rep.isCountedDays() {
-			return kind == clauseTime && len(ph.clocks) == 1
-		}
-		return kind != clauseDays
+		return !rep.isCountedDays() || kind == clauseTime && len(ph.clocks) == 1
 	case unitWeek:
-		return kind != clauseDays || ph.dow != "" && !counted
+		return true
 	case unitMonth:
-		switch kind {
-		case clauseDays:
-			return ph.dom != "" || counted
-		case clauseMonth:
-			return rep.n == 1 || rep.isYearly()
-		default:
-			return true
-		}
+		return kind != clauseMonth || rep.n == 1 || rep.isYearly()
 	default:
 		return kind != clauseTime
+	}
+}
+
+// daysGoWithRepeat reports whether the choice of days of ph goes with its
+// repeat. "weekly" needs days of every week, and "monthly" and "yearly" need
+// days of the month or counted ones, such as the third Friday. Days of the
+// month that are joined with days of the week are neither.
+func (ph *phrase) daysGoWithRepeat() bool {
+	counted := isCounted(ph.dow)
+	switch ph.repeat.unit {
+	case unitDay:
+		return false
+	case unitWeek:
+		return ph.join == joinNone && ph.dow != "" && !counted
+	case unitMonth:
+		return ph.join == joinNone && (ph.dom != "" || counted && len(ph.weekdays) == 0)
+	default:
+		return true
 	}
 }
 

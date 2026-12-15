@@ -31,6 +31,8 @@ func TestEvery(t *testing.T) {
 		{"from when scheduling started, every 7 minutes", "@every_start 7m"},
 		{"starting over each hour, every 7 minutes", "*/7 * * * *"},
 		{"every 5 minutes on the 1st", "*/5 * 1 * *"},
+		{"every 5 minutes on the 13th of the month when it falls on Friday", "*/5 * 13 * 5"},
+		{"monthly on the first Monday and the third Friday", "0 0 * * 1#1,5#3"},
 		{"every hour", "0 * * * *"},
 		{"hourly", "0 * * * *"},
 		{"every 2 hours", "0 */2 * * *"},
@@ -175,7 +177,19 @@ func TestClausesThatClash(t *testing.T) {
 		{"monthly on Monday", human.ErrMisplacedWord, "on Monday"},
 		{"yearly on Monday", human.ErrMisplacedWord, "on Monday"},
 		{"every 2 months in June", human.ErrMisplacedWord, "in June"},
+		{"monthly on Monday and the third Friday", human.ErrMisplacedWord, "on Monday and the third Friday"},
+		{"yearly on Monday and the third Friday in June", human.ErrMisplacedWord, "on Monday and the third Friday"},
+		{"weekly on Monday and the third Friday", human.ErrMisplacedWord, "on Monday and the third Friday"},
+		{"weekly on the 1st of the month when it falls on Monday", human.ErrMisplacedWord, "on the 1st of the month when it falls on Monday"},
 	})
+	// a repeat is checked before how the parser joins the days
+	for _, options := range []cron.ParseOption{0, cron.DowOrDom, cron.DowOrDom | cron.StepWildcard} {
+		checkErrors(t, cron.MustNewParser(standardFields|options), []errorTest{
+			{"weekly on the 1st of the month when it falls on Monday", human.ErrMisplacedWord, "on the 1st of the month when it falls on Monday"},
+			{"monthly on the 13th of the month when it falls on Friday", human.ErrMisplacedWord, "on the 13th of the month when it falls on Friday"},
+			{"monthly on the 1st or on any Monday", human.ErrMisplacedWord, "on the 1st or on any Monday"},
+		})
+	}
 }
 
 // TestNamedHourly verifies a text in English in a named job, which the

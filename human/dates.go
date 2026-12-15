@@ -7,36 +7,38 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	cron "github.com/netresearch/go-cron"
 )
 
 // months reads the months after "in".
 func (r *reader) months() error {
-	return r.names(fieldMonth, &r.month, monthNumber)
+	return r.list(func() (bool, error) {
+		_, ok, err := r.name(fieldMonth, &r.month, monthNumber)
+		return ok, err
+	})
 }
 
-// names reads a list of names and ranges of them into the cron field at to.
-func (r *reader) names(field string, to *string, value func(string) (int, bool)) error {
-	return r.list(func() (bool, error) {
-		start := r.pos
-		first, ok := value(r.next(0))
-		if !ok {
-			return false, nil
+// name reads a name or a range of them into the cron field at to, and returns
+// the numbers they stand for. It reports false if no name comes next.
+func (r *reader) name(field string, to *string, value func(string) (int, bool)) (valueRun, bool, error) {
+	start := r.pos
+	first, ok := value(r.next(0))
+	if !ok {
+		return valueRun{}, false, nil
+	}
+	r.pos++
+	last, text := first, strconv.Itoa(first)
+	if r.takeThru() {
+		if last, ok = value(r.next(0)); !ok {
+			return valueRun{}, false, r.unexpected()
 		}
 		r.pos++
-		text := strconv.Itoa(first)
-		if r.takeThru() {
-			last, ok := value(r.next(0))
-			if !ok {
-				return false, r.unexpected()
-			}
-			r.pos++
-			text += "-" + strconv.Itoa(last)
-		}
-		r.addItem(field, to, text, start)
-		return true, nil
-	})
+		text += "-" + strconv.Itoa(last)
+	}
+	r.addItem(field, to, text, start)
+	return valueRun{first, last, 1}, true, nil
 }
 
 // addItem adds text, which stands for the words from start on, to the cron
@@ -63,27 +65,35 @@ func (r *reader) days() error {
 	case every && r.take("day"), !every && !on && r.take("daily"):
 		return nil
 	case r.takeAny(wordWeekday, "weekdays") != "":
+		r.weekdays = numbers(1, 5)
 		r.addItem(fieldDow, &r.dow, "1-5", start)
 		return nil
 	case r.takeAny("weekend", "weekends") != "":
+		r.weekdays = []int{0, lastWeekday}
 		r.addItem(fieldDow, &r.dow, "0,6", start)
 		return nil
 	}
-	if _, ok := dayNumber(r.next(0)); ok {
-		return r.names(fieldDow, &r.dow, dayNumber)
+	if _, ok := dayNumber(r.next(0)); ok || r.isNthDay() {
+		return r.weekDays(false)
 	}
 	return r.monthDays()
 }
 
-// monthDays reads days of the month, such as "the 1st and 15th of the month"
-// or "the third Friday".
+// monthDays reads days of the month, such as "the 1st and 15th of the month",
+// and days of the week that are joined with them.
 func (r *reader) monthDays() error {
-	if !r.nthDay() {
-		l := &dayList{r: r}
-		if err := l.read(); err != nil {
-			return err
-		}
+	l := &dayList{r: r}
+	if err := l.read(); err != nil {
+		return err
 	}
+	if err := r.ofMonth(); err != nil {
+		return err
+	}
+	return r.joinedDays()
+}
+
+// ofMonth reads "of the month", if it comes next.
+func (r *reader) ofMonth() error {
 	if !r.take("of") {
 		return nil
 	}
@@ -91,26 +101,103 @@ func (r *reader) monthDays() error {
 	return r.want(unitMonth)
 }
 
-// nthDay reads a counted day of the week, such as "the third Friday" or "the
-// last Friday", and reports whether one comes next.
-func (r *reader) nthDay() bool {
+// dayJoin is how a text joins days of the week with days of the month.
+type dayJoin int
+
+const (
+	joinNone   dayJoin = iota
+	joinBoth           // "when it falls on": the days that are in both
+	joinEither         // "or on any": the days that are in one or in both
+)
+
+// joinedDays reads the days of the week behind days of the month, if there
+// are any: "when it falls on Friday" or "or on any Monday".
+func (r *reader) joinedDays() error {
+	start := r.pos
+	switch {
+	case r.take("or", "on"):
+		r.join = joinEither
+	case r.take("when"):
+		for _, w := range []string{"it", "falls", "on"} {
+			if err := r.want(w); err != nil {
+				return err
+			}
+		}
+		r.join = joinBoth
+	default:
+		return nil
+	}
+	if err := r.weekDays(r.join == joinEither); err != nil {
+		return err
+	}
+	r.joinWords = r.since(start)
+	return nil
+}
+
+// weekDays reads a list of days of the week, such as "Monday thru Friday" or
+// "Monday and the third Friday of the month". Behind "or on", each can have
+// "any" in front.
+func (r *reader) weekDays(either bool) error {
+	if err := r.list(func() (bool, error) { return r.weekDay(either) }); err != nil {
+		return err
+	}
+	r.weekdays = unique(r.weekdays)
+	if last := r.items[len(r.items)-1]; !isCounted(last.cron) {
+		return nil
+	}
+	return r.ofMonth()
+}
+
+// weekDay reads an item of a list of days of the week. A plain day behind a
+// counted one needs "any": in "the first Monday and Friday", Friday could be
+// the first one or each.
+func (r *reader) weekDay(either bool) (bool, error) {
+	some := either && r.take("any")
+	switch {
+	case some && r.next(0) == wordThe:
+		return false, r.unexpected()
+	case r.isNthDay():
+		r.nthDay()
+		return true, nil
+	case !some && isCounted(r.dow):
+		return false, nil
+	}
+	run, ok, err := r.name(fieldDow, &r.dow, dayNumber)
+	if ok {
+		r.weekdays = append(r.weekdays, run.values(0, lastWeekday)...)
+	}
+	if some && !ok && err == nil {
+		err = r.unexpected()
+	}
+	return ok, err
+}
+
+// isCounted reports whether a day of week field has a counted day, such as
+// the third Friday, "5#3".
+func isCounted(dow string) bool { return strings.Contains(dow, "#") }
+
+// isNthDay reports whether a counted day of the week comes next, such as "the
+// third Friday" or "the last Friday".
+func (r *reader) isNthDay() bool {
 	n := 0
 	if r.next(0) == wordThe {
 		n = 1
 	}
-	nth := slices.Index(ordinals, r.next(n)) + 1
-	day, ok := dayNumber(r.next(n + 1))
-	if !ok || nth == 0 && r.next(n) != wordLast {
-		return false
-	}
+	_, ok := dayNumber(r.next(n + 1))
+	return ok && (r.next(n) == wordLast || slices.Contains(ordinals, r.next(n)))
+}
+
+// nthDay reads a counted day of the week, which isNthDay found.
+func (r *reader) nthDay() {
+	r.take(wordThe)
+	start := r.pos
 	count := "L"
-	if nth > 0 {
+	if nth := slices.Index(ordinals, r.next(0)) + 1; nth > 0 {
 		count = strconv.Itoa(nth)
 	}
-	start := r.pos + n
-	r.pos = start + 2
+	day, _ := dayNumber(r.next(1))
+	r.pos += 2
 	r.addItem(fieldDow, &r.dow, strconv.Itoa(day)+"#"+count, start)
-	return true
 }
 
 // dayList is a list of days of the month. Its items are kept until its end,
@@ -252,8 +339,12 @@ func (r *reader) isBefore(n int) bool {
 	return isNumber(r.next(n)) && unit == unitDay && r.next(n+2) == wordBefore
 }
 
-// lastDay is the last day of the longest months.
-const lastDay = 31
+// lastDay is the last day of the longest months, and lastWeekday the number of
+// Saturday.
+const (
+	lastDay     = 31
+	lastWeekday = 6
+)
 
 var ordinalPattern = regexp.MustCompile(`^(\d+)(st|nd|rd|th)$`)
 
@@ -282,4 +373,78 @@ func (r *reader) ordinal() (int, error) {
 		return 0, &cron.ParseErrors{limitError(r.text, r.words[r.pos-1].at, fieldDom, 1, lastDay)}
 	}
 	return day, nil
+}
+
+// dayLogic says how a parser joins the two day fields when both name days. It
+// runs on the days that are in both, or in either.
+type dayLogic struct {
+	either   bool
+	starStep bool // with either: in both if a field starts with a star, as in "*/2"
+}
+
+// findDayLogic returns how p joins the day fields of a spec in layout l.
+func findDayLogic(p cron.Parser, l layout) dayLogic {
+	const starBit = 1 << 63 // marks a field with a star
+	sched, err := p.Parse(l.spec("0", "0 0 */2 * 1"))
+	if err != nil {
+		return dayLogic{}
+	}
+	s, ok := sched.(*cron.SpecSchedule)
+	if !ok {
+		return dayLogic{}
+	}
+	return dayLogic{either: s.DowOrDom, starStep: s.Dom&starBit != 0}
+}
+
+// joinDays returns f with the day fields written so that the parser joins them
+// as ph does.
+func (p Parser) joinDays(ph *phrase, f fields) (fields, error) {
+	if ph.join == joinEither && !p.logic.either {
+		e := newError(ph.text, ph.joinWords, cron.ErrOptionRequired, "days that match either choice need a parser with the option")
+		e.Options = []string{"DowOrDom"}
+		return f, &cron.ParseErrors{e}
+	}
+	if ph.join == joinEither || !p.logic.either {
+		return f, nil
+	}
+	if p.logic.starStep {
+		if step, ok := starStep(ph.days, 1, lastDay); ok {
+			f.dom = ph.withStep(fieldDom, step)
+			return f, nil
+		}
+		if step, ok := starStep(ph.weekdays, 0, lastWeekday); ok {
+			f.dow = ph.withStep(fieldDow, step)
+			return f, nil
+		}
+	}
+	return f, oneError(ph.text, ph.joinWords, ErrNoCronForm,
+		"%q has no cron spec for this parser: with DowOrDom, it runs on the days that match either choice", ph.at(ph.joinWords))
+}
+
+// starStep returns the item "*/n" of a cron field from lo to hi, if it has
+// just the values of list. A parser takes a step of at most 30 days.
+func starStep(list []int, lo, hi int) (string, bool) {
+	if len(list) == 0 || list[0] != lo {
+		return "", false
+	}
+	n := hi - lo + 1
+	if len(list) > 1 {
+		n = list[1] - lo
+	}
+	if n > 30 || !slices.Equal(list, valueRun{lo, hi, n}.values(lo, hi)) {
+		return "", false
+	}
+	return "*/" + strconv.Itoa(n), true
+}
+
+// withStep returns the cron field with step in place of its days by number or
+// name, in front of the other items, such as "L" or "5#3".
+func (ph *phrase) withStep(field, step string) string {
+	items := []string{step}
+	for _, it := range ph.items {
+		if it.field == field && strings.ContainsAny(it.cron, "LW#") {
+			items = append(items, it.cron)
+		}
+	}
+	return strings.Join(items, ",")
 }

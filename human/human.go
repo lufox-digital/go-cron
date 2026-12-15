@@ -48,8 +48,9 @@ func hasMark(text string) bool {
 // with [New].
 type Parser struct {
 	cron    cron.Parser
-	plain   layout // of a spec without seconds
-	seconds layout // of a spec with seconds
+	plain   layout   // of a spec without seconds
+	seconds layout   // of a spec with seconds
+	logic   dayLogic // of a spec that names days in both day fields
 }
 
 var _ cron.NamedParser = Parser{}
@@ -60,7 +61,8 @@ var _ cron.NamedParser = Parser{}
 // p's options apply to them: "last day of the month" needs [cron.DomL], for
 // example, which [cron.FullParser] has and [cron.StandardParser] doesn't.
 func New(p cron.Parser) Parser {
-	return Parser{cron: p, plain: findLayout(p, "0"), seconds: findLayout(p, "30")}
+	plain := findLayout(p, "0")
+	return Parser{cron: p, plain: plain, seconds: findLayout(p, "30"), logic: findDayLogic(p, plain)}
 }
 
 // Parse returns the schedule that text stands for: in English if it starts with

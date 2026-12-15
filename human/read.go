@@ -30,6 +30,10 @@ type phrase struct {
 	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
+
+	weekdays  []int   // the days of the week that are not counted, sorted, 0 to 6
+	join      dayJoin // of dom and dow
+	joinWords span    // from "when" or "or" to the last day
 }
 
 // clauseKind is a kind of clause; a text has at most one of each. Its value is
@@ -612,7 +616,7 @@ var knownWords = []string{
 // descriptionWords mean something in a schedule as well. They are not among the
 // suggestions, where a second word near a misspelled one would leave it with
 // none.
-var descriptionWords = []string{wordBefore}
+var descriptionWords = []string{"any", wordBefore, "falls", "it", "or"}
 
 // suggestions are the words that a misspelled word is compared with.
 var suggestions = slices.Concat(knownWords, ordinals, dayNames, months, units, plurals(units), slices.Sorted(maps.Keys(adverbs)))

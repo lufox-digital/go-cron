@@ -56,6 +56,12 @@ func (p Parser) zonelessSpec(ph *phrase) (string, error) {
 	} else {
 		f.second, f.minute, f.hour, _ = ph.clockFields()
 	}
+	if ph.join != joinNone {
+		var err error
+		if f, err = p.joinDays(ph, f); err != nil {
+			return "", err
+		}
+	}
 	words := ph.clauses[clauseTime]
 	if ph.repeat != nil {
 		var err error
