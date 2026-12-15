@@ -151,10 +151,13 @@ in the year place could be another field. A range that ends before it starts is
 `cron.ErrTooManyValues`, as in a cron spec. A text with a year, and a parser
 without `Year` or `YearOptional`, is `cron.ErrOptionRequired`.
 
-"monthly" and "weekly" take one choice of days, as in "monthly on the 1st and
-15th" and "weekly on Monday and Friday". A second choice is
-`human.ErrMisplacedWord`: "monthly on Monday and the third Friday" would run
-every Monday, as "monthly on Monday" would.
+"monthly" takes days of the month and a counted day of the week: "monthly on the
+1st and 15th", "monthly on the last day", "monthly on the third Friday". "weekly"
+takes days of the week by name: "weekly on Monday and Friday". Anything else is
+`human.ErrMisplacedWord`: a mixed list, "monthly on Monday and the third Friday",
+which would run every Monday as "monthly on Monday" does; a choice of days of
+both fields, "monthly on the 13th when it falls on Friday" and "monthly on the 1st
+or on any Monday"; and the days of the other kind, "weekly on the 1st".
 
 ### Both day fields
 
@@ -294,7 +297,7 @@ A range takes "thru", "through" or "to", and the comma in front of "and" can be
 left out. A range whose end comes before its start goes on past the end of the
 hour or the day: "at minutes 50 thru 10 past the hour" is `0-10,50-59 * * * *`,
 and "every minute from 5 pm thru 9:59 am" runs through the night when the text
-names no day or month. Beside a day or a month, a range of hours past midnight is
+names no day, month or year. Beside a day, a month or a year, a range of hours past midnight is
 an error: a cron spec runs the hours after midnight on the days it names, so
 "every minute from 5 pm thru 9:59 am on Monday" could be Monday night or the two
 ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am and
@@ -327,8 +330,8 @@ A note in parentheses, such as "(every 7 minutes, starting over each hour)", has
 to match the list it is about: "at minutes 0, 15, 30, and 45 past the hour (every
 7 minutes)" is an error. The note can come right after the time, or after the
 clauses that follow it: "at minutes 0, 15, 30, and 45 past the hour UTC (every
-15 minutes)". Only a time like the ones in the table above takes a note: "at 9 am
-(every 7 minutes)" is an error.
+15 minutes)". Of the times, only one like those in the table above takes a note: "at 9 am
+(every 7 minutes)" is an error. Days and years take notes of their own, below.
 
 The ends of a range are the first and the last run in their hours: "every minute
 from 9 am thru 5:59 pm", "at the top of every hour from 9 am thru 5 pm". When
@@ -498,7 +501,7 @@ spanparts: secs within | "at" "minutes" values | "every" "second" ("for" minutes
 values:   list{INT [thru INT]} | INT ("," INT)+ "," "…" INT     // "..." for "…"
 note:     "(" ival [(";" ival)+] ")"
 ival:     "every" [INT] ("second" | "minute" | "hour" | "day") ["," "starting" "over" "each" unit]   // or with an s
-        | "every" [INT] "year"
+        | "every" [INT] "year"                 // or with an s
 
 ORD:   1st … 31st
 NTH:   "first" … "fifth" | "last"
