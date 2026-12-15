@@ -219,13 +219,14 @@ minute", the range of one hour ends at its last run: "every minute from 9 am thr
 The clock times of ranges, steps and single runs are written as after "at":
 "every minute from 9:00 thru 17:59" is `* 9-17 * * *`. As after "at", a time
 such as "9:00" beside one with "am" or "pm" could be one of two, and is an error:
-"every minute from 9:00 thru 5:59 pm". So is such a time at the start of a range
-past midnight, as in "every minute from 9:00 thru 5:59", or at its end after
-"noon", as in "every minute from noon thru 5:59", while "every minute from 22:00
-thru 5:59" runs through the night. So is the start of a range that comes before
+"every minute from 9:00 thru 5:59 pm". So is such a time in a range past midnight,
+as in "every minute from 9:00 thru 5:59" and "every minute from noon thru 5:59",
+unless the other end is in digits that only a 24-hour clock has: "every minute
+from 22:00 thru 5:59" and "every minute from 9:00 thru 0:59" run past midnight,
+and "9:00 thru midnight" is an error. So is the start of a range that comes before
 the start in front of it, as in "every minute from 9:00 thru 11:59 and 1:00 thru
-5:59", unless a time up to the end of that range is one that only a 24-hour clock
-has: "every minute from 9:00 thru 17:59 and 1:00 thru 5:59" is `* 1-5,9-17 * * *`.
+5:59", unless such digits stand in front of it or at its end: "every minute from
+9:00 thru 17:59 and 1:00 thru 5:59" is `* 1-5,9-17 * * *`.
 An hour by name has "am" or "pm": "the 5 pm hour", not "the 17:00 hour".
 
 An ellipsis carries on the step of the values in front of it up to the last

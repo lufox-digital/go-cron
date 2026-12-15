@@ -236,8 +236,9 @@ func (r *reader) rangesOf(isEnd func(n int) bool, end func() (clock, error)) ([]
 
 // rangeOf reads a range whose ends end reads. In one that runs past midnight,
 // an end that could be in the morning or in the evening is an error: "9:00
-// thru 5:59" could be nine to five, and "noon thru 5:59" an afternoon. After a
-// start that only a 24-hour clock has, "22:00 thru 5:59", there is no doubt.
+// thru 5:59" could be nine to five, and "noon thru 5:59" an afternoon. Beside
+// an end that only a 24-hour clock has, "22:00 thru 5:59" or "9:00 thru 0:59",
+// there is no doubt.
 func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
 	start := r.pos
 	lo, err := end()
@@ -257,7 +258,7 @@ func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
 	if bare.n == 0 {
 		bare = r.bareSince(last, cs.hi)
 	}
-	if bare.n > 0 && cs.wraps() && lo.isTwelve() {
+	if bare.n > 0 && cs.wraps() && !cs.full {
 		return clockSpan{}, r.bareError(bare)
 	}
 	return cs, nil

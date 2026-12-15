@@ -310,6 +310,9 @@ func TestTimeRanges(t *testing.T) {
 		{"at the top of every hour from 9pm thru 5am", "0 0-5,21-23 * * *"},
 		{"every minute from noon thru 5:59 am", "* 0-5,12-23 * * *"},
 		{"every minute from noon thru 0:59", "* 0,12-23 * * *"},
+		{"every minute from 9:00 thru 0:59", "* 0,9-23 * * *"},
+		{"every minute from 12:00 thru 0:59", "* 0,12-23 * * *"},
+		{"at the top of every hour from 9:00 thru 0:00", "0 0,9-23 * * *"},
 		{"every minute from noon thru 5:59 pm", "* 12-17 * * *"},
 		{"every minute from noon thru 17:59", "* 12-17 * * *"},
 		// a list of ranges in order, or with a time only a 24-hour clock has
@@ -390,6 +393,7 @@ func TestTimeRangeErrors(t *testing.T) {
 		{"every minute from 12:00 thru 5:59", human.ErrTimeInvalid, "12:00"},
 		{"every minute from 20:00 thru 23:59 and 9:00 thru 1:59", human.ErrTimeInvalid, "9:00"},
 		{"at the top of every hour from 9:00 thru 5:00", human.ErrTimeInvalid, "9:00"},
+		{"at the top of every hour from 9:00 thru midnight", human.ErrTimeInvalid, "9:00"},
 		{"from 9:00 thru 5:30, at minutes 0 and 30 past each hour", human.ErrTimeInvalid, "9:00"},
 		// past midnight from noon, to an end that could be one of two
 		{"every minute from noon thru 5:59", human.ErrTimeInvalid, "5:59"},
