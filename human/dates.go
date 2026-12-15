@@ -421,20 +421,23 @@ func (p Parser) joinDays(ph *phrase, f fields) (fields, error) {
 		"%q has no cron spec for this parser: with DowOrDom, it runs on the days that match either choice", ph.at(ph.joinWords))
 }
 
-// starStep returns the item "*/n" of a cron field from lo to hi, if it has
-// just the values of list. A parser takes a step of at most 30 days.
+// starStep returns list as a cron field from lo to hi that starts with a star:
+// the shortest step "*/n" that has only values of list, and the other values
+// behind it. It reports false if there is no such step.
 func starStep(list []int, lo, hi int) (string, bool) {
-	if len(list) == 0 || list[0] != lo {
-		return "", false
+	for n := 1; n <= min(hi-lo+1, 30); n++ { // a parser takes a step of at most 30 days
+		others, steps := slices.Clone(list), valueRun{lo, hi, n}.values(lo, hi)
+		others = slices.DeleteFunc(others, func(v int) bool { return (v-lo)%n == 0 })
+		if len(others)+len(steps) != len(list) {
+			continue
+		}
+		text := "*/" + strconv.Itoa(n)
+		if len(others) > 0 {
+			text += "," + joinNumbers(others)
+		}
+		return text, true
 	}
-	n := hi - lo + 1
-	if len(list) > 1 {
-		n = list[1] - lo
-	}
-	if n > 30 || !slices.Equal(list, valueRun{lo, hi, n}.values(lo, hi)) {
-		return "", false
-	}
-	return "*/" + strconv.Itoa(n), true
+	return "", false
 }
 
 // withStep returns the cron field with step in place of its days by number or

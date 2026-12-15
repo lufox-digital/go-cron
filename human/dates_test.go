@@ -124,6 +124,22 @@ var joinedTests = []joinedTest{
 	{"on the 2nd, 4th, 6th, … 30th when it falls on Monday", "0 0 2-30/2 * 1", noCronForm, noCronForm},
 	{"on the 13th when it falls on Friday thru Thursday", "0 0 13 * 5-4", noCronForm, "0 0 13 * */1"},
 	{"on the last day when it falls on Saturday thru Sunday", "0 0 L * 6-0", noCronForm, "0 0 L * */6"},
+	// a star step joined with other days
+	{"on the 1st of the month when it falls on Sunday, Monday, and Friday", "0 0 1 * 0,1,5", noCronForm, "0 0 1 * */5,1"},
+	{"on the 1st, 17th, and 20th of the month when it falls on Monday", "0 0 1,17,20 * 1", noCronForm, "0 0 */16,20 * 1"},
+	{
+		"on the 1st, 17th, and 20th and the last weekday of the month when it falls on Monday",
+		"0 0 1,17,20,LW * 1", noCronForm, "0 0 */16,20,LW * 1",
+	},
+	{
+		"on the 1st, 5th, 9th, 13th, 17th, 21st, 25th, 27th, and 29th and the last weekday of the month when it falls on Friday",
+		"0 0 1,5,9,13,17,21,25,27,29,LW * 5", noCronForm, "0 0 */4,27,LW * 5",
+	},
+	{
+		"on the 28th thru 30th of the month when it falls on Sunday thru Tuesday and Thursday thru Saturday",
+		"0 0 28-30 * 0-2,4-6", noCronForm, "0 0 28-30 * */2,1,5",
+	},
+	{"on the 1st, 5th, and 9th of the month when it falls on Monday", "0 0 1,5,9 * 1", noCronForm, noCronForm},
 }
 
 // The kinds of error in joinedTests.
