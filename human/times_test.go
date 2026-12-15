@@ -218,3 +218,139 @@ func TestTimeHours(t *testing.T) {
 		{"every minute during the hours of midnight, 6 am, noon, and", human.ErrMissingWord, "and"},
 	})
 }
+
+// TestTimeRanges verifies hour ranges after a time in parts, the span form,
+// and a part of one run beside a range.
+func TestTimeRanges(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		// hourrange after every hour and in every hour
+		{"at the top of every hour from 5 am thru 11 pm every day", "0 5-23 * * *"},
+		{"at the top of every hour from 9 am thru 5 pm every day", "0 9-17 * * *"},
+		{"at 30 minutes past every hour from 9 am thru 5 pm every day", "30 9-17 * * *"},
+		{"at 30 minutes past every hour from midnight thru 11 am every day", "30 0-11 * * *"},
+		{"at 30 minutes past every hour from midnight thru 5 am and 8 pm thru 11 pm every day", "30 0-5,20-23 * * *"},
+		{"at 5 seconds past the top of every hour from 9 am thru 5 pm every day", "5 0 9-17 * * *"},
+		{"at 5 seconds within minute 30 in every hour from 9 am thru 5 pm every day", "5 30 9-17 * * *"},
+		{"every second for minute 30 in every hour from 9 am thru 5 pm every day", "* 30 9-17 * * *"},
+		{"every second for minute 0 in every hour from midnight thru 9 am and 5 pm thru 11 pm every day", "* 0 0-9,17-23 * * *"},
+		// R12: every minute or every second, from the first run to the last
+		{"every minute from 9 am thru 5:59 pm every day", "* 9-17 * * *"},
+		{"every minute from midnight thru 11:59 am every day", "* 0-11 * * *"},
+		{"every minute from midnight thru 5:59 am and 8 pm thru 11:59 pm every day", "* 0-5,20-23 * * *"},
+		{"every second from 9 am thru 5:59:59 pm every day", "* * 9-17 * * *"},
+		{"at 5 seconds within every minute from 9 am thru 5:59 pm every day", "5 * 9-17 * * *"},
+		{"at 5 seconds within every minute from 9:00:05 am thru 5:59:05 pm every day", "5 * 9-17 * * *"},
+		// span
+		{"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour", "0,30 9-17 * * *"},
+		{"from midnight thru 5:30 am every day, at minutes 0 and 30 past each hour", "0,30 0-5 * * *"},
+		{
+			"from 9 am thru 5:56 pm every day, at minutes 0, 7, 14, … 56 past each hour (every 7 minutes, starting over each hour)",
+			"*/7 9-17 * * *",
+		},
+		{
+			"from midnight thru 5:56 am and 8 pm thru 11:56 pm every day, at minutes 0, 7, 14, … 56 past each hour " +
+				"(every 7 minutes, starting over each hour)",
+			"*/7 0-5,20-23 * * *",
+		},
+		{"from 9 am thru 5:30:30 pm every day, at seconds 0 and 30 within minutes 0 and 30 past each hour", "0,30 0,30 9-17 * * *"},
+		{"from 9 am thru 5:30:59 pm every day, every second for minutes 0 and 30 past each hour", "* 0,30 9-17 * * *"},
+		// T9: a last part of one run, or of one hour
+		{"at 30 minutes past every hour from midnight thru 5 am and at 11:30 pm every day", "30 0-5,23 * * *"},
+		{"at 5 seconds past the top of every hour from midnight thru 5 am and at 11:00:05 pm every day", "5 0 0-5,23 * * *"},
+		{"at 5 seconds within minute 30 in every hour from midnight thru 5 am and at 11:30:05 pm every day", "5 30 0-5,23 * * *"},
+		{"at seconds 0 and 30 past the top of every hour from midnight thru 5 am and the 11 pm hour every day", "0,30 0 0-5,23 * * *"},
+		{"at seconds 0 and 30 within minute 5 in every hour from midnight thru 5 am and during the 11 pm hour every day", "0,30 5 0-5,23 * * *"},
+		{"every second for minute 0 in every hour from midnight thru 5 am and during the 11 pm hour every day", "* 0 0-5,23 * * *"},
+		// T9: a first part of one run, or of one hour
+		{"at 12:30 am and at 30 minutes past every hour from 6 pm thru 11 pm every day", "30 0,18-23 * * *"},
+		{"at 12:00:05 am and at 5 seconds past the top of every hour from 6 pm thru 11 pm every day", "5 0 0,18-23 * * *"},
+		{"at 12:30:05 am and at 5 seconds within minute 30 in every hour from 6 pm thru 11 pm every day", "5 30 0,18-23 * * *"},
+		{"at seconds 0 and 30 past the top of the midnight hour and every hour from 6 pm thru 11 pm every day", "0,30 0 0,18-23 * * *"},
+		{"at seconds 0 and 30 within minute 5 during the midnight hour and in every hour from 6 pm thru 11 pm every day", "0,30 5 0,18-23 * * *"},
+		{"every second for minute 59 during the midnight hour and in every hour from 6 am thru 11 pm every day", "* 59 0,6-23 * * *"},
+		// a day in place of every day, and a note after it
+		{"at the top of every hour from 9 am thru 5 pm on Monday thru Friday", "0 9-17 * * 1-5"},
+		{"every minute from 9 am thru 5:59 pm on Monday thru Friday", "* 9-17 * * 1-5"},
+		{"from 12 am thru 5:30 am and 8 pm thru 11:30 pm, at minutes 0 and 30 past each hour on Monday", "0,30 0-5,20-23 * * 1"},
+		{
+			"from 9 am thru 5:56 pm, at minutes 0, 7, 14, … 56 past each hour on Monday thru Friday " +
+				"(every 7 minutes, starting over each hour)",
+			"*/7 9-17 * * 1-5",
+		},
+		{"at minutes 0, 15, 30, and 45 past the hour on Monday (every 15 minutes)", "*/15 * * * 1"},
+		// one hour, and a wrapped range written as one
+		{"at the top of every hour from 9 am thru 9 am every day", "0 9 * * *"},
+		{"every minute from 9 am thru 9:59 am every day", "* 9 * * *"},
+		{"at the top of every hour from 5 pm thru 9 am every day", "0 0-9,17-23 * * *"},
+		{"every minute from 5 pm thru 9:59 am every day", "* 0-9,17-23 * * *"},
+		{"from 5 pm thru 9:30 am every day, at minutes 0 and 30 past each hour", "0,30 0-9,17-23 * * *"},
+		// hand-written variants
+		{"at the top of every hour from 9 am thru 5 pm", "0 9-17 * * *"},
+		{"at the top of every hour from 9 am through 5 pm every day", "0 9-17 * * *"},
+		{"at the top of every hour from 9 am to 5 pm every day", "0 9-17 * * *"},
+		{"every minute from 9am thru 5:59pm every day", "* 9-17 * * *"},
+		{"at 30 minutes past every hour from 9 am thru 5 pm and at 9:30 pm", "30 9-17,21 * * *"},
+		{"AT THE TOP OF EVERY HOUR FROM 9 AM THRU 5 PM EVERY DAY", "0 9-17 * * *"},
+		{"From 9 AM Thru 5:30 PM Every Day, At Minutes 0 And 30 Past Each Hour", "0,30 9-17 * * *"},
+	})
+	checkSpecs(t, cron.StandardParser(), []specTest{
+		{"every minute from 9 am thru 5:59 pm every day", "* 9-17 * * *"},
+	})
+	checkErrors(t, cron.StandardParser(), []errorTest{
+		{"every second from 9 am thru 5:59:59 pm", cron.ErrOptionRequired, "every second from 9 am thru 5:59:59 pm"},
+	})
+}
+
+// TestTimeRangeErrors verifies the errors in hour ranges, in the span form
+// and in a part of one run.
+func TestTimeRangeErrors(t *testing.T) {
+	t.Parallel()
+	checkErrors(t, cron.FullParser(), []errorTest{
+		// an end that is not a run of the schedule
+		{"every minute from 9 am thru 5:30 pm every day", human.ErrNoCronForm, "9 am thru 5:30 pm"},
+		{"every second from 9 am thru 5:59 pm every day", human.ErrNoCronForm, "9 am thru 5:59 pm"},
+		{"every minute from 9:30 am thru 5:59 pm", human.ErrNoCronForm, "9:30 am thru 5:59 pm"},
+		{"at the top of every hour from 9 am thru 5:30 pm", human.ErrNoCronForm, "9 am thru 5:30 pm"},
+		{"at 30 minutes past every hour from 9:30 am thru 5:30 pm every day", human.ErrNoCronForm, "9:30 am thru 5:30 pm"},
+		{"from 9 am thru 5:30 pm every day, at minutes 0, 15, 30, and 45 past each hour", human.ErrNoCronForm, "9 am thru 5:30 pm"},
+		{"from 9:15 am thru 5:30 pm every day, at minutes 0 and 30 past each hour", human.ErrNoCronForm, "9:15 am thru 5:30 pm"},
+		{"from midnight thru 5:30 am and 8 pm thru 11 pm every day, at minutes 0 and 30 past each hour", human.ErrNoCronForm, "8 pm thru 11 pm"},
+		// a part of one run whose minute or second differs
+		{"at 12:15 am and at 30 minutes past every hour from 6 pm thru 11 pm every day", human.ErrNoCronForm, "at 12:15 am"},
+		{"at 12:00:30 am and at 5 seconds past the top of every hour from 6 pm thru 11 pm", human.ErrNoCronForm, "at 12:00:30 am"},
+		{"at 12:30 am and at minutes 0 and 30 in every hour from 6 pm thru 11 pm", human.ErrNoCronForm, "at 12:30 am"},
+		{"at 30 minutes past every hour from midnight thru 5 am and at 11:15 pm every day", human.ErrNoCronForm, "at 11:15 pm"},
+		{"at the top of every hour from 9 am thru 5 pm and at 6:30 pm", human.ErrNoCronForm, "at 6:30 pm"},
+		// a part of one run with no range
+		{"at 12:30 am and at 30 minutes past the hour", human.ErrMisplacedWord, "at 30 minutes past the hour"},
+		{"at 12:30 am and at 30 minutes past every hour", human.ErrMisplacedWord, "at 30 minutes past every hour"},
+		{
+			"at 12:30 am and at 5 seconds within every minute from 6 pm thru 11:59 pm",
+			human.ErrMisplacedWord, "at 5 seconds within every minute from 6 pm thru 11:59 pm",
+		},
+		// the list of hours stops before "and"
+		{"at the top of the hours of midnight, 1 am, and 2 am and every hour from 6 pm thru 11 pm", human.ErrMisplacedWord, "and"},
+		{"every minute during the hours of midnight, 1 am, and 2 am and in every hour from 6 pm thru 11 pm", human.ErrMisplacedWord, "and"},
+		{"at 30 minutes past every hour from 9 am thru 5 pm and during the 9 pm hour", human.ErrMisplacedWord, "and"},
+		{"at the top of every hour from 9 am thru 5 pm and the 9 pm", human.ErrMissingWord, "pm"},
+		{"at the top of the midnight hour and every hour every day", human.ErrMisplacedWord, "every"},
+		{"at the top of the midnight hour and every hour", human.ErrMissingWord, "hour"},
+		// the words of a range
+		{"every minute from 9 thru 5:59 pm", human.ErrTimeInvalid, "9"},
+		{"every minute from 9 am to", human.ErrMissingWord, "to"},
+		{"every minute from 9 am every day", human.ErrMisplacedWord, "every"},
+		{"at the top of every hour from 13 pm thru 5 pm", human.ErrTimeInvalid, "13 pm"},
+		// the words of the span form
+		{"from 9 am thru 5 pm every day", human.ErrMissingWord, "day"},
+		{"from 9 am thru 5:30 pm every day at minutes 0 and 30 past each hour", human.ErrMisplacedWord, "at"},
+		{"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past the hour", human.ErrMisplacedWord, "the"},
+		{"from 9 am thru 5:30 pm every day, at 9 am", human.ErrMisplacedWord, "at"},
+		{"from 9 am thru 5:30 pm every day, at 30 minutes past each hour", human.ErrMisplacedWord, "each"},
+		{"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour (every 15 minutes)", human.ErrNoteMismatch, "every 15 minutes"},
+		// a note after a day is still one note, after a time in parts
+		{"at minutes 0, 15, 30, and 45 past the hour (every 15 minutes) on Monday (every 15 minutes)", human.ErrMisplacedWord, "("},
+		{"at 9 am on Monday (every 7 minutes)", human.ErrMisplacedWord, "("},
+	})
+}

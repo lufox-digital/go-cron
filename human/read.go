@@ -39,6 +39,8 @@ const (
 	clauseDays  clauseKind = "choice of days"
 	clauseMonth clauseKind = "choice of months"
 
+	clauseNote clauseKind = "note"
+
 	clauseRepeat clauseKind = "interval"
 	clauseOrigin clauseKind = "start"
 	clauseZone   clauseKind = "time zone"
@@ -55,6 +57,7 @@ const (
 	wordFor      = "for"
 	wordWithin   = "within"
 	wordThe      = "the"
+	wordAnd      = "and"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -90,6 +93,9 @@ type reader struct {
 
 	early    int  // 1 + the place of an origin before its repeat, or 0
 	checking bool // whether this reads a suggestion, which then has none
+
+	lead  *runPart // a part of one run in front of an hour range, until it is added
+	noted bool     // a note has been read
 }
 
 // read returns what text, which is in English, says.
@@ -300,11 +306,7 @@ func fits(text string, s span, suggestion string) bool {
 func (r *reader) clause() (clauseKind, error) {
 	switch r.next(0) {
 	case "at":
-		if r.isTimeParts() {
-			return clauseTime, r.timeParts()
-		}
-		r.pos++
-		return clauseTime, r.times()
+		return clauseTime, r.atClause()
 	case "in":
 		r.pos++
 		if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
@@ -314,7 +316,11 @@ func (r *reader) clause() (clauseKind, error) {
 	case wordUTC, wordGMT:
 		return clauseZone, r.zoneClause()
 	case wordStarting, wordFrom:
-		return clauseOrigin, r.origin()
+		return r.fromClause()
+	case "(":
+		if r.isLateNote() {
+			return clauseNote, r.note()
+		}
 	case wordEvery:
 		if r.isTimeParts() {
 			return clauseTime, r.timeParts()
@@ -331,6 +337,36 @@ func (r *reader) clause() (clauseKind, error) {
 		return clauseZone, r.zoneClause()
 	}
 	return clauseDays, r.days()
+}
+
+// atClause reads a clause that starts with "at": a time in parts, or times of
+// the day, of which one can be a part of one run in front of a time in parts.
+func (r *reader) atClause() error {
+	if r.isTimeParts() {
+		return r.timeParts()
+	}
+	start := r.pos
+	r.pos++
+	if err := r.times(); err != nil {
+		return err
+	}
+	return r.leadParts(start)
+}
+
+// fromClause reads a clause that starts with "from" or "starting": the span
+// form when a clock time follows "from", and otherwise an origin.
+func (r *reader) fromClause() (clauseKind, error) {
+	if r.next(0) == wordFrom && r.isClock(1) {
+		return clauseTime, r.span()
+	}
+	return clauseOrigin, r.origin()
+}
+
+// isLateNote reports whether the note of a time in parts comes after other
+// clauses: "at minutes 0, 15, 30, and 45 past the hour on Monday (every 15
+// minutes)".
+func (r *reader) isLateNote() bool {
+	return r.phrase.times != nil && !r.noted
 }
 
 // list reads one or more items with commas or "and" between them. read reads

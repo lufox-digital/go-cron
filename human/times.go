@@ -15,8 +15,12 @@ import (
 // minutes and hours it runs at. A nil list is every value.
 type timeSet struct{ seconds, minutes, hours []int }
 
-// mostValue is the most a second or a minute can be.
-const mostValue = 59
+// mostValue is the most a second or a minute can be, and lastHour the last
+// hour of the day.
+const (
+	mostValue = 59
+	lastHour  = 23
+)
 
 // partUnits are the units that follow a number after "at" in a time in parts:
 // "at 5 seconds", "at 15 minutes past the hour".
@@ -52,18 +56,7 @@ func (r *reader) isPartJoin(n int) bool {
 
 // timeParts reads a time in parts, which isTimeParts found, and its note.
 func (r *reader) timeParts() error {
-	ts := &timeSet{seconds: []int{0}}
-	var top bool
-	var err error
-	switch {
-	case r.take(wordEvery, unitSecond):
-		ts.seconds = nil
-		err = r.secondJoin(ts)
-	case r.take(wordEvery, unitMinute):
-	default:
-		r.pos++ // "at"
-		top, err = r.atParts(ts)
-	}
+	ts, top, err := r.innerParts()
 	if err != nil {
 		return err
 	}
@@ -79,12 +72,32 @@ func (r *reader) timeParts() error {
 	return r.note()
 }
 
+// innerParts reads the seconds and minutes of a time in parts. It reports
+// true if the hours follow "the top of" or "minutes past".
+func (r *reader) innerParts() (*timeSet, bool, error) {
+	ts := &timeSet{seconds: []int{0}}
+	var top bool
+	var err error
+	switch {
+	case r.take(wordEvery, unitSecond):
+		ts.seconds = nil
+		err = r.secondJoin(ts)
+	case r.take(wordEvery, unitMinute):
+	default:
+		r.pos++ // "at"
+		top, err = r.atParts(ts)
+	}
+	return ts, top, err
+}
+
 // topHours reads the hours after "the top of" or "minutes past": "the hour",
-// "every hour", "the 9 am hour", "the hours of midnight, 6 am, noon, and 6 pm
-// in every day".
+// "every hour", "every hour from 9 am thru 5 pm", "the 9 am hour", "the hours
+// of midnight, 6 am, noon, and 6 pm in every day".
 func (r *reader) topHours(ts *timeSet) error {
 	switch {
-	case r.take(wordEvery, unitHour), r.take(wordThe, unitHour):
+	case r.take(wordEvery, unitHour):
+		return r.everyHourFrom(ts)
+	case r.take(wordThe, unitHour):
 		return nil
 	case r.next(0) == wordThe:
 		return r.namedHours(ts)
@@ -93,26 +106,280 @@ func (r *reader) topHours(ts *timeSet) error {
 }
 
 // hourJoin reads the hours after minutes or seconds, if there are any: "past
-// the hour", "in every hour", "during the 9 am hour".
+// the hour", "in every hour", "during the 9 am hour", and after every minute,
+// a range from the first run to the last: "from 9 am thru 5:59 pm".
 func (r *reader) hourJoin(ts *timeSet) error {
 	switch {
 	case r.take("past", wordThe, unitHour):
 	case r.take("during"):
-		return r.namedHours(ts)
-	default:
-		r.take("in", wordEvery, unitHour)
+		return r.namedHours(ts, "in")
+	case r.take("in", wordEvery, unitHour):
+		return r.everyHourFrom(ts, "during")
+	case ts.minutes == nil && r.next(0) == wordFrom && r.isClock(1):
+		ranges, err := r.clockRanges()
+		if err != nil {
+			return err
+		}
+		ends := ts.ends()
+		ends.loose = ts.seconds != nil // "from 9 am thru 5:59 pm" at 5 seconds
+		ts.hours, err = r.hoursOf(ranges, ends)
+		return err
 	}
 	return nil
 }
 
-// namedHours reads hours by name and the "in every day" that may follow them.
-func (r *reader) namedHours(ts *timeSet) error {
+// namedHours reads hours by name and the "in every day" that may follow them,
+// or after one hour, a range: "the midnight hour and every hour from 6 pm
+// thru 11 pm". join is the words in front of "every hour".
+func (r *reader) namedHours(ts *timeSet, join ...string) error {
 	var err error
 	if ts.hours, err = r.hourNames(); err != nil {
 		return err
 	}
+	if len(ts.hours) == 1 && r.take(slices.Concat([]string{wordAnd}, join, []string{wordEvery, unitHour})...) {
+		more, err := r.hourRange()
+		ts.hours = sortedHours(append(ts.hours, more...))
+		return err
+	}
 	r.take("in", wordEvery, unitDay)
 	return nil
+}
+
+// everyHourFrom reads the range after "every hour", if there is one: "from
+// 9 am thru 5 pm". A part of one run in front of it, r.lead, is added to it;
+// otherwise a last part of one hour may follow: "and at 11:30 pm", "and the
+// 11 pm hour", or after "in every hour", "and during the 11 pm hour". join is
+// the words in front of "the".
+func (r *reader) everyHourFrom(ts *timeSet, join ...string) error {
+	if r.next(0) != wordFrom || !r.isClock(1) {
+		return nil
+	}
+	var err error
+	if ts.hours, err = r.hourRange(); err != nil {
+		return err
+	}
+	if lead := r.lead; lead != nil {
+		r.lead = nil
+		return r.addRun(ts, lead)
+	}
+	switch {
+	case r.next(0) == wordAnd && r.next(1) == "at":
+		r.pos++
+		start := r.pos
+		r.pos++
+		c, err := r.clockOf("a time")
+		if err != nil {
+			return err
+		}
+		return r.addRun(ts, &runPart{c, r.since(start)})
+	case r.take(slices.Concat([]string{wordAnd}, join, []string{wordThe})...):
+		h, err := r.hourClock()
+		if err == nil {
+			err = r.want(unitHour)
+		}
+		ts.hours = sortedHours(append(ts.hours, h))
+		return err
+	}
+	return nil
+}
+
+// runPart is a part of one run beside an hour range, "at 11:30 pm", and its
+// words.
+type runPart struct {
+	c  clock
+	at span
+}
+
+// addRun adds the hour of a part of one run to ts, whose minutes and seconds
+// have to be the run's.
+func (r *reader) addRun(ts *timeSet, run *runPart) error {
+	minute := slices.Equal(ts.minutes, []int{run.c.minute})
+	second := slices.Equal(ts.seconds, []int{run.c.second})
+	if !minute || !second {
+		var units []string
+		if !minute {
+			units = append(units, unitMinute+"s")
+		}
+		if !second {
+			units = append(units, unitSecond+"s")
+		}
+		return oneError(r.text, run.at, ErrNoCronForm, "%q needs more than one schedule, because the %s differ",
+			r.at(run.at), strings.Join(units, " and "))
+	}
+	ts.hours = sortedHours(append(ts.hours, run.c.hour))
+	return nil
+}
+
+// leadParts reads a time in parts after one time, which times read from start
+// on, when the time is a part of one run in front of an hour range: "at 12:30
+// am and at 30 minutes past every hour from 6 pm thru 11 pm".
+func (r *reader) leadParts(start int) error {
+	if len(r.clocks) != 1 || r.next(0) != wordAnd || r.next(1) != "at" {
+		return nil
+	}
+	lead := &runPart{r.clocks[0], r.since(start)}
+	r.pos++ // "and"
+	if !r.isTimeParts() {
+		r.pos--
+		return nil
+	}
+	r.lead, r.clocks = lead, nil
+	parts := r.pos
+	if err := r.timeParts(); err != nil {
+		return err
+	}
+	if r.lead != nil { // no range took it
+		s := r.since(parts)
+		return oneError(r.text, s, ErrMisplacedWord, "%q is a second %s", r.at(s), string(clauseTime))
+	}
+	return nil
+}
+
+// span reads the span form, which opens with the first and last run of each
+// range: "from 9 am thru 5:56 pm every day, at minutes 0, 7, 14, … 56 past
+// each hour".
+func (r *reader) span() error {
+	ranges, err := r.clockRanges()
+	if err != nil {
+		return err
+	}
+	if start := r.pos; r.take(wordEvery, unitDay) {
+		if err := r.addClause(clauseDays, r.since(start)); err != nil {
+			return err
+		}
+	}
+	if err := r.want(","); err != nil {
+		return err
+	}
+	if !r.isTimeParts() {
+		return r.unexpected()
+	}
+	ts, top, err := r.innerParts()
+	if err != nil {
+		return err
+	}
+	if top { // one minute, which "every hour" takes
+		return r.unexpected()
+	}
+	for _, w := range []string{"past", "each", unitHour} {
+		if err := r.want(w); err != nil {
+			return err
+		}
+	}
+	if ts.hours, err = r.hoursOf(ranges, ts.ends()); err != nil {
+		return err
+	}
+	r.phrase.times = ts
+	return r.note()
+}
+
+// clockSpan is a range of clock times, "9 am thru 5 pm", and its words.
+type clockSpan struct {
+	lo, hi clock
+	at     span
+}
+
+// isClock reports whether the word n on starts a clock time.
+func (r *reader) isClock(n int) bool {
+	w := r.next(n)
+	return w == "midnight" || w == "noon" || clockPattern.MatchString(w)
+}
+
+// clockRanges reads "from" and the ranges of clock times after it: "from 9
+// am thru 5 pm", "from midnight thru 5 am and 8 pm thru 11 pm". The list
+// stops before an "and" that no range follows.
+func (r *reader) clockRanges() ([]clockSpan, error) {
+	if err := r.want(wordFrom); err != nil {
+		return nil, err
+	}
+	var ranges []clockSpan
+	err := r.list(func() (bool, error) {
+		if !r.isClock(0) {
+			return false, nil
+		}
+		start := r.pos
+		lo, err := r.clockOf("a time")
+		if err != nil {
+			return false, err
+		}
+		if r.takeAny("thru", "through", "to") == "" {
+			return false, r.unexpected()
+		}
+		hi, err := r.clockOf("a time")
+		if err != nil {
+			return false, err
+		}
+		ranges = append(ranges, clockSpan{lo, hi, r.since(start)})
+		return true, nil
+	})
+	return ranges, err
+}
+
+// hourRange reads a range of hours after "every hour": "from 9 am thru 5 pm",
+// "from midnight thru 5 am and 8 pm thru 11 pm". "from 5 pm thru 9 am" wraps.
+func (r *reader) hourRange() ([]int, error) {
+	ranges, err := r.clockRanges()
+	if err != nil {
+		return nil, err
+	}
+	return r.hoursOf(ranges, runEnds{})
+}
+
+// runEnds are the minute and second of the ends of an hour range: of the
+// first and the last run in an hour, or for a range of hours, 0. loose lets
+// an end's second be 0 as well: "at 5 seconds within every minute from 9 am
+// thru 5:59 pm".
+type runEnds struct {
+	first, last clock
+	loose       bool
+}
+
+// ends returns the first and last run in an hour of ts.
+func (ts *timeSet) ends() runEnds {
+	var e runEnds
+	e.first.minute, e.last.minute = firstLast(ts.minutes)
+	e.first.second, e.last.second = firstLast(ts.seconds)
+	return e
+}
+
+// firstLast returns the first and last value of list, or of every value for
+// nil.
+func firstLast(list []int) (first, last int) {
+	if list == nil {
+		return 0, mostValue
+	}
+	return list[0], list[len(list)-1]
+}
+
+// fits reports whether c has the minute and second of want.
+func (e runEnds) fits(c, want clock) bool {
+	return c.minute == want.minute && (c.second == want.second || e.loose && c.second == 0)
+}
+
+// hoursOf returns the hours of ranges whose ends are those of ends. A range
+// with other ends has no cron spec.
+func (r *reader) hoursOf(ranges []clockSpan, ends runEnds) ([]int, error) {
+	var list []int
+	for _, cs := range ranges {
+		if !ends.fits(cs.lo, ends.first) || !ends.fits(cs.hi, ends.last) {
+			why := "its ends have to be the first and last runs in their hours"
+			if ends == (runEnds{}) {
+				why = "its ends have to be hours, such as \"9 am thru 5 pm\""
+			}
+			return nil, oneError(r.text, cs.at, ErrNoCronForm, "%q has no cron spec, because %s", r.at(cs.at), why)
+		}
+		list = append(list, hourSpan(cs.lo.hour, cs.hi.hour)...)
+	}
+	return sortedHours(list), nil
+}
+
+// hourSpan returns the hours from lo thru hi, past midnight if hi is before
+// lo.
+func hourSpan(lo, hi int) []int {
+	if lo <= hi {
+		return numbers(lo, hi)
+	}
+	return append(numbers(0, hi), numbers(lo, lastHour)...)
 }
 
 // hourNames reads hours by name: "the 9 am hour", "the 9 am hour and the 5 pm
@@ -124,6 +391,9 @@ func (r *reader) hourNames() ([]int, error) {
 	start := r.pos
 	var list []int
 	err := r.list(func() (bool, error) {
+		if !r.isClock(0) {
+			return false, nil // the list ends before "and"
+		}
 		h, err := r.hourClock()
 		list = append(list, h)
 		return err == nil, err
@@ -171,25 +441,37 @@ func sortedHours(list []int) []int {
 // hourClock reads the clock of an hour: "9 am", "midnight", "noon". An hour
 // has no minutes.
 func (r *reader) hourClock() (int, error) {
+	start := r.pos
+	c, err := r.clockOf("an hour")
+	if err == nil && (c.minute != 0 || c.second != 0) {
+		s := r.since(start)
+		err = oneError(r.text, s, ErrTimeInvalid, "%q is not an hour", r.at(s))
+	}
+	return c.hour, err
+}
+
+// clockOf reads a clock time with "am" or "pm", "midnight" or "noon". what
+// names it in the error for one that is not.
+func (r *reader) clockOf(what string) (clock, error) {
 	switch {
 	case r.take("midnight"):
-		return 0, nil
+		return clock{}, nil
 	case r.take("noon"):
-		return 12, nil
+		return clock{hour: 12}, nil
 	}
 	m := clockPattern.FindStringSubmatch(r.next(0))
 	if m == nil {
-		return 0, r.unexpected()
+		return clock{}, r.unexpected()
 	}
 	start := r.pos
 	r.pos++
 	half := r.takeAny("am", "pm")
 	c, ok := parseClock(m, half)
-	if !ok || half == "" && m[4] == "" || c.minute != 0 || c.second != 0 {
+	if !ok || half == "" && m[4] == "" {
 		s := r.since(start)
-		return 0, oneError(r.text, s, ErrTimeInvalid, "%q is not an hour", r.at(s))
+		return clock{}, oneError(r.text, s, ErrTimeInvalid, "%q is not %s", r.at(s), what)
 	}
-	return c.hour, nil
+	return c, nil
 }
 
 // atParts reads what follows "at" in a time in parts. It reports true if the
@@ -411,6 +693,7 @@ func (r *reader) note() error {
 	if !r.take("(") {
 		return nil
 	}
+	r.noted = true
 	for {
 		if err := r.interval(); err != nil {
 			return err
@@ -487,7 +770,7 @@ func isStep(list []int, step int) bool {
 
 // fields returns the second, minute and hour fields of a cron spec for ts.
 func (ts *timeSet) fields() (second, minute, hour string) {
-	return fieldOf(ts.seconds, mostValue), fieldOf(ts.minutes, mostValue), fieldOf(ts.hours, 23) // 23 is the last hour
+	return fieldOf(ts.seconds, mostValue), fieldOf(ts.minutes, mostValue), fieldOf(ts.hours, lastHour)
 }
 
 // fieldOf returns list, values from 0 to most, as a cron field: "*" for nil,
