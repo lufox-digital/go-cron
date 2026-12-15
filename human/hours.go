@@ -409,10 +409,10 @@ func (r *reader) hourNames() ([]int, error) {
 	var list []int
 	err := r.list(func() (bool, error) {
 		if !r.isClock(0) {
-			if r.words[r.pos-1].low == "," || !isKnown(r.next(0)) {
+			if !isKnown(r.next(0)) {
 				return false, r.unexpected()
 			}
-			return false, nil // the list ends before "and"
+			return false, nil // the list ends before "," or "and"
 		}
 		h, err := r.hourClock()
 		list = append(list, h)

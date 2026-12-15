@@ -197,6 +197,8 @@ func TestTimeHours(t *testing.T) {
 		{"at 30 minutes past the 9 am hour", "30 9 * * *"},
 		// hand-written variants
 		{"every minute during the hours of midnight, 6 am and noon", "* 0-12/6 * * *"},
+		{"every minute during the hours of midnight, 6 am, and noon, on Monday", "* 0-12/6 * * 1"},
+		{"every minute during the 9 am hour in every day in June", "* 9 * 6 *"},
 		{"every minute during the 9am hour", "* 9 * * *"},
 		{"every minute during the 12 am hour and the 12 pm hour", "* 0,12 * * *"},
 		{"every minute during the 5 pm hour and the 9 am hour", "* 9,17 * * *"},
@@ -592,6 +594,6 @@ func TestTimeHourStepErrors(t *testing.T) {
 		// a list of hours ends before "and", and a word that is not an hour is
 		// an error
 		{"every minute during the hours of 9 am, 10 am, foo", human.ErrUnknownWord, "foo"},
-		{"every minute during the hours of 9 am, 10 am, every day", human.ErrMisplacedWord, "every"},
+		{"every minute during the hours of 9 am, 10 am, every day", human.ErrMisplacedWord, "9 am, 10 am"},
 	})
 }
