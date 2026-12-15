@@ -46,10 +46,11 @@ The tables below leave the mark out.
 
 `human.New` takes the parser for the cron specs, both the ones you write and the
 ones that English stands for. Its parse options apply to both. `cron.FullParser()`
-accepts everything on this page; `cron.StandardParser()` has no seconds, and none
-of "last day", "last weekday", "nearest" and "third Friday".
+accepts everything on this page except "or on any", which needs `DowOrDom`, as the
+table below says; `cron.StandardParser()` has no seconds, and none of "last day",
+"last weekday", "nearest" and "third Friday".
 
-Three options of the parser inside change what a text can say about days and
+These options of the parser inside change what a text can say about days and
 years:
 
 | Option | Effect |
@@ -430,7 +431,7 @@ A text without the mark gets the cron parser's error.
 ```ebnf
 // "x" literal, [x] optional, a | b choice, x+ one or more.
 
-start:  "@lang-en" [prefix] clause+    // each kind of clause at most once
+start:  "@lang-en" [prefix] clause+    // each kind of clause at most once, but the short clause
 prefix: ("TZ=" | "CRON_TZ=") NAME
 clause: [","] (time | days | month | year | repeat | origin | zone | note | short)   // note: after a time other than "at" list{clock}, days or years; short: after days
 
@@ -454,7 +455,8 @@ ofmonth: "of" ["the" | "every"] "month"
 month:   "in" list{MONTH [thru MONTH]}
 year:    "in" "year" INT | "in" "years" list{INT [thru INT]}
        | "in" "years" INT ("," INT)+ "," "…" INT   // INT: 100 or more
-short:   ";" "the" list{ORD} ("runs" | "run") "only" "in" "months" "that" "have" ("one" | "them")
+short:   ";" "the" ORD "runs" "only" "in" "months" "that" "have" "one"
+       | ";" "the" list{ORD} "run" "only" "in" "months" "that" "have" "them"   // two or more days
        | ";" ("it" | INT ("day" | "days") "before" "the" "last" "day") "runs" "only" "in" "months"
          "of" INT "days" ["or" "more"]      // behind the days; read and checked, not the schedule
 repeat:  "every" ([INT | "other"] unit | DURATION)    // a Go duration: 90m, 1h30m
@@ -495,7 +497,8 @@ span:     "from" list{crange} ["every" "day"] "," spanparts "past" "each" "hour"
 spanparts: secs within | "at" "minutes" values | "every" "second" ("for" minutes | within)   // not "every minute"
 values:   list{INT [thru INT]} | INT ("," INT)+ "," "…" INT     // "..." for "…"
 note:     "(" ival [(";" ival)+] ")"
-ival:     "every" [INT] ("second" | "minute" | "hour" | "day" | "year") ["," "starting" "over" "each" unit]   // or with an s
+ival:     "every" [INT] ("second" | "minute" | "hour" | "day") ["," "starting" "over" "each" unit]   // or with an s
+        | "every" [INT] "year"
 
 ORD:   1st … 31st
 NTH:   "first" … "fifth" | "last"
