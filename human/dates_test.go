@@ -26,6 +26,9 @@ func TestMonthDays(t *testing.T) {
 		{"on the 2nd, 4th, 6th, ... 30th and the last day of the month", "0 0 2-30/2,L * *"},
 		{"on the 1st, 3rd, 5th, … 15th and 20th of the month", "0 0 1-15/2,20 * *"},
 		{"on the 1st thru 7th and last day of the month", "0 0 1-7,L * *"},
+		// an ellipsis that carries on the days from "the" on, not what is in front
+		{"on the weekday nearest the 3rd, the 4th, 6th, 8th, … 30th, and the last day of the month", "0 0 3W,4-30/2,L * *"},
+		{"on the 1st, the weekday nearest the 3rd, the 5th, the 7th, 9th, … 31st", "0 0 1,3W,5-31/2 * *"},
 		{"on the 1st and the weekday nearest the 15th of the month", "0 0 1,15W * *"},
 		{
 			"on the 3rd and last day, the weekday nearest the 15th, the last weekday, and 2 days before the last day of the month",
@@ -53,6 +56,9 @@ func TestMonthDayErrors(t *testing.T) {
 		{"on the 1st, 3rd, 6th, … 31st", human.ErrMisplacedWord, "1st, 3rd, 6th, … 31st"},
 		{"on the 1st, 3rd, 5th, … 30th", human.ErrMisplacedWord, "1st, 3rd, 5th, … 30th"},
 		{"on the last day, 1st, 3rd, … 31st", human.ErrMisplacedWord, "last day, 1st, 3rd, … 31st"},
+		{"on the weekday nearest the 3rd, 4th, 6th, … 30th", human.ErrMisplacedWord, "weekday nearest the 3rd, 4th, 6th, … 30th"},
+		{"on the weekday nearest the 3rd, the 4th, 6th, 9th, … 30th", human.ErrMisplacedWord, "4th, 6th, 9th, … 30th"},
+		{"on the 1st, 3rd, the last day, 5th, … 31st", human.ErrMisplacedWord, "1st, 3rd, the last day, 5th, … 31st"},
 		{"on the 1st thru 32nd", cron.ErrOutOfRange, "32nd"},
 		{"31 days before the last day", cron.ErrOutOfRange, "31"},
 		{"0 days before the last day", cron.ErrOutOfRange, "0"},

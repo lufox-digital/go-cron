@@ -237,10 +237,14 @@ func (r *reader) nthDay() {
 // dayList is a list of days of the month. Its items are kept until its end,
 // as an ellipsis makes one item of those in front of it.
 type dayList struct {
-	r     *reader
-	start int        // the place of the first day, behind "the"
-	items []item     // the parts of the cron field
-	runs  []valueRun // the items that are days by number, "1st" or "1st thru 7th"
+	r      *reader
+	items  []item     // the parts of the cron field
+	runs   []valueRun // the items that are days by number, "1st" or "1st thru 7th"
+	number bool       // the last item is in runs
+
+	// where the days that an ellipsis carries on begin
+	start               int // the place of the first one, behind "the"
+	firstItem, firstRun int // its index in items and in runs
 }
 
 // read reads the list, and adds it to the phrase.
@@ -269,9 +273,7 @@ func (l *dayList) item() (bool, error) {
 		r.take(wordThe) // "the the last day" is a slip that does no harm
 	}
 	start := r.pos
-	if len(l.items) == 0 {
-		l.start = start
-	}
+	l.begin(the, start)
 	switch {
 	case len(l.items) > 0 && isEllipsis(r.next(0)):
 		r.pos++
@@ -296,8 +298,19 @@ func (l *dayList) item() (bool, error) {
 	return true, nil
 }
 
+// begin notes the item at start as the first of those that an ellipsis carries
+// on, if it is the first of the list, or has "the" in front and follows one that
+// is not a day by number: "the weekday nearest the 3rd, the 4th, 6th, 8th, …
+// 30th".
+func (l *dayList) begin(the bool, start int) {
+	if len(l.items) == 0 || the && !l.number {
+		l.start, l.firstItem, l.firstRun = start, len(l.items), len(l.runs)
+	}
+}
+
 // add adds text, which stands for the words from start on.
 func (l *dayList) add(text string, start int) {
+	l.number = false
 	l.items = append(l.items, item{fieldDom, text, l.r.since(start)})
 }
 
@@ -305,6 +318,7 @@ func (l *dayList) add(text string, start int) {
 func (l *dayList) addRun(run valueRun, start int) {
 	l.runs = append(l.runs, run)
 	l.add(run.cron(), start)
+	l.number = true
 }
 
 // ordinals reads a day by number or a range of them: "1st", "1st thru 7th",
@@ -335,11 +349,11 @@ func (l *dayList) ellipsis() error {
 	if err != nil {
 		return err
 	}
-	runs, ok := carryOn(l.runs, last)
-	if !ok || len(l.items) != len(l.runs) {
+	runs, ok := carryOn(l.runs[l.firstRun:], last)
+	if !ok || len(l.items)-l.firstItem != len(l.runs)-l.firstRun {
 		return l.r.stepError(l.start)
 	}
-	l.items, l.runs = nil, nil
+	l.items, l.runs = l.items[:l.firstItem], l.runs[:l.firstRun]
 	l.addRun(runs[0], l.start)
 	return nil
 }
