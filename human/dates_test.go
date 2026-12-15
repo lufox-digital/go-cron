@@ -59,6 +59,7 @@ func TestMonthDayErrors(t *testing.T) {
 		{"on the 3 days before the last day", human.ErrMisplacedWord, "3"}, // each of the 3, or one day
 		{"on the 1st and the the last day", human.ErrMisplacedWord, "and"},
 		{"on the the weekday nearest the 15th", human.ErrMisplacedWord, "the"},
+		{"on the the third Friday", human.ErrMisplacedWord, "the"},
 		// an ellipsis behind a missing comma, after a time and after days
 		{"at minutes 0, 5, 10 … 55 past the hour", human.ErrUnknownWord, "…"},
 		{"on the 1st, 3rd, 5th … 31st", human.ErrUnknownWord, "…"},
@@ -86,6 +87,9 @@ func TestWeekDays(t *testing.T) {
 		{"on the third Friday", "0 0 * * 5#3"},
 		{"on the first Monday, the third Monday, and the last Friday of the month", "0 0 * * 1#1,1#3,5#L"},
 		{"at 9 am on Friday thru Friday", "0 9 * * 5-5"},
+		{"every Monday and the second Friday", "0 0 * * 1,5#2"},
+		{"every Monday, Wednesday, and the last Friday of the month", "0 0 * * 1,3,5#L"},
+		{"on Monday and third Friday", "0 0 * * 1,5#3"},
 	})
 	checkErrors(t, cron.FullParser(), []errorTest{
 		{"on the first Monday and Friday", human.ErrMisplacedWord, "and"}, // the first Friday, or each?
@@ -93,6 +97,12 @@ func TestWeekDays(t *testing.T) {
 		{"on Monday and the third", human.ErrMisplacedWord, "and"},
 		{"on the third Friday and Monday of the month", human.ErrMisplacedWord, "and"},
 		{"on Monday of the month", human.ErrMisplacedWord, "of"},
+		// "every" also says "every second Friday", every other week
+		{"every Monday and second Friday", human.ErrMisplacedWord, "and"},
+		{"every Monday, second Friday", human.ErrMisplacedWord, "second Friday"},
+		{"every Monday, Wednesday and third Friday", human.ErrMisplacedWord, "and"},
+		{"every Monday and last Friday", human.ErrMisplacedWord, "and"},
+		{"every Monday, the second Friday, and third Saturday", human.ErrMisplacedWord, "and"},
 	})
 }
 

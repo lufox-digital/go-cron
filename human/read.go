@@ -69,6 +69,7 @@ const (
 	wordWithin   = "within"
 	wordThe      = "the"
 	wordAnd      = "and"
+	wordOr       = "or"
 	wordBefore   = "before"
 	wordLast     = "last"
 	wordWeekday  = "weekday"
@@ -616,7 +617,7 @@ var knownWords = []string{
 // descriptionWords mean something in a schedule as well. They are not among the
 // suggestions, where a second word near a misspelled one would leave it with
 // none.
-var descriptionWords = []string{"any", wordBefore, "falls", "it", "or"}
+var descriptionWords = []string{"any", wordBefore, "falls", "it", wordOr}
 
 // suggestions are the words that a misspelled word is compared with.
 var suggestions = slices.Concat(knownWords, ordinals, dayNames, months, units, plurals(units), slices.Sorted(maps.Keys(adverbs)))

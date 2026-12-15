@@ -58,11 +58,10 @@ func (r *reader) addTo(to *string, it item) {
 
 // days reads a choice of days.
 func (r *reader) days() error {
-	every := r.take(wordEvery)
-	on := !every && r.take("on")
+	lead := r.takeAny(wordEvery, "on")
 	start := r.pos
 	switch {
-	case every && r.take("day"), !every && !on && r.take("daily"):
+	case lead == wordEvery && r.take("day"), lead == "" && r.take("daily"):
 		return nil
 	case r.takeAny(wordWeekday, "weekdays") != "":
 		r.weekdays = numbers(1, 5)
@@ -74,7 +73,7 @@ func (r *reader) days() error {
 		return nil
 	}
 	if _, ok := dayNumber(r.next(0)); ok || r.isNthDay() {
-		return r.weekDays(false)
+		return r.weekDays(lead)
 	}
 	return r.monthDays()
 }
@@ -113,9 +112,9 @@ const (
 // joinedDays reads the days of the week behind days of the month, if there
 // are any: "when it falls on Friday" or "or on any Monday".
 func (r *reader) joinedDays() error {
-	start := r.pos
+	start, lead := r.pos, r.next(0)
 	switch {
-	case r.take("or", "on"):
+	case r.take(wordOr, "on"):
 		r.join = joinEither
 	case r.take("when"):
 		for _, w := range []string{"it", "falls", "on"} {
@@ -127,7 +126,7 @@ func (r *reader) joinedDays() error {
 	default:
 		return nil
 	}
-	if err := r.weekDays(r.join == joinEither); err != nil {
+	if err := r.weekDays(lead); err != nil {
 		return err
 	}
 	r.joinWords = r.since(start)
@@ -135,10 +134,10 @@ func (r *reader) joinedDays() error {
 }
 
 // weekDays reads a list of days of the week, such as "Monday thru Friday" or
-// "Monday and the third Friday of the month". Behind "or on", each can have
-// "any" in front.
-func (r *reader) weekDays(either bool) error {
-	if err := r.list(func() (bool, error) { return r.weekDay(either) }); err != nil {
+// "Monday and the third Friday of the month". lead is the word in front of the
+// list, such as "every", or "".
+func (r *reader) weekDays(lead string) error {
+	if err := r.list(func() (bool, error) { return r.weekDay(lead) }); err != nil {
 		return err
 	}
 	r.weekdays = unique(r.weekdays)
@@ -148,15 +147,18 @@ func (r *reader) weekDays(either bool) error {
 	return r.ofMonth()
 }
 
-// weekDay reads an item of a list of days of the week. A plain day behind a
-// counted one needs "any": in "the first Monday and Friday", Friday could be
-// the first one or each.
-func (r *reader) weekDay(either bool) (bool, error) {
-	some := either && r.take("any")
+// weekDay reads an item of a list of days of the week. Behind "or on", it can
+// have "any" in front. Two items are read only with a word that makes them
+// clear. A counted day behind "every" needs "the": "every Monday and second
+// Friday" could mean a Friday every other week. A plain day behind a counted
+// one needs "any": in "the first Monday and Friday", Friday could be the first
+// one or each.
+func (r *reader) weekDay(lead string) (bool, error) {
+	some := lead == wordOr && r.take("any")
 	switch {
 	case some && r.next(0) == wordThe:
 		return false, r.unexpected()
-	case r.isNthDay():
+	case r.isNthDay() && (lead != wordEvery || r.next(0) == wordThe):
 		r.nthDay()
 		return true, nil
 	case !some && isCounted(r.dow):
@@ -230,6 +232,7 @@ func (l *dayList) read() error {
 func (l *dayList) item() (bool, error) {
 	r := l.r
 	the := r.take(wordThe)
+	again := r.pos // the place of a second "the"
 	if len(l.items) == 0 && r.next(1) != wordWeekday {
 		r.take(wordThe) // "the the last day" is a slip that does no harm
 	}
@@ -252,7 +255,11 @@ func (l *dayList) item() (bool, error) {
 	case r.take(wordLast, wordWeekday):
 		l.add("LW", start)
 	default:
-		return l.ordinals(start)
+		ok, err := l.ordinals(start)
+		if !ok {
+			r.pos = again
+		}
+		return ok, err
 	}
 	return true, nil
 }
