@@ -234,6 +234,8 @@ start of a range that comes before the start of the range in front of it, as in
 it or its own end has such digits: "every minute from 9:00 thru 17:59 and 1:00 thru
 5:59" is `* 1-5,9-17 * * *`.
 An hour by name has "am" or "pm": "the 5 pm hour", not "the 17:00 hour".
+"in every day" behind the hours is a choice of days, so "on Monday" beside it is an
+error.
 
 An ellipsis carries on the step of the values in front of it up to the last
 value: "at minutes 0, 7, 14, … 56" is every 7 minutes. The values in front of it

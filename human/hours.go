@@ -21,8 +21,17 @@ func (r *reader) namedHours(ts *timeSet, join ...string) error {
 		ts.hours = unique(append(ts.hours, more...))
 		return err
 	}
-	r.take("in", wordEvery, unitDay)
-	return nil
+	return r.inEveryDay()
+}
+
+// inEveryDay reads the "in every day" that may follow hours, which is a choice
+// of days.
+func (r *reader) inEveryDay() error {
+	start := r.pos
+	if !r.take("in", wordEvery, unitDay) {
+		return nil
+	}
+	return r.addClause(clauseDays, r.since(start))
 }
 
 // everyHourFrom reads the range after "every hour", if there is one: "from

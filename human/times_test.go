@@ -219,6 +219,9 @@ func TestTimeHours(t *testing.T) {
 		{"every minute during", human.ErrMissingWord, "during"},
 		{"at the top of the day", human.ErrMisplacedWord, "day"},
 		{"every minute during the hours of midnight, 6 am, noon, and", human.ErrMissingWord, "and"},
+		{"every minute during the hours of midnight, 6 am, and noon, banana", human.ErrUnknownWord, "banana"},
+		{"every minute during the 9 am hour in every day on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"on Monday every minute during the 9 am hour in every day", human.ErrMisplacedWord, "in every day"},
 	})
 }
 
@@ -522,6 +525,8 @@ func TestTimeHourStepErrors(t *testing.T) {
 		{"every hour, starting over each day", "0 * * * *"},
 	})
 	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every 2 hours starting at midnight in every day on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"every minute every 2 hours starting with the midnight hour in every day on Monday", human.ErrMisplacedWord, "on Monday"},
 		// a range end that is not a run of the step
 		{"every 2 hours from 9 am thru 10 am", human.ErrNoCronForm, "9 am thru 10 am"},
 		{"every 2 hours from midnight thru 10 am and 8 pm thru 11 pm", human.ErrNoCronForm, "8 pm thru 11 pm"},

@@ -92,7 +92,9 @@ func (r *reader) stepTime() error {
 	if ts.hours, err = r.stepHours(st); err != nil {
 		return err
 	}
-	r.take("in", wordEvery, unitDay)
+	if err := r.inEveryDay(); err != nil {
+		return err
+	}
 	r.phrase.times = ts
 	return r.note()
 }
@@ -109,8 +111,7 @@ func (r *reader) stepJoin(ts *timeSet) error {
 	if ts.hours, err = r.stepHours(st); err != nil {
 		return err
 	}
-	r.take("in", wordEvery, unitDay)
-	return nil
+	return r.inEveryDay()
 }
 
 // readStep reads an hour step in form f: "every 2 hours" and a start,
