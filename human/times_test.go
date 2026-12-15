@@ -269,7 +269,7 @@ func TestTimeRanges(t *testing.T) {
 		{"at seconds 0 and 30 past the top of the midnight hour and every hour from 6 pm thru 11 pm every day", "0,30 0 0,18-23 * * *"},
 		{"at seconds 0 and 30 within minute 5 during the midnight hour and in every hour from 6 pm thru 11 pm every day", "0,30 5 0,18-23 * * *"},
 		{"every second for minute 59 during the midnight hour and in every hour from 6 am thru 11 pm every day", "* 59 0,6-23 * * *"},
-		// a day in place of every day, and a note after it
+		// a day in place of every day, and a note after it or after a zone
 		{"at the top of every hour from 9 am thru 5 pm on Monday thru Friday", "0 9-17 * * 1-5"},
 		{"every minute from 9 am thru 5:59 pm on Monday thru Friday", "* 9-17 * * 1-5"},
 		{"from 12 am thru 5:30 am and 8 pm thru 11:30 pm, at minutes 0 and 30 past each hour on Monday", "0,30 0-5,20-23 * * 1"},
@@ -279,6 +279,8 @@ func TestTimeRanges(t *testing.T) {
 			"*/7 9-17 * * 1-5",
 		},
 		{"at minutes 0, 15, 30, and 45 past the hour on Monday (every 15 minutes)", "*/15 * * * 1"},
+		{"at minutes 0, 15, 30, and 45 past the hour UTC (every 15 minutes)", "CRON_TZ=UTC */15 * * * *"},
+		{"at minutes 0, 7, 14, … 56 past the hour on Monday New York time (every 7 minutes)", "CRON_TZ=America/New_York */7 * * * 1"},
 		// one hour, and a wrapped range written as one
 		{"at the top of every hour from 9 am thru 9 am every day", "0 9 * * *"},
 		{"every minute from 9 am thru 9:59 am every day", "* 9 * * *"},
@@ -349,9 +351,10 @@ func TestTimeRangeErrors(t *testing.T) {
 		{"from 9 am thru 5:30 pm every day, at 30 minutes past each hour", human.ErrMisplacedWord, "each"},
 		{"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour on Monday", human.ErrMisplacedWord, "on Monday"},
 		{"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour (every 15 minutes)", human.ErrNoteMismatch, "every 15 minutes"},
-		// a note after a day is still one note, after a time in parts
+		// a note after a day or a zone is still one note, after a time in parts
 		{"at minutes 0, 15, 30, and 45 past the hour (every 15 minutes) on Monday (every 15 minutes)", human.ErrMisplacedWord, "("},
 		{"at 9 am on Monday (every 7 minutes)", human.ErrMisplacedWord, "("},
+		{"at minutes 0, 15, 30, and 45 past the hour UTC (every 7 minutes)", human.ErrNoteMismatch, "every 7 minutes"},
 	})
 }
 
