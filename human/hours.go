@@ -253,11 +253,16 @@ func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
 // bareSince returns the words of c, those from start on, if it could be in the
 // morning or in the evening: "9:00", but not "9 am", "noon" or "22:00".
 func (r *reader) bareSince(start int, c clock) span {
-	m := clockPattern.FindStringSubmatch(r.words[start].low)
-	if len(m) == 0 || m[4] != "" || r.pos != start+1 || !c.isTwelve() {
+	if !r.isDigits(start) || !c.isTwelve() {
 		return span{}
 	}
 	return r.since(start)
+}
+
+// isDigits reports whether the time just read, from start on, is digits alone,
+// "9:00" or "22:00". clockWord lets none stand in a text with "am" or "pm".
+func (r *reader) isDigits(start int) bool {
+	return !r.half && clockPattern.MatchString(r.words[start].low)
 }
 
 // endError returns the error for a range, from start on, that has no "thru"
