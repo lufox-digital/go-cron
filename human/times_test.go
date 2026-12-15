@@ -418,6 +418,14 @@ func TestTimeHourSteps(t *testing.T) {
 		{"every 2 hours from midnight thru 4 am and 8 pm thru 10 pm and at 6 pm", "0 0,2,4,18,20,22 * * *"},
 		{"every 2 hours at midnight and from 4 am thru 8 am and 6 pm thru 10 pm", "0 0,4,6,8,18,20,22 * * *"},
 		{"every 1 hours from 9 am thru 5 pm", "0 9-17 * * *"},
+		{"every hour from 9 am thru 5 pm", "0 9-17 * * *"},
+		{"every hour from 9:15 am thru 5:15 pm", "15 9-17 * * *"},
+		{"every hour from 9 am thru 5 pm and at 9 pm", "0 9-17,21 * * *"},
+		{"every hour from midnight thru 5 am and 8 pm thru 11 pm", "0 0-5,20-23 * * *"},
+		{"every hour from 9 am thru 9 am", "0 9 * * *"},
+		{"every hour from 10 pm thru 2 am every day", "0 0-2,22,23 * * *"},
+		{"every hour from 9 am thru 5 pm on Monday thru Friday", "0 9-17 * * 1-5"},
+		{"every hour from 9 am thru 5 pm (every hour)", "0 9-17 * * *"},
 		{"every 2 hours from 9:00:30 am thru 5:00:30 pm", "30 0 9-17/2 * * *"},
 		{"at the top of every 2 hours starting with the midnight hour", "0 */2 * * *"},
 		{"at 30 minutes past every 2 hours from the 9 am hour thru the 5 pm hour", "30 9-17/2 * * *"},
@@ -444,6 +452,8 @@ func TestTimeHourStepErrors(t *testing.T) {
 	checkSpecs(t, cron.FullParser(), []specTest{
 		{"every 2 hours", "0 */2 * * *"},
 		{"every 2 hours, starting over each day", "0 */2 * * *"},
+		{"every hour", "0 * * * *"},
+		{"every hour, starting over each day", "0 * * * *"},
 	})
 	checkErrors(t, cron.FullParser(), []errorTest{
 		// a range end that is not a run of the step
@@ -464,6 +474,10 @@ func TestTimeHourStepErrors(t *testing.T) {
 		{"every 2 hours from midnight thru 10 am and at 10:30 pm", human.ErrNoCronForm, "at 10:30 pm"},
 		{"every 2 hours at 12:30 am and from 4 am thru 10 pm", human.ErrNoCronForm, "at 12:30 am"},
 		{"every 2 hours from 9 am thru 5 pm and at 6:00:30 pm", human.ErrNoCronForm, "at 6:00:30 pm"},
+		{"every hour from 9 am thru 5:30 pm", human.ErrNoCronForm, "9 am thru 5:30 pm"},
+		{"every hour from 9:15 am thru 5 pm", human.ErrNoCronForm, "9:15 am thru 5 pm"},
+		{"every hour from 9 am thru 5 pm and at 6:30 pm", human.ErrNoCronForm, "at 6:30 pm"},
+		{"every hour from 10 pm thru 2 am on Monday", human.ErrNoCronForm, "10 pm thru 2 am"},
 		// the words of a step
 		{"every 2 hours from 9 am", human.ErrMissingWord, "9 am"},
 		{"every 2 hours from 9 am thru", human.ErrMissingWord, "thru"},

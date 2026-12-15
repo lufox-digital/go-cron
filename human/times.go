@@ -257,9 +257,13 @@ func (r *reader) isStepWords() bool {
 
 // isHourStep reports whether an hour step on its own comes next: "every 2
 // hours starting at 12:30 am", "every 2 hours from 9 am thru 11 pm", "every 2
-// hours at midnight and from 4 am thru 10 pm". "every 2 hours" alone is a
+// hours at midnight and from 4 am thru 10 pm", or a step of one hour over
+// ranges, "every hour from 9 am thru 5 pm". "every 2 hours" alone is a
 // repeat, and "from Unix epoch" its origin.
 func (r *reader) isHourStep() bool {
+	if r.next(0) == wordEvery && r.next(1) == unitHour {
+		return r.next(2) == wordFrom && r.isClock(3)
+	}
 	if !r.isStepWords() {
 		return false
 	}
@@ -313,7 +317,7 @@ type hourStep struct {
 // minute and second of its clock times: "every 2 hours from 9:15 am thru
 // 11:15 pm". Hours by name need minutes in front of them.
 func (r *reader) stepTime() error {
-	if w := r.next(4); w == wordWith || w == wordThe {
+	if w := r.next(4); r.isStepWords() && (w == wordWith || w == wordThe) {
 		start := r.pos
 		r.pos += 3
 		s := r.since(start)
@@ -392,8 +396,11 @@ func (r *reader) readStep(f stepForm) (*hourStep, error) {
 }
 
 // stepSize reads "every N hours", which isStepWords found, and returns N,
-// from 1 to 23.
+// from 1 to 23, or "every hour", a step of 1.
 func (r *reader) stepSize() (int, error) {
+	if r.take(wordEvery, unitHour) {
+		return 1, nil
+	}
 	at := r.words[r.pos+1].at
 	n := number(r.next(1))
 	r.pos += 3

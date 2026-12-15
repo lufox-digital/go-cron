@@ -237,7 +237,8 @@ have the same ones: "every 2 hours from 9:15 am thru 11:30 pm" is an error. Each
 range of the step runs from its own start, and its end has to be a run of the
 step: "every 2 hours from 1 am thru 5 am and 8 pm thru 10 pm" runs at 1, 3 and 5
 am and at 8 and 10 pm, while "every 2 hours from 9 am thru 10 am" has no cron
-spec.
+spec. "every hour" with a range is a step of one hour: "every hour from 9 am thru
+5 pm" is `0 9-17 * * *`, as "every 1 hours from 9 am thru 5 pm" is.
 
 "starting at" and "starting with" run the step all day, and a cron spec starts
 it again each day, so the runs have to stay the same number of hours apart over
@@ -330,6 +331,7 @@ hourfrom: "from" list{crange} ["and" "at" ampm | "and" ["during"] hour]   // "du
 crange:   ampm thru ampm
 step:     "every" INT "hours" ("starting" "at" ampm | "at" ampm "and" "from" list{crange}
                               | "from" list{crange} ["and" "at" ampm]) ["in" "every" "day"] [note]
+        | "every" "hour" "from" list{crange} ["and" "at" ampm] ["in" "every" "day"] [note]
 hourstep: "every" INT "hours" ("starting" "with" hour | "during" hour "and" "from" list{hour thru hour}
                               | "from" list{hour thru hour} ["and" "during" hour]) ["in" "every" "day"]
 span:     "from" list{crange} ["every" "day"] "," inner "past" "each" "hour" [note]
