@@ -62,7 +62,7 @@ func (r *reader) days() error {
 	switch {
 	case every && r.take("day"), !every && !on && r.take("daily"):
 		return nil
-	case r.takeAny("weekday", "weekdays") != "":
+	case r.takeAny(wordWeekday, "weekdays") != "":
 		r.addItem(fieldDow, &r.dow, "1-5", start)
 		return nil
 	case r.takeAny("weekend", "weekends") != "":
@@ -143,24 +143,26 @@ func (l *dayList) read() error {
 func (l *dayList) item() (bool, error) {
 	r := l.r
 	the := r.take(wordThe)
-	r.take(wordThe) // "the the last day" is a slip that does no harm
+	if len(l.items) == 0 && r.next(1) != wordWeekday {
+		r.take(wordThe) // "the the last day" is a slip that does no harm
+	}
 	start := r.pos
 	if len(l.items) == 0 {
 		l.start = start
 	}
 	switch {
-	case isEllipsis(r.next(0)):
+	case len(l.items) > 0 && isEllipsis(r.next(0)):
 		r.pos++
 		return true, l.ellipsis()
 	case !the && r.isBefore(0):
 		return true, l.before(start)
-	case the && r.take("weekday", "nearest", wordThe):
+	case the && r.take(wordWeekday, "nearest", wordThe):
 		return true, l.nearest(start)
 	case r.take("first", unitDay):
 		l.addRun(valueRun{1, 1, 1}, start)
 	case r.take(wordLast, unitDay):
 		l.add("L", start)
-	case r.take(wordLast, "weekday"):
+	case r.take(wordLast, wordWeekday):
 		l.add("LW", start)
 	default:
 		return l.ordinals(start)

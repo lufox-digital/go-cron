@@ -26,7 +26,7 @@ type phrase struct {
 	dom     string   // these three as in a cron spec
 	month   string
 	dow     string
-	days    []int // the days of the month in the text that have a number, sorted
+	days    []int // the days of the month given by number, sorted, without the 15th of "the weekday nearest the 15th"
 	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
@@ -67,6 +67,7 @@ const (
 	wordAnd      = "and"
 	wordBefore   = "before"
 	wordLast     = "last"
+	wordWeekday  = "weekday"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -358,7 +359,7 @@ func (r *reader) everyClause() (kind clauseKind, read func() error) {
 		return clauseTime, r.timeParts
 	case r.isHourStep():
 		return clauseTime, r.stepTime
-	case isDay || slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)):
+	case isDay || slices.Contains([]string{unitDay, wordWeekday, "weekdays", "weekend", "weekends"}, r.next(1)):
 		return "", nil
 	}
 	return clauseRepeat, r.every
@@ -605,7 +606,7 @@ func nameIndex(names []string, name string) (int, bool) {
 var knownWords = []string{
 	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", wordLast, "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
-	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", wordWithin, wordFor, ",", "(", ")", ";",
+	"unix", wordUTC, wordGMT, wordWeekday, "weekdays", "weekend", "weekends", "when", wordWithin, wordFor, ",", "(", ")", ";",
 }
 
 // descriptionWords mean something in a schedule as well. They are not among the

@@ -20,6 +20,7 @@ func TestMonthDays(t *testing.T) {
 		{"on the 11th thru 13th and 22nd of the month", "0 0 11-13,22 * *"},
 		{"on the 1st, 3rd, 5th, … 31st of the month", "0 0 1-31/2 * *"},
 		{"on the 2nd, 4th, 6th, ... 30th and the last day of the month", "0 0 2-30/2,L * *"},
+		{"on the 1st, 3rd, 5th, … 15th and 20th of the month", "0 0 1-15/2,20 * *"},
 		{"on the 1st thru 7th and last day of the month", "0 0 1-7,L * *"},
 		{"on the 1st and the weekday nearest the 15th of the month", "0 0 1,15W * *"},
 		{
@@ -50,9 +51,15 @@ func TestMonthDayErrors(t *testing.T) {
 		{"on the last day, 1st, 3rd, … 31st", human.ErrMisplacedWord, "last day, 1st, 3rd, … 31st"},
 		{"on the 1st thru 32nd", cron.ErrOutOfRange, "32nd"},
 		{"31 days before the last day", cron.ErrOutOfRange, "31"},
+		{"0 days before the last day", cron.ErrOutOfRange, "0"},
 		{"on the 1st thru", human.ErrMissingWord, "thru"},
 		{"every 3 days before the last day of the month", human.ErrMisplacedWord, "before"},
 		{"on the 3 days before the last day", human.ErrMisplacedWord, "3"}, // each of the 3, or one day
+		{"on the 1st and the the last day", human.ErrMisplacedWord, "and"},
+		{"on the the weekday nearest the 15th", human.ErrMisplacedWord, "the"},
+		// an ellipsis behind a missing comma, after a time and after days
+		{"at minutes 0, 5, 10 … 55 past the hour", human.ErrUnknownWord, "…"},
+		{"on the 1st, 3rd, 5th … 31st", human.ErrUnknownWord, "…"},
 	})
 	// an error of the wrapped parser, at the words of the one day it is about
 	checkErrors(t, cron.MustNewParser(standardFields|cron.DomL), []errorTest{
