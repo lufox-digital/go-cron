@@ -197,6 +197,8 @@ func TestTimeHours(t *testing.T) {
 		{"at 30 minutes past the 9 am hour", "30 9 * * *"},
 		// hand-written variants
 		{"every minute during the hours of midnight, 6 am and noon", "* 0-12/6 * * *"},
+		{"every minute during the hours of midnight, 6 am, and noon, on Monday", "* 0-12/6 * * 1"},
+		{"every minute during the 9 am hour in every day in June", "* 9 * 6 *"},
 		{"every minute during the 9am hour", "* 9 * * *"},
 		{"every minute during the 12 am hour and the 12 pm hour", "* 0,12 * * *"},
 		{"every minute during the 5 pm hour and the 9 am hour", "* 9,17 * * *"},
@@ -219,6 +221,9 @@ func TestTimeHours(t *testing.T) {
 		{"every minute during", human.ErrMissingWord, "during"},
 		{"at the top of the day", human.ErrMisplacedWord, "day"},
 		{"every minute during the hours of midnight, 6 am, noon, and", human.ErrMissingWord, "and"},
+		{"every minute during the hours of midnight, 6 am, and noon, banana", human.ErrUnknownWord, "banana"},
+		{"every minute during the 9 am hour in every day on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"on Monday every minute during the 9 am hour in every day", human.ErrMisplacedWord, "in every day"},
 	})
 }
 
@@ -244,6 +249,8 @@ func TestTimeRanges(t *testing.T) {
 		{"every second from 9 am thru 5:59:59 pm every day", "* * 9-17 * * *"},
 		{"at 5 seconds within every minute from 9 am thru 5:59 pm every day", "5 * 9-17 * * *"},
 		{"at 5 seconds within every minute from 9:00:05 am thru 5:59:05 pm every day", "5 * 9-17 * * *"},
+		{"at 5 seconds within every minute from 9:00:05 am thru 5:59 pm every day", "5 * 9-17 * * *"},
+		{"at seconds 0 and 30 within every minute from 9:00:00 am thru 5:59:30 pm", "0,30 * 9-17 * * *"},
 		// span
 		{"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour", "0,30 9-17 * * *"},
 		{"from midnight thru 5:30 am every day, at minutes 0 and 30 past each hour", "0,30 0-5 * * *"},
@@ -377,6 +384,8 @@ func TestTimeRangeErrors(t *testing.T) {
 		},
 		// the list of hours stops before "and"
 		{"at the top of the hours of midnight, 1 am, and 2 am and every hour from 6 pm thru 11 pm", human.ErrMisplacedWord, "and"},
+		{"at 5 seconds within every minute from 9:00:05 am thru 5:59:00 pm", human.ErrNoCronForm, "9:00:05 am thru 5:59:00 pm"},
+		{"at 5 seconds within every minute from 9:00:00 am thru 5:59 pm", human.ErrNoCronForm, "9:00:00 am thru 5:59 pm"},
 		{"every minute during the hours of midnight, 1 am, and 2 am and in every hour from 6 pm thru 11 pm", human.ErrMisplacedWord, "and"},
 		{"at 30 minutes past every hour from 9 am thru 5 pm and during the 9 pm hour", human.ErrMisplacedWord, "and"},
 		{"at the top of every hour from 9 am thru 5 pm and the 9 pm", human.ErrMissingWord, "pm"},
@@ -522,6 +531,8 @@ func TestTimeHourStepErrors(t *testing.T) {
 		{"every hour, starting over each day", "0 * * * *"},
 	})
 	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every 2 hours starting at midnight in every day on Monday", human.ErrMisplacedWord, "on Monday"},
+		{"every minute every 2 hours starting with the midnight hour in every day on Monday", human.ErrMisplacedWord, "on Monday"},
 		// a range end that is not a run of the step
 		{"every 2 hours from 9 am thru 10 am", human.ErrNoCronForm, "9 am thru 10 am"},
 		{"every 2 hours from midnight thru 10 am and 8 pm thru 11 pm", human.ErrNoCronForm, "8 pm thru 11 pm"},
@@ -583,6 +594,6 @@ func TestTimeHourStepErrors(t *testing.T) {
 		// a list of hours ends before "and", and a word that is not an hour is
 		// an error
 		{"every minute during the hours of 9 am, 10 am, foo", human.ErrUnknownWord, "foo"},
-		{"every minute during the hours of 9 am, 10 am, every day", human.ErrMisplacedWord, "every"},
+		{"every minute during the hours of 9 am, 10 am, every day", human.ErrMisplacedWord, "9 am, 10 am"},
 	})
 }

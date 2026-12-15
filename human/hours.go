@@ -21,8 +21,17 @@ func (r *reader) namedHours(ts *timeSet, join ...string) error {
 		ts.hours = unique(append(ts.hours, more...))
 		return err
 	}
-	r.take("in", wordEvery, unitDay)
-	return nil
+	return r.inEveryDay()
+}
+
+// inEveryDay reads the "in every day" that may follow hours, which is a choice
+// of days.
+func (r *reader) inEveryDay() error {
+	start := r.pos
+	if !r.take("in", wordEvery, unitDay) {
+		return nil
+	}
+	return r.addClause(clauseDays, r.since(start))
 }
 
 // everyHourFrom reads the range after "every hour", if there is one: "from
@@ -182,6 +191,8 @@ type clockSpan struct {
 	at     span
 	bare   span // the words of lo, if it could be in the morning or in the evening
 	full   bool // whether lo or hi is a time that only a 24-hour clock has, "22:00"
+
+	loSeconds, hiSeconds bool // whether lo and hi name their seconds, "9:00:05 am"
 }
 
 // wraps reports whether cs runs past midnight.
@@ -244,7 +255,7 @@ func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
 	if err != nil {
 		return clockSpan{}, err
 	}
-	cs := clockSpan{lo: lo, bare: r.bareSince(start, lo), full: r.isFull(start, lo)}
+	cs := clockSpan{lo: lo, bare: r.bareSince(start, lo), full: r.isFull(start, lo), loSeconds: r.hasSeconds(start)}
 	if !r.takeThru() {
 		return clockSpan{}, r.endError(start)
 	}
@@ -253,6 +264,7 @@ func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
 		return clockSpan{}, err
 	}
 	cs.at, cs.full = r.since(start), cs.full || r.isFull(last, cs.hi)
+	cs.hiSeconds = r.hasSeconds(last)
 	bare := cs.bare
 	if bare.n == 0 {
 		bare = r.bareSince(last, cs.hi)
@@ -283,6 +295,9 @@ func (r *reader) isDigits(start int) bool {
 	return !r.half && clockPattern.MatchString(r.words[start].low)
 }
 
+// hasSeconds reports whether the time at start names its seconds: "9:00:05".
+func (r *reader) hasSeconds(start int) bool { return strings.Count(r.words[start].low, ":") == 2 }
+
 // endError returns the error for a range, from start on, that has no "thru"
 // after its first end. At the end of the text, the range is cut short.
 func (r *reader) endError(start int) error {
@@ -305,7 +320,7 @@ func (r *reader) hourRange() ([]int, error) {
 
 // runEnds are the minute and second of the ends of an hour range: of the
 // first and the last run in an hour, or for a range of hours, 0. loose lets
-// an end's second be 0 as well: "at 5 seconds within every minute from 9 am
+// an end leave out its seconds: "at 5 seconds within every minute from 9 am
 // thru 5:59 pm".
 type runEnds struct {
 	first, last clock
@@ -329,9 +344,10 @@ func firstLast(list []int) (first, last int) {
 	return list[0], list[len(list)-1]
 }
 
-// fits reports whether c has the minute and second of want.
-func (e runEnds) fits(c, want clock) bool {
-	return c.minute == want.minute && (c.second == want.second || e.loose && c.second == 0)
+// fits reports whether c has the minute and second of want. named is whether c
+// names its seconds.
+func (e runEnds) fits(c, want clock, named bool) bool {
+	return c.minute == want.minute && (c.second == want.second || e.loose && !named)
 }
 
 // hoursOf returns the hours of ranges whose ends are those of ends. A range
@@ -339,7 +355,7 @@ func (e runEnds) fits(c, want clock) bool {
 func (r *reader) hoursOf(ranges []clockSpan, ends runEnds) ([]int, error) {
 	var list []int
 	for _, cs := range ranges {
-		if !ends.fits(cs.lo, ends.first) || !ends.fits(cs.hi, ends.last) {
+		if !ends.fits(cs.lo, ends.first, cs.loSeconds) || !ends.fits(cs.hi, ends.last, cs.hiSeconds) {
 			why := "its ends have to be the first and last runs in their hours"
 			if ends == (runEnds{}) {
 				why = "its ends have to be hours, such as \"9 am thru 5 pm\""
@@ -392,10 +408,10 @@ func (r *reader) hourNames() ([]int, error) {
 	var list []int
 	err := r.list(func() (bool, error) {
 		if !r.isClock(0) {
-			if r.words[r.pos-1].low == "," || !isKnown(r.next(0)) {
+			if !isKnown(r.next(0)) {
 				return false, r.unexpected()
 			}
-			return false, nil // the list ends before "and"
+			return false, nil // the list ends before "," or "and"
 		}
 		h, err := r.hourClock()
 		list = append(list, h)
