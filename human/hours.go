@@ -221,36 +221,43 @@ func (r *reader) rangesOf(isEnd func(n int) bool, end func() (clock, error)) ([]
 	return ranges, err
 }
 
-// rangeOf reads a range whose ends end reads. One that runs past midnight from
-// a start that could be in the morning or in the evening is an error: "9:00
-// thru 5:59" could be nine to five or most of a day. "22:00 thru 5:59" is not,
-// as its start is a 24-hour clock's.
+// rangeOf reads a range whose ends end reads. In one that runs past midnight,
+// an end that could be in the morning or in the evening is an error: "9:00
+// thru 5:59" could be nine to five, and "noon thru 5:59" an afternoon. After a
+// start that only a 24-hour clock has, "22:00 thru 5:59", there is no doubt.
 func (r *reader) rangeOf(end func() (clock, error)) (clockSpan, error) {
 	start := r.pos
 	lo, err := end()
 	if err != nil {
 		return clockSpan{}, err
 	}
-	first, bare := r.since(start), r.isBare(start, lo)
+	bare := r.bareSince(start, lo)
 	if !r.takeThru() {
 		return clockSpan{}, r.endError(start)
 	}
+	last := r.pos
 	hi, err := end()
 	if err != nil {
 		return clockSpan{}, err
 	}
+	if bare.n == 0 {
+		bare = r.bareSince(last, hi)
+	}
 	cs := clockSpan{lo, hi, r.since(start)}
-	if bare && cs.wraps() {
-		return clockSpan{}, r.bareError(first)
+	if bare.n > 0 && cs.wraps() && lo.isTwelve() {
+		return clockSpan{}, r.bareError(bare)
 	}
 	return cs, nil
 }
 
-// isBare reports whether c, whose words are those from start on, could be in
-// the morning or in the evening: "9:00", but not "9 am", "noon" or "22:00".
-func (r *reader) isBare(start int, c clock) bool {
+// bareSince returns the words of c, those from start on, if it could be in the
+// morning or in the evening: "9:00", but not "9 am", "noon" or "22:00".
+func (r *reader) bareSince(start int, c clock) span {
 	m := clockPattern.FindStringSubmatch(r.words[start].low)
-	return len(m) > 0 && m[4] == "" && r.pos == start+1 && c.isTwelve()
+	if len(m) == 0 || m[4] != "" || r.pos != start+1 || !c.isTwelve() {
+		return span{}
+	}
+	return r.since(start)
 }
 
 // endError returns the error for a range, from start on, that has no "thru"

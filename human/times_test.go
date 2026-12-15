@@ -309,6 +309,9 @@ func TestTimeRanges(t *testing.T) {
 		{"from 22:00 thru 5:30, at minutes 0 and 30 past each hour", "0,30 0-5,22,23 * * *"},
 		{"at the top of every hour from 9pm thru 5am", "0 0-5,21-23 * * *"},
 		{"every minute from noon thru 5:59 am", "* 0-5,12-23 * * *"},
+		{"every minute from noon thru 0:59", "* 0,12-23 * * *"},
+		{"every minute from noon thru 5:59 pm", "* 12-17 * * *"},
+		{"every minute from noon thru 17:59", "* 12-17 * * *"},
 		// hand-written variants
 		{"at the top of every hour from 9 am thru 5 pm", "0 9-17 * * *"},
 		{"at the top of every hour from 9 am through 5 pm every day", "0 9-17 * * *"},
@@ -383,6 +386,9 @@ func TestTimeRangeErrors(t *testing.T) {
 		{"every minute from 20:00 thru 23:59 and 9:00 thru 1:59", human.ErrTimeInvalid, "9:00"},
 		{"at the top of every hour from 9:00 thru 5:00", human.ErrTimeInvalid, "9:00"},
 		{"from 9:00 thru 5:30, at minutes 0 and 30 past each hour", human.ErrTimeInvalid, "9:00"},
+		// past midnight from noon, to an end that could be one of two
+		{"every minute from noon thru 5:59", human.ErrTimeInvalid, "5:59"},
+		{"at the top of every hour from noon thru 5:00", human.ErrTimeInvalid, "5:00"},
 		{"at the top of every hour from 1 pm thru 5 pm and at 9:00", human.ErrTimeInvalid, "9:00"},
 		{"at 9:00 and at the top of every hour from 1 pm thru 5 pm", human.ErrTimeInvalid, "9:00"},
 		{"every minute from 9 am to", human.ErrMissingWord, "to"},
@@ -533,6 +539,7 @@ func TestTimeHourStepErrors(t *testing.T) {
 		{"every 2 hours from 9:00 thru 5 pm", human.ErrTimeInvalid, "9:00"},
 		{"every 2 hours from 9:00 thru 5:00", human.ErrTimeInvalid, "9:00"},
 		{"every hour from 9:00 thru 5:00", human.ErrTimeInvalid, "9:00"},
+		{"every 2 hours from noon thru 4:00", human.ErrTimeInvalid, "4:00"},
 		{"every 2 hours starting at 9", human.ErrTimeInvalid, "9"},
 		{"every 2 hours at 9:00 and from 1 pm thru 5 pm", human.ErrTimeInvalid, "9:00"},
 		{"every 2 hours from 9 am thur 5 pm", human.ErrUnknownWord, "thur"},
