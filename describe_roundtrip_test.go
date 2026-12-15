@@ -403,3 +403,158 @@ func TestDescribeRoundTripTimes(t *testing.T) {
 		t.Errorf("%d of %d random specs skipped, want at most 5%%", skipped, n)
 	}
 }
+
+// randomDays returns a field of days over lo thru hi: *, or a list of one to
+// three items from item.
+func randomDays(r *rand.Rand, item func(*rand.Rand) string) string {
+	n := r.IntN(4)
+	if n == 0 {
+		return "*"
+	}
+	items := make([]string, n)
+	for i := range items {
+		items[i] = item(r)
+	}
+	return strings.Join(items, ",")
+}
+
+// randomDomItem returns one item of the day of the month.
+func randomDomItem(r *rand.Rand) string {
+	a, b := 1+r.IntN(31), 1+r.IntN(31)
+	switch r.IntN(9) {
+	case 0, 1:
+		return strconv.Itoa(a)
+	case 2:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	case 3:
+		return fmt.Sprintf("%d-%d", max(a, b), min(a, b))
+	case 4:
+		return fmt.Sprintf("*/%d", 2+r.IntN(14))
+	case 5:
+		return "L"
+	case 6:
+		return "LW"
+	case 7:
+		return fmt.Sprintf("L-%d", 1+r.IntN(30))
+	default:
+		return strconv.Itoa(a) + "W"
+	}
+}
+
+// randomDowItem returns one item of the day of the week.
+func randomDowItem(r *rand.Rand) string {
+	a, b := r.IntN(7), r.IntN(7)
+	switch r.IntN(8) {
+	case 0, 1:
+		return strconv.Itoa(a)
+	case 2:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	case 3:
+		return fmt.Sprintf("%d-%d", max(a, b), min(a, b))
+	case 4:
+		return fmt.Sprintf("*/%d", 2+r.IntN(5))
+	case 5:
+		return fmt.Sprintf("%d#%d", a, 1+r.IntN(5))
+	default:
+		return strconv.Itoa(a) + "#L"
+	}
+}
+
+// randomMonth returns a month field: *, a value, a range or a step.
+func randomMonth(r *rand.Rand) string {
+	a, b := 1+r.IntN(12), 1+r.IntN(12)
+	switch r.IntN(5) {
+	case 0, 1:
+		return "*"
+	case 2:
+		return strconv.Itoa(a)
+	case 3:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	default:
+		return fmt.Sprintf("*/%d", 2+r.IntN(5))
+	}
+}
+
+// randomYear returns a year field: *, a year, a range or a step of more
+// than six years.
+func randomYear(r *rand.Rand) string {
+	a, b := 2027+r.IntN(60), 2027+r.IntN(60)
+	switch r.IntN(5) {
+	case 0, 1:
+		return "*"
+	case 2:
+		return strconv.Itoa(a)
+	case 3:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	default:
+		return fmt.Sprintf("2027-2200/%d", 7+r.IntN(10))
+	}
+}
+
+// randomDaySpec returns a spec with seven fields.
+func randomDaySpec(r *rand.Rand) string {
+	times := []string{"0 0 0", "* * *", "0 * *", "0 30 9", "0 */7 *", "5 0 9-17", "0 0 */2", "0 */15 0-5"}
+	return strings.Join([]string{
+		times[r.IntN(len(times))],
+		randomDays(r, randomDomItem), randomMonth(r), randomDays(r, randomDowItem), randomYear(r),
+	}, " ")
+}
+
+// TestDescribeRoundTripDays reads back the descriptions of random specs of
+// days, months and years, for a parser that joins the day fields by both, by
+// either, and by either unless a field starts with a star step.
+func TestDescribeRoundTripDays(t *testing.T) {
+	const n = 2000
+	base := cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Year | cron.Extended
+	for name, opts := range map[string]cron.ParseOption{
+		"both":   base,
+		"either": base | cron.DowOrDom,
+		"star":   base | cron.DowOrDom | cron.StepWildcard,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := cron.NewParser(opts)
+			r := rand.New(rand.NewPCG(299, 2)) // fixed seed: the same specs on every run
+			skipped := 0
+			for range n {
+				spec := randomDaySpec(r)
+				desc, err := readsBackDays(t, p, spec)
+				switch {
+				case errors.Is(err, errSkipped):
+					skipped++
+				case err != nil:
+					t.Errorf("%q (%s) does not read back as its spec: %v", desc, spec, err)
+				}
+			}
+			t.Logf("%d of %d random specs skipped (%.1f%%)", skipped, n, 100*float64(skipped)/n)
+			if skipped*20 > n {
+				t.Errorf("%d of %d random specs skipped, want at most 5%%", skipped, n)
+			}
+		})
+	}
+}
+
+// readsBackDays reports whether the description of spec, which p parses,
+// reads back as a schedule with the same runs, or errSkipped for a schedule
+// that never runs or has a description by field.
+func readsBackDays(t *testing.T, p cron.Parser, spec string) (string, error) {
+	t.Helper()
+	want, err := p.Parse(spec)
+	if err != nil {
+		t.Fatalf("parse %q: %v", spec, err)
+	}
+	desc, err := p.DescribeSpec(spec)
+	if err != nil {
+		t.Fatalf("DescribeSpec(%q): %v", spec, err)
+	}
+	if desc == "never runs" || strings.HasPrefix(desc, "second ") {
+		return desc, errSkipped
+	}
+	got, err := human.New(p).Parse("@lang-en " + desc)
+	if err != nil {
+		return desc, err
+	}
+	if !sameRuns(t, want, got) {
+		return desc, errOtherRuns
+	}
+	return desc, nil
+}

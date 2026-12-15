@@ -41,6 +41,18 @@ func FuzzParse(f *testing.F) {
 		"every minute every 3 hours from the 1 am hour thru the 10 pm hour in every day",
 		"every minute every 2 hours from the midnight hour thru the 10 am hour and during the 10 pm hour in every day",
 		"at minutes 0, 15, 30, and 45 past the hour on Monday (every 15 minutes)",
+		// descriptions of days and years
+		"at midnight on the 1st thru 5th and 25th thru 31st of the month; the 29th, 30th, and 31st run only in months that have them",
+		"at midnight on the 1st, 3rd, 5th, … 31st of the month (every 2 days, starting over each month); the 29th and 31st run only in months that have them",
+		"at midnight on the 1st, the weekday nearest the 15th, and 3 days before the last day of the month",
+		"at noon, 3 days before the last day of the month", "every second 3 days before the last day of the month",
+		"at midnight 30 days before the last day of the month; it runs only in months of 31 days",
+		"at 12 am on Friday thru Monday", "at 12 am on Monday and the third Friday", "every Monday and second Friday",
+		"at 12 am on the 13th of the month when it falls on Friday", "at 12 am on the 1st of the month or on any Monday and any third Friday",
+		"at 12 am on the 1st, 6th, and 31st of the month when it falls on Monday",
+		"at midnight every day in year 2027", "at midnight every day in years 2027, 2034, 2041, … 2097 (every 7 years)",
+		"in year 5", "in year 2027, 3 days before the last day of the month", "monthly on Monday and the third Friday",
+		"on the 30th of the month; the 31st runs only in months that have one",
 		// odd characters
 		"every 5 minuteſ", "evry – 5", "daily \xff", "İ daily", "daily\x00", "every 9223372036854775807 minutes",
 	} {
