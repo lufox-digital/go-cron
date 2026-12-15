@@ -48,7 +48,11 @@ func (p Parser) zonelessSpec(ph *phrase) (string, error) {
 		return ph.repeat.interval(), nil
 	}
 	f := fields{dom: cmp.Or(ph.dom, "*"), month: cmp.Or(ph.month, "*"), dow: cmp.Or(ph.dow, "*")}
-	f.second, f.minute, f.hour, _ = ph.clockFields()
+	if ph.times != nil {
+		f.second, f.minute, f.hour = ph.times.fields()
+	} else {
+		f.second, f.minute, f.hour, _ = ph.clockFields()
+	}
 	words := ph.clauses[clauseTime]
 	if ph.repeat != nil {
 		var err error

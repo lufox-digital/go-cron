@@ -21,7 +21,8 @@ type phrase struct {
 	text    string
 	zone    string // the name of a time zone
 	clocks  []clock
-	dom     string // these three as in a cron spec
+	times   *timeSet // a time in parts, in place of clocks
+	dom     string   // these three as in a cron spec
 	month   string
 	dow     string
 	repeat  *repeat
@@ -51,6 +52,8 @@ const (
 	wordEvery    = "every"
 	wordFrom     = "from"
 	wordStarting = "starting"
+	wordFor      = "for"
+	wordWithin   = "within"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -68,7 +71,8 @@ const (
 	fieldDow   = "day_of_week"
 )
 
-// word is a word of a text, in lower case, or a comma.
+// word is a word of a text, in lower case, or a comma, parenthesis or
+// semicolon.
 type word struct {
 	low string
 	at  span
@@ -107,8 +111,8 @@ func readText(text string, checking bool) (*phrase, error) {
 		return nil, oneError(text, span{start, len(given)}, ErrMissingWord, "something is missing after %q", given)
 	}
 	for r.isOpen() || r.pos < len(r.words) {
-		if r.pos > 0 {
-			r.take(",")
+		if r.pos > 0 && !r.take(",") && r.next(1) == "at" {
+			r.take("and") // "at 9 am and at 5 pm", a second time
 		}
 		start := r.pos
 		kind, err := r.clause()
@@ -192,7 +196,7 @@ func splitWords(text string, off int) []word {
 	return words
 }
 
-var wordPattern = regexp.MustCompile(`,|[^\s,]+`)
+var wordPattern = regexp.MustCompile(`[,();]|[^\s,();]+`)
 
 // langPrefix matches the language mark in front of a text, and zonePrefix a time
 // zone behind it.
@@ -286,8 +290,8 @@ func fits(text string, s span, suggestion string) bool {
 func (r *reader) clause() (clauseKind, error) {
 	switch r.next(0) {
 	case "at":
-		if ok, err := r.minutePast(); ok || err != nil {
-			return clauseRepeat, err
+		if r.isTimeParts() {
+			return clauseTime, r.timeParts()
 		}
 		r.pos++
 		return clauseTime, r.times()
@@ -302,6 +306,9 @@ func (r *reader) clause() (clauseKind, error) {
 	case wordStarting, wordFrom:
 		return clauseOrigin, r.origin()
 	case wordEvery:
+		if r.isTimeParts() {
+			return clauseTime, r.timeParts()
+		}
 		_, isDay := dayNumber(r.next(1))
 		if !isDay && !slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)) {
 			return clauseRepeat, r.every()
@@ -634,7 +641,7 @@ func nameIndex(names []string, name string) (int, bool) {
 var knownWords = []string{
 	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", "last", "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
-	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", ",",
+	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", wordWithin, wordFor, ",", "(", ")", ";",
 }
 
 // suggestions are the words that a misspelled word is compared with.

@@ -4,6 +4,7 @@
 package cron_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -16,64 +17,36 @@ import (
 // test, so the list cannot go stale.
 var roundTripExempt = map[string]string{
 	// times
-	"at 12:00:05 am and at 5 seconds past the top of every hour from 6 pm thru 11 pm every day":     "times",
-	"at 12:30 am and at 30 minutes past every hour from 6 pm thru 11 pm every day":                  "times",
-	"at 12:30:05 am and at 5 seconds within minute 30 in every hour from 6 pm thru 11 pm every day": "times",
-	"at 15 seconds within minutes 0, 4, 8, … 56 in every hour (every 4 minutes)":                    "times",
-	"at 30 minutes past every hour from 9 am thru 5 pm every day":                                   "times",
-	"at 30 minutes past every hour from midnight thru 11 am every day":                              "times",
-	"at 30 minutes past every hour from midnight thru 5 am and 8 pm thru 11 pm every day":           "times",
-	"at 30 minutes past every hour from midnight thru 5 am and at 11:30 pm every day":               "times",
-	"at 30 minutes past the hours of midnight, 6 am, noon, and 6 pm in every day":                   "times",
-	"at 5 seconds past the top of every hour":                                                       "times",
-	"at 5 seconds past the top of every hour from 9 am thru 5 pm every day":                         "times",
-	"at 5 seconds past the top of every hour from midnight thru 5 am and at 11:00:05 pm every day":  "times",
-	"at 5 seconds past the top of the hours of midnight, 6 am, noon, and 6 pm in every day":         "times",
-	"at 5 seconds within a minute":                                                                                                    "times",
-	"at 5 seconds within every minute during the 9 am hour":                                                                           "times",
-	"at 5 seconds within every minute from 9 am thru 5:59 pm every day":                                                               "times",
-	"at 5 seconds within minute 30 in every hour":                                                                                     "times",
-	"at 5 seconds within minute 30 in every hour from 9 am thru 5 pm every day":                                                       "times",
-	"at 5 seconds within minute 30 in every hour from midnight thru 5 am and at 11:30:05 pm every day":                                "times",
-	"at 5 seconds within minutes 0 and 30 during the 9 am hour and the 5 pm hour":                                                     "times",
-	"at 5 seconds within minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day":                        "times",
-	"at minutes 0 and 30 during the 9 am hour and the 5 pm hour":                                                                      "times",
-	"at minutes 0 and 30 during the hours of midnight, 6 am, noon, and 6 pm in every day":                                             "times",
-	"at minutes 0 and 30 every 3 hours from the 1 am hour thru the 10 pm hour in every day":                                           "times",
-	"at minutes 0 and 30 past the hour":                                                                                               "times",
-	"at minutes 0 thru 10 and 50 thru 59 past the hour":                                                                               "times",
-	"at minutes 0 thru 10, 15, 30, and 45 past the hour":                                                                              "times",
-	"at minutes 0 thru 29 past the hour":                                                                                              "times",
-	"at minutes 0 thru 5 past the hour":                                                                                               "times",
-	"at minutes 0, 1, 58, and 59 past the hour":                                                                                       "times",
-	"at minutes 0, 10, 20, 30, 40, and 50 past the hour":                                                                              "times",
-	"at minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day":                                         "times",
-	"at minutes 0, 15, 30, and 45 past the hour":                                                                                      "times",
-	"at minutes 0, 2, 4, 6, 8, 10, 50, 52, 54, 56, and 58 past the hour":                                                              "times",
-	"at minutes 0, 5, 10, 20, 30, 40, and 50 past the hour":                                                                           "times",
-	"at minutes 0, 5, 10, … 55 during the 9 am hour (every 5 minutes)":                                                                "times",
-	"at minutes 0, 7, 14, … 56 during the hours of midnight, 1 am, 2 am, 10 pm, and 11 pm (every 7 minutes, starting over each hour)": "times",
-	"at minutes 0, 7, 14, … 56 past the hour (every 7 minutes, starting over each hour)":                                              "times",
-	"at minutes 0, 7, 15, 30, and 45 past the hour":                                                                                   "times",
-	"at minutes 1 thru 7 past the hour":                                                                                               "times",
-	"at minutes 1, 3, 5, … 15 past the hour (every 2 minutes, starting over each hour)":                                               "times",
-	"at minutes 10, 20, 30, and 40 past the hour":                                                                                     "times",
-	"at minutes 5 and 6 past the hour":                                                                                                "times",
-	"at minutes 5 thru 59 past the hour":                                                                                              "times",
-	"at seconds 0 and 30 past the top of every 2 hours starting with the midnight hour in every day":                                  "times",
-	"at seconds 0 and 30 past the top of every hour":                                                                                  "times",
-	"at seconds 0 and 30 past the top of every hour from midnight thru 5 am and the 11 pm hour every day":                             "times",
-	"at seconds 0 and 30 past the top of the 9 am hour":                                                                               "times",
-	"at seconds 0 and 30 past the top of the midnight hour and every hour from 6 pm thru 11 pm every day":                             "times",
-	"at seconds 0 and 30 within a minute":                                                                                             "times",
-	"at seconds 0 and 30 within minute 30 during the 9 am hour":                                                                       "times",
-	"at seconds 0 and 30 within minute 5 during the midnight hour and in every hour from 6 pm thru 11 pm every day":                   "times",
-	"at seconds 0 and 30 within minute 5 in every hour from midnight thru 5 am and during the 11 pm hour every day":                   "times",
-	"at seconds 0 and 30 within minutes 0 and 30 in every hour":                                                                       "times",
-	"at seconds 0 thru 10 and 50 thru 59 within a minute":                                                                             "times",
-	"at seconds 0, 20, and 40 within minute 30 in every hour":                                                                         "times",
-	"at seconds 0, 5, 10, 50, and 55 within a minute":                                                                                 "times",
-	"at seconds 0, 7, 14, … 56 within minutes 0, 7, 14, … 56 in every hour (every 7 seconds, starting over each minute; every 7 minutes, starting over each hour)": "times",
+	"at 12:00:05 am and at 5 seconds past the top of every hour from 6 pm thru 11 pm every day":                                                        "times",
+	"at 12:30 am and at 30 minutes past every hour from 6 pm thru 11 pm every day":                                                                     "times",
+	"at 12:30:05 am and at 5 seconds within minute 30 in every hour from 6 pm thru 11 pm every day":                                                    "times",
+	"at 30 minutes past every hour from 9 am thru 5 pm every day":                                                                                      "times",
+	"at 30 minutes past every hour from midnight thru 11 am every day":                                                                                 "times",
+	"at 30 minutes past every hour from midnight thru 5 am and 8 pm thru 11 pm every day":                                                              "times",
+	"at 30 minutes past every hour from midnight thru 5 am and at 11:30 pm every day":                                                                  "times",
+	"at 30 minutes past the hours of midnight, 6 am, noon, and 6 pm in every day":                                                                      "times",
+	"at 5 seconds past the top of every hour from 9 am thru 5 pm every day":                                                                            "times",
+	"at 5 seconds past the top of every hour from midnight thru 5 am and at 11:00:05 pm every day":                                                     "times",
+	"at 5 seconds past the top of the hours of midnight, 6 am, noon, and 6 pm in every day":                                                            "times",
+	"at 5 seconds within every minute during the 9 am hour":                                                                                            "times",
+	"at 5 seconds within every minute from 9 am thru 5:59 pm every day":                                                                                "times",
+	"at 5 seconds within minute 30 in every hour from 9 am thru 5 pm every day":                                                                        "times",
+	"at 5 seconds within minute 30 in every hour from midnight thru 5 am and at 11:30:05 pm every day":                                                 "times",
+	"at 5 seconds within minutes 0 and 30 during the 9 am hour and the 5 pm hour":                                                                      "times",
+	"at 5 seconds within minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day":                                         "times",
+	"at minutes 0 and 30 during the 9 am hour and the 5 pm hour":                                                                                       "times",
+	"at minutes 0 and 30 during the hours of midnight, 6 am, noon, and 6 pm in every day":                                                              "times",
+	"at minutes 0 and 30 every 3 hours from the 1 am hour thru the 10 pm hour in every day":                                                            "times",
+	"at minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day":                                                          "times",
+	"at minutes 0, 5, 10, … 55 during the 9 am hour (every 5 minutes)":                                                                                 "times",
+	"at minutes 0, 7, 14, … 56 during the hours of midnight, 1 am, 2 am, 10 pm, and 11 pm (every 7 minutes, starting over each hour)":                  "times",
+	"at seconds 0 and 30 past the top of every 2 hours starting with the midnight hour in every day":                                                   "times",
+	"at seconds 0 and 30 past the top of every hour from midnight thru 5 am and the 11 pm hour every day":                                              "times",
+	"at seconds 0 and 30 past the top of the 9 am hour":                                                                                                "times",
+	"at seconds 0 and 30 past the top of the midnight hour and every hour from 6 pm thru 11 pm every day":                                              "times",
+	"at seconds 0 and 30 within minute 30 during the 9 am hour":                                                                                        "times",
+	"at seconds 0 and 30 within minute 5 during the midnight hour and in every hour from 6 pm thru 11 pm every day":                                    "times",
+	"at seconds 0 and 30 within minute 5 in every hour from midnight thru 5 am and during the 11 pm hour every day":                                    "times",
 	"at the top of every hour from 5 am thru 11 pm every day":                                                                                          "times",
 	"at the top of every hour from 9 am thru 5 pm every day":                                                                                           "times",
 	"at the top of the hours of midnight, 6 am, noon, and 6 pm in every day":                                                                           "times",
@@ -98,14 +71,11 @@ var roundTripExempt = map[string]string{
 	"every minute from midnight thru 5:59 am and 8 pm thru 11:59 pm every day":                                                                         "times",
 	"every second during the 9 am hour":                                                                                                                "times",
 	"every second during the hours of midnight, 6 am, noon, and 6 pm in every day":                                                                     "times",
-	"every second for minute 0 in every hour":                                                                                                          "times",
 	"every second for minute 0 in every hour from midnight thru 5 am and during the 11 pm hour every day":                                              "times",
 	"every second for minute 0 in every hour from midnight thru 9 am and 5 pm thru 11 pm every day":                                                    "times",
 	"every second for minute 30 during the 9 am hour":                                                                                                  "times",
-	"every second for minute 30 in every hour":                                                                                                         "times",
 	"every second for minute 30 in every hour from 9 am thru 5 pm every day":                                                                           "times",
 	"every second for minute 59 during the midnight hour and in every hour from 6 am thru 11 pm every day":                                             "times",
-	"every second for minutes 0 and 30 in every hour":                                                                                                  "times",
 	"every second from 9 am thru 5:59:59 pm every day":                                                                                                 "times",
 	"from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour":                                                                             "times",
 	"from 9 am thru 5:30:30 pm every day, at seconds 0 and 30 within minutes 0 and 30 past each hour":                                                  "times",
@@ -191,7 +161,6 @@ var roundTripExempt = map[string]string{
 	"at midnight on the weekday nearest the 1st and the weekday nearest the 15th of the month":                                                                                             "days",
 	"at midnight on the weekday nearest the 31st; the 31st runs only in months that have one":                                                                                              "days",
 	"at minutes 0, 15, 30, and 45 every 2 hours starting with the 12 am hour on Monday":                                                                                                    "days",
-	"at minutes 0, 15, 30, and 45 past the hour on the 1st of the month":                                                                                                                   "days",
 	"at the top of every hour from 9 am thru 5 pm on Monday thru Friday":                                                                                                                   "days",
 	"at the top of the hours of 12 am, 6 am, noon, and 6 pm on Monday":                                                                                                                     "days",
 	"every 2 hours starting at 12:30 am on Monday":                                                                                                                                         "days",
@@ -402,8 +371,6 @@ var roundTripExempt = map[string]string{
 	"second H,5, minute 0, hour *, day of month *, month *, day of week *":                                                                                             "literal",
 	"second H/15, minute *, hour */2, day of month *, month *, day of week *":                                                                                          "literal",
 	// zone
-	"at minutes 0, 15, 30, and 45 past the hour New York time, 5 hours behind UTC, 4 hours from March to November":                                       "zone",
-	"at minutes 0, 7, 14, … 56 past the hour (every 7 minutes, starting over each hour) Berlin time, 1 hour ahead of UTC, 2 hours from March to October": "zone",
 }
 
 // sameRuns reports whether a and b run at the same times: the next 20 runs
@@ -426,8 +393,13 @@ func sameRuns(t *testing.T, a, b cron.Schedule) bool {
 	return true
 }
 
-// readsBack reports whether the golden's description reads as its spec does.
-func readsBack(t *testing.T, g cron.DescribeGolden) bool {
+// errOtherRuns is readsBack's error for a description that reads as a
+// schedule with other runs.
+var errOtherRuns = errors.New("reads back with other runs")
+
+// readsBack returns nil if the golden's description reads as its spec does,
+// or else the error that reading it gave, or errOtherRuns.
+func readsBack(t *testing.T, g cron.DescribeGolden) error {
 	t.Helper()
 	p := g.Parser.WithHashKey("describe")
 	want, err := p.Parse(g.Spec)
@@ -435,19 +407,25 @@ func readsBack(t *testing.T, g cron.DescribeGolden) bool {
 		t.Fatalf("parse %q: %v", g.Spec, err)
 	}
 	got, err := human.New(p).Parse("@lang-en " + g.Want)
-	return err == nil && sameRuns(t, want, got)
+	if err != nil {
+		return err
+	}
+	if !sameRuns(t, want, got) {
+		return errOtherRuns
+	}
+	return nil
 }
 
 func TestDescribeRoundTrip(t *testing.T) {
 	for _, g := range cron.DescribeGoldenCases() {
 		cron.SetDescribeYearForTest(t, g.Year)
-		ok := readsBack(t, g)
+		err := readsBack(t, g)
 		reason, exempt := roundTripExempt[g.Want]
 		switch {
-		case exempt && ok:
+		case exempt && err == nil:
 			t.Errorf("%q reads back; remove it from roundTripExempt (%s)", g.Want, reason)
-		case !exempt && !ok:
-			t.Errorf("%q (%s) does not read back as its spec", g.Want, g.Spec)
+		case !exempt && err != nil:
+			t.Errorf("%q (%s) does not read back as its spec: %v", g.Want, g.Spec, err)
 		}
 	}
 }
