@@ -37,6 +37,9 @@ func TestErrors(t *testing.T) {
 		{"at 9 am and 5:30 pm", human.ErrNoCronForm, `"9 am and 5:30 pm" needs more than one schedule, because the minutes differ`},
 		{"at 9:00:30 am and 5:00:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:00:45 pm" needs more than one schedule, because the seconds differ`},
 		{"at 9:00:30 am and 5:30:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:30:45 pm" needs more than one schedule, because the minutes and seconds differ`},
+		{"every minute from 5 pm thru 9:59 am on Monday", human.ErrNoCronForm, `"5 pm thru 9:59 am" runs past midnight, ` +
+			`which a cron spec can't carry into the next day when days or months are named; ` +
+			`write the hours after midnight and the hours before it as two ranges`},
 		{"daily New York time, 5 hours behind Nowhere time", cron.ErrTimeZoneUnknown, `unknown time zone "Nowhere"`},
 		{"at 9:00:30 am", cron.ErrOptionRequired, `"at 9:00:30 am" needs the parse option Second or SecondOptional`},
 		{"on the 32nd", cron.ErrOutOfRange, `day of the month: 32nd is out of range, valid values are 1 through 31`},

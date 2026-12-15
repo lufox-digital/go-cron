@@ -433,6 +433,7 @@ func (r *reader) stepHours(st *hourStep) ([]int, error) {
 	}
 	var list []int
 	for _, p := range st.ranges {
+		r.markWrap(p)
 		hours, ok := stepSpan(p.lo.hour, p.hi.hour, st.n)
 		if !ok {
 			return nil, oneError(r.text, p.at, ErrNoCronForm,
@@ -645,9 +646,31 @@ func (r *reader) hoursOf(ranges []clockSpan, ends runEnds) ([]int, error) {
 			}
 			return nil, oneError(r.text, cs.at, ErrNoCronForm, "%q has no cron spec, because %s", r.at(cs.at), why)
 		}
+		r.markWrap(cs)
 		list = append(list, hourSpan(cs.lo.hour, cs.hi.hour)...)
 	}
 	return sortedHours(list), nil
+}
+
+// markWrap notes the words of cs if it is the first range of hours that runs
+// past midnight.
+func (r *reader) markWrap(cs clockSpan) {
+	if cs.hi.hour < cs.lo.hour && r.wrap.n == 0 {
+		r.wrap = cs.at
+	}
+}
+
+// checkWrap returns an error if ph has a range of hours past midnight and
+// names days or months. A cron spec runs the hours after midnight on the days
+// it names, not on the day after each of them, so "from 5 pm thru 9:59 am on
+// Monday" could mean Monday night or the two ends of Monday.
+func (ph *phrase) checkWrap() error {
+	if ph.wrap.n == 0 || ph.dom == "" && ph.month == "" && ph.dow == "" {
+		return nil
+	}
+	return oneError(ph.text, ph.wrap, ErrNoCronForm,
+		"%q runs past midnight, which a cron spec can't carry into the next day when days or months are named; "+
+			"write the hours after midnight and the hours before it as two ranges", ph.at(ph.wrap))
 }
 
 // hourSpan returns the hours from lo thru hi, past midnight if hi is before

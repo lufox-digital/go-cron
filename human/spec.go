@@ -14,6 +14,9 @@ import (
 
 // specFor returns the cron spec for ph.
 func (p Parser) specFor(ph *phrase) (string, error) {
+	if err := ph.checkWrap(); err != nil {
+		return "", err
+	}
 	spec, err := p.zonelessSpec(ph)
 	if err != nil {
 		return "", err

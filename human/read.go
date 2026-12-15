@@ -22,6 +22,7 @@ type phrase struct {
 	zone    string // the name of a time zone
 	clocks  []clock
 	times   *timeSet // a time in parts, in place of clocks
+	wrap    span     // the first range of hours in times that runs past midnight
 	dom     string   // these three as in a cron spec
 	month   string
 	dow     string

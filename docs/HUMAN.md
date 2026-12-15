@@ -205,8 +205,13 @@ description names give a spec with the same runs.
 A range takes "thru", "through" or "to", and the comma in front of "and" can be
 left out. A range whose end comes before its start goes on past the end of the
 hour or the day: "at minutes 50 thru 10 past the hour" is `0-10,50-59 * * * *`,
-and "every minute from 5 pm thru 9:59 am" runs through the night. A range from an
-hour to the same hour, "from 9 am thru 9 am", is that one hour.
+and "every minute from 5 pm thru 9:59 am" runs through the night when the text
+names no day or month. Beside a day or a month, a range of hours past midnight is
+an error: a cron spec runs the hours after midnight on the days it names, so
+"every minute from 5 pm thru 9:59 am on Monday" could be Monday night or the two
+ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am and
+5 pm thru 11:59 pm on Monday". A range from an hour to the same hour, "from 9 am
+thru 9 am", is that one hour.
 
 An ellipsis carries on the step of the values in front of it up to the last
 value: "at minutes 0, 7, 14, … 56" is every 7 minutes. The values in front of it

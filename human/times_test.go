@@ -287,6 +287,8 @@ func TestTimeRanges(t *testing.T) {
 		{"at the top of every hour from 5 pm thru 9 am every day", "0 0-9,17-23 * * *"},
 		{"every minute from 5 pm thru 9:59 am every day", "* 0-9,17-23 * * *"},
 		{"from 5 pm thru 9:30 am every day, at minutes 0 and 30 past each hour", "0,30 0-9,17-23 * * *"},
+		{"every minute from 5 pm thru 9:59 am UTC", "CRON_TZ=UTC * 0-9,17-23 * * *"},
+		{"every minute from midnight thru 9:59 am and 5 pm thru 11:59 pm on Monday", "* 0-9,17-23 * * 1"},
 		// hand-written variants
 		{"at the top of every hour from 9 am thru 5 pm", "0 9-17 * * *"},
 		{"at the top of every hour from 9 am through 5 pm every day", "0 9-17 * * *"},
@@ -318,6 +320,17 @@ func TestTimeRangeErrors(t *testing.T) {
 		{"from 9 am thru 5:30 pm every day, at minutes 0, 15, 30, and 45 past each hour", human.ErrNoCronForm, "9 am thru 5:30 pm"},
 		{"from 9:15 am thru 5:30 pm every day, at minutes 0 and 30 past each hour", human.ErrNoCronForm, "9:15 am thru 5:30 pm"},
 		{"from midnight thru 5:30 am and 8 pm thru 11 pm every day, at minutes 0 and 30 past each hour", human.ErrNoCronForm, "8 pm thru 11 pm"},
+		// a range past midnight beside a choice of days or months
+		{"every minute from 5 pm thru 9:59 am on Monday", human.ErrNoCronForm, "5 pm thru 9:59 am"},
+		{"every minute from 5 pm thru 9:59 am in January", human.ErrNoCronForm, "5 pm thru 9:59 am"},
+		{"every minute from 5 pm thru 9:59 am on Monday UTC", human.ErrNoCronForm, "5 pm thru 9:59 am"},
+		{"at the top of every hour from 10 pm thru 2 am on Monday", human.ErrNoCronForm, "10 pm thru 2 am"},
+		{"at the top of every hour from 10 pm thru 2 am on the 1st of the month", human.ErrNoCronForm, "10 pm thru 2 am"},
+		{"at 30 minutes past every hour from 9 am thru 5 pm and 10 pm thru 2 am on weekdays", human.ErrNoCronForm, "10 pm thru 2 am"},
+		{"at 5 seconds within minute 30 in every hour from 10 pm thru 2 am in January", human.ErrNoCronForm, "10 pm thru 2 am"},
+		{"at the top of the noon hour and every hour from 10 pm thru 2 am on Monday", human.ErrNoCronForm, "10 pm thru 2 am"},
+		{"from 5 pm thru 9:30 am, at minutes 0 and 30 past each hour on Monday", human.ErrNoCronForm, "5 pm thru 9:30 am"},
+		{"from 5 pm thru 9:30 am, at minutes 0 and 30 past each hour on the 1st of the month", human.ErrNoCronForm, "5 pm thru 9:30 am"},
 		// a part of one run whose minute or second differs
 		{"at 12:15 am and at 30 minutes past every hour from 6 pm thru 11 pm every day", human.ErrNoCronForm, "at 12:15 am"},
 		{"at 12:00:30 am and at 5 seconds past the top of every hour from 6 pm thru 11 pm", human.ErrNoCronForm, "at 12:00:30 am"},
@@ -398,6 +411,8 @@ func TestTimeHourSteps(t *testing.T) {
 		{"every 2 hours starting at 1:30 am", "30 1-23/2 * * *"},
 		{"every 3 hours starting at midnight", "0 */3 * * *"},
 		{"every 2 hours from 8 pm thru 10 am", "0 0,2,4,6,8,10,20,22 * * *"},
+		{"every 3 hours from 9 pm thru 6 am every day", "0 0,3,6,21 * * *"},
+		{"every minute every 2 hours from the 8 pm hour thru the 2 am hour", "* 0,2,20,22 * * *"},
 		{"every 2 hours from 9 am thru 9 am", "0 9 * * *"},
 		{"every 2 hours from 1 am thru 5 am and 8 pm thru 10 pm", "0 1,3,5,20,22 * * *"},
 		{"every 2 hours from midnight thru 4 am and 8 pm thru 10 pm and at 6 pm", "0 0,2,4,18,20,22 * * *"},
@@ -466,6 +481,15 @@ func TestTimeHourStepErrors(t *testing.T) {
 		{"every minute every 2 hours starting at 12:30 am", human.ErrMisplacedWord, "starting"},
 		{"every minute every 2 hours from 9 am thru 5 pm", human.ErrMisplacedWord, "9"},
 		{"every 2 hours from 9 am thru 11 pm (every 3 hours)", human.ErrNoteMismatch, "every 3 hours"},
+		// a range past midnight beside a choice of days or months
+		{"every 3 hours from 9 pm thru 6 am on Monday", human.ErrNoCronForm, "9 pm thru 6 am"},
+		{"every 3 hours from 9 pm thru 6 am on the 1st of the month", human.ErrNoCronForm, "9 pm thru 6 am"},
+		{"every 3 hours from 9 pm thru 6 am in January", human.ErrNoCronForm, "9 pm thru 6 am"},
+		{"every 2 hours at noon and from 8 pm thru 2 am on Monday", human.ErrNoCronForm, "8 pm thru 2 am"},
+		{
+			"every minute every 2 hours from the 8 pm hour thru the 2 am hour on Monday",
+			human.ErrNoCronForm, "the 8 pm hour thru the 2 am hour",
+		},
 		// a range of the span form with no end
 		{"from 9 am", human.ErrMissingWord, "9 am"},
 		{"from 9 am thru 5:30 pm and 8 pm", human.ErrMissingWord, "8 pm"},
