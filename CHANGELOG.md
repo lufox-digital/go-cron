@@ -54,6 +54,12 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   ADR-029 records the decision (#299)
 - `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
   a job's name as the hash key for `H` (#299)
+- The package `human` reads back the time wording of `DescribeSpec`: minutes and
+  seconds, "at minutes 0, 7, 14, … 56 past the hour"; hours by name, "every
+  minute during the 9 am hour"; hour ranges, "every minute from 9 am thru 5:59
+  pm"; and hour steps, "every 2 hours starting at 12:30 am". A note such as
+  "(every 7 minutes)" has to match the list it is about, or is the error
+  `human.ErrNoteMismatch`. What it reads: `docs/HUMAN.md` (#299)
 
 ### Changed
 - **Behavior change:** a `ParseError` of a kind from another package prints its
