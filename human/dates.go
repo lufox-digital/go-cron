@@ -169,7 +169,8 @@ func (r *reader) joinedDays() error {
 // "Monday and the third Friday of the month". lead is the word in front of the
 // list, such as "every", or "".
 func (r *reader) weekDays(lead string) error {
-	if err := r.list(func() (bool, error) { return r.weekDay(lead) }); err != nil {
+	from := len(r.dow) // what the list adds to the field starts here
+	if err := r.list(func() (bool, error) { return r.weekDay(lead, from) }); err != nil {
 		return err
 	}
 	r.weekdays = unique(r.weekdays)
@@ -184,8 +185,8 @@ func (r *reader) weekDays(lead string) error {
 // clear. A counted day behind "every" needs "the": "every Monday and second
 // Friday" could mean a Friday every other week. A plain day behind a counted
 // one needs "any": in "the first Monday and Friday", Friday could be the first
-// one or each.
-func (r *reader) weekDay(lead string) (bool, error) {
+// one or each. from is where the list begins in the day of the week field.
+func (r *reader) weekDay(lead string, from int) (bool, error) {
 	some := lead == wordOr && r.take("any")
 	switch {
 	case some && r.next(0) == wordThe:
@@ -193,7 +194,7 @@ func (r *reader) weekDay(lead string) (bool, error) {
 	case r.isNthDay() && (lead != wordEvery || r.next(0) == wordThe):
 		r.nthDay()
 		return true, nil
-	case !some && isCounted(r.dow):
+	case !some && isCounted(r.dow[from:]):
 		return false, nil
 	}
 	run, ok, err := r.name(fieldDow, &r.dow, dayNumber)

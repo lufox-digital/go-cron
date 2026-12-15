@@ -22,6 +22,8 @@ func TestErrors(t *testing.T) {
 		want string
 	}{
 		{"evry 5 minutes", human.ErrUnknownWord, `"evry" is not a word for a schedule, did you mean "every"?`},
+		{"on the first Monday, Wednesday and Friday", human.ErrMisplacedWord, `"Wednesday and Friday" is a second choice of days`},
+		{"on the third Friday at 9 am on Monday", human.ErrMisplacedWord, `"on Monday" is a second choice of days`},
 		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
 		{"at 9:30 am at noon", human.ErrMisplacedWord, `"at noon" is a second time`},
 		{"from Unix epoch daily", human.ErrMisplacedWord, `"from" does not fit here`},
