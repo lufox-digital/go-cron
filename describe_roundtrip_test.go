@@ -16,22 +16,6 @@ import (
 // by description, with the reason. A golden on it that reads back fails the
 // test, so the list cannot go stale.
 var roundTripExempt = map[string]string{
-	// times
-	"at 5 seconds within minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day":                 "times",
-	"at minutes 0 and 30 every 3 hours from the 1 am hour thru the 10 pm hour in every day":                                    "times",
-	"at minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day":                                  "times",
-	"at seconds 0 and 30 past the top of every 2 hours starting with the midnight hour in every day":                           "times",
-	"every 2 hours at midnight and from 4 am thru 10 pm in every day":                                                          "times",
-	"every 2 hours from 9:15 am thru 11:15 pm in every day":                                                                    "times",
-	"every 2 hours from midnight thru 10 am and 8 pm thru 10 pm in every day":                                                  "times",
-	"every 2 hours from midnight thru 10 am and at 10 pm in every day":                                                         "times",
-	"every 2 hours starting at 12:30 am in every day":                                                                          "times",
-	"every 3 hours from 5 am thru 11 pm in every day":                                                                          "times",
-	"every minute every 2 hours during the midnight hour and from the 4 am hour thru the 10 pm hour in every day":              "times",
-	"every minute every 2 hours from the midnight hour thru the 10 am hour and during the 10 pm hour in every day":             "times",
-	"every minute every 2 hours from the midnight hour thru the 10 am hour and the 8 pm hour thru the 10 pm hour in every day": "times",
-	"every minute every 2 hours starting with the midnight hour in every day":                                                  "times",
-	"every minute every 3 hours from the 1 am hour thru the 10 pm hour in every day":                                           "times",
 	// days
 	"at 12 am 3 days before the last day of the month or on any third Friday":                                                                                                 "days",
 	"at 12 am 3 days before the last day of the month when it falls on Friday":                                                                                                "days",
@@ -109,8 +93,6 @@ var roundTripExempt = map[string]string{
 	"at midnight on the weekday nearest the 15th and the last day of the month":                                                                                                            "days",
 	"at midnight on the weekday nearest the 1st and the weekday nearest the 15th of the month":                                                                                             "days",
 	"at midnight on the weekday nearest the 31st; the 31st runs only in months that have one":                                                                                              "days",
-	"at minutes 0, 15, 30, and 45 every 2 hours starting with the 12 am hour on Monday":                                                                                                    "days",
-	"every 2 hours starting at 12:30 am on Monday":                                                                                                                                         "days",
 	// years
 	// H
 	"1 or 2 runs in every day, at 4 pm and the top of a fixed hour; the hash key fixes the hour":                                                                                                                       "H",

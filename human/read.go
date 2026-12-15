@@ -54,6 +54,7 @@ const (
 	wordEvery    = "every"
 	wordFrom     = "from"
 	wordStarting = "starting"
+	wordWith     = "with"
 	wordFor      = "for"
 	wordWithin   = "within"
 	wordThe      = "the"
@@ -326,12 +327,8 @@ func (r *reader) clause() (clauseKind, error) {
 			return clauseNote, r.note()
 		}
 	case wordEvery:
-		if r.isTimeParts() {
-			return clauseTime, r.timeParts()
-		}
-		_, isDay := dayNumber(r.next(1))
-		if !isDay && !slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)) {
-			return clauseRepeat, r.every()
+		if kind, read := r.everyClause(); read != nil {
+			return kind, read()
 		}
 	}
 	if _, ok := adverbs[r.next(0)]; ok {
@@ -341,6 +338,22 @@ func (r *reader) clause() (clauseKind, error) {
 		return clauseZone, r.zoneClause()
 	}
 	return clauseDays, r.days()
+}
+
+// everyClause returns the kind of a clause that starts with "every", and what
+// reads it: a time in parts, an hour step or a repeat. It returns nil for a
+// choice of days, "every day" or "every Monday".
+func (r *reader) everyClause() (kind clauseKind, read func() error) {
+	_, isDay := dayNumber(r.next(1))
+	switch {
+	case r.isTimeParts():
+		return clauseTime, r.timeParts
+	case r.isHourStep():
+		return clauseTime, r.stepTime
+	case isDay || slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)):
+		return "", nil
+	}
+	return clauseRepeat, r.every
 }
 
 // atClause reads a clause that starts with "at": a time in parts, or times of

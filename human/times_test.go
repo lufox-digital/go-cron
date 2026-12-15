@@ -354,3 +354,121 @@ func TestTimeRangeErrors(t *testing.T) {
 		{"at 9 am on Monday (every 7 minutes)", human.ErrMisplacedWord, "("},
 	})
 }
+
+// TestTimeHourSteps verifies hour steps: on their own, with the minute and
+// second in their clock times, and after minutes or seconds, by hour.
+func TestTimeHourSteps(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		// hourstep
+		{"every 2 hours starting at 12:30 am in every day", "30 */2 * * *"},
+		{"every 2 hours from 9:15 am thru 11:15 pm in every day", "15 9-23/2 * * *"},
+		{"every 3 hours from 5 am thru 11 pm in every day", "0 5-23/3 * * *"},
+		{"every 2 hours from midnight thru 10 am and 8 pm thru 10 pm in every day", "0 0,2,4,6,8,10,20,22 * * *"},
+		{"every 2 hours starting at 12:30 am on Monday", "30 */2 * * 1"},
+		// oneparts
+		{"every 2 hours from midnight thru 10 am and at 10 pm in every day", "0 0,2,4,6,8,10,22 * * *"},
+		{"every 2 hours at midnight and from 4 am thru 10 pm in every day", "0 0,4,6,8,10,12,14,16,18,20,22 * * *"},
+		// hstep after minutes or seconds
+		{"every minute every 2 hours starting with the midnight hour in every day", "* */2 * * *"},
+		{"every minute every 3 hours from the 1 am hour thru the 10 pm hour in every day", "* 1-22/3 * * *"},
+		{"at minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day", "*/15 */2 * * *"},
+		{"at minutes 0 and 30 every 3 hours from the 1 am hour thru the 10 pm hour in every day", "0,30 1-22/3 * * *"},
+		{"at 5 seconds within minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day", "5 */15 */2 * * *"},
+		{"at seconds 0 and 30 past the top of every 2 hours starting with the midnight hour in every day", "0,30 0 */2 * * *"},
+		{"at minutes 0, 15, 30, and 45 every 2 hours starting with the 12 am hour on Monday", "*/15 */2 * * 1"},
+		{
+			"every minute every 2 hours from the midnight hour thru the 10 am hour and the 8 pm hour thru the 10 pm hour in every day",
+			"* 0,2,4,6,8,10,20,22 * * *",
+		},
+		// hone
+		{
+			"every minute every 2 hours from the midnight hour thru the 10 am hour and during the 10 pm hour in every day",
+			"* 0,2,4,6,8,10,22 * * *",
+		},
+		{
+			"every minute every 2 hours during the midnight hour and from the 4 am hour thru the 10 pm hour in every day",
+			"* 0,4,6,8,10,12,14,16,18,20,22 * * *",
+		},
+		// a start whose runs stay apart over midnight, a range written as one,
+		// and ranges that each start the step
+		{"every 2 hours starting at 1:30 am", "30 1-23/2 * * *"},
+		{"every 3 hours starting at midnight", "0 */3 * * *"},
+		{"every 2 hours from 8 pm thru 10 am", "0 0,2,4,6,8,10,20,22 * * *"},
+		{"every 2 hours from 9 am thru 9 am", "0 9 * * *"},
+		{"every 2 hours from 1 am thru 5 am and 8 pm thru 10 pm", "0 1,3,5,20,22 * * *"},
+		{"every 2 hours from midnight thru 4 am and 8 pm thru 10 pm and at 6 pm", "0 0,2,4,18,20,22 * * *"},
+		{"every 2 hours at midnight and from 4 am thru 8 am and 6 pm thru 10 pm", "0 0,4,6,8,18,20,22 * * *"},
+		{"every 1 hours from 9 am thru 5 pm", "0 9-17 * * *"},
+		{"every 2 hours from 9:00:30 am thru 5:00:30 pm", "30 0 9-17/2 * * *"},
+		{"at the top of every 2 hours starting with the midnight hour", "0 */2 * * *"},
+		{"at 30 minutes past every 2 hours from the 9 am hour thru the 5 pm hour", "30 9-17/2 * * *"},
+		{"every second every 2 hours starting with the midnight hour", "* * */2 * * *"},
+		// a day in place of every day, and a note
+		{"every 2 hours from 9 am thru 5 pm every day", "0 9-17/2 * * *"},
+		{"every 2 hours from 9 am thru 5 pm on Monday thru Friday", "0 9-17/2 * * 1-5"},
+		{"every 2 hours from 9 am thru 11 pm (every 2 hours)", "0 9-23/2 * * *"},
+		{"at minutes 0 and 30 every 3 hours from the 1 am hour thru the 10 pm hour (every 30 minutes; every 3 hours)", "0,30 1-22/3 * * *"},
+		// hand-written variants
+		{"every 2 hours from 9:15 am through 11:15 pm", "15 9-23/2 * * *"},
+		{"every 2 hours from 9 am to 9 pm", "0 9-21/2 * * *"},
+		{"every 2 hours from 9am thru 9pm", "0 9-21/2 * * *"},
+		{"every minute every 3 hours from the 1 am hour through the 10 pm hour", "* 1-22/3 * * *"},
+		{"EVERY 2 HOURS STARTING AT 12:30 AM IN EVERY DAY", "30 */2 * * *"},
+		{"Every Minute Every 2 Hours Starting With The Midnight Hour", "* */2 * * *"},
+	})
+}
+
+// TestTimeHourStepErrors verifies the errors in hour steps, and that "every N
+// hours" without the words of a step is still a repeat.
+func TestTimeHourStepErrors(t *testing.T) {
+	t.Parallel()
+	checkSpecs(t, cron.FullParser(), []specTest{
+		{"every 2 hours", "0 */2 * * *"},
+		{"every 2 hours, starting over each day", "0 */2 * * *"},
+	})
+	checkErrors(t, cron.FullParser(), []errorTest{
+		// a range end that is not a run of the step
+		{"every 2 hours from 9 am thru 10 am", human.ErrNoCronForm, "9 am thru 10 am"},
+		{"every 2 hours from midnight thru 10 am and 8 pm thru 11 pm", human.ErrNoCronForm, "8 pm thru 11 pm"},
+		{"every minute every 3 hours from the 1 am hour thru the 9 pm hour", human.ErrNoCronForm, "the 1 am hour thru the 9 pm hour"},
+		// a start whose runs are not the step apart over midnight
+		{"every 2 hours starting at 4 am", human.ErrNoCronForm, "every 2 hours starting at 4 am"},
+		{"every 5 hours starting at midnight", human.ErrNoCronForm, "every 5 hours starting at midnight"},
+		{"every minute every 2 hours starting with the 4 am hour", human.ErrNoCronForm, "every 2 hours starting with the 4 am hour"},
+		// the size of the step
+		{"every 0 hours starting at 1 am", cron.ErrStepNotPositive, "0"},
+		{"every 24 hours starting at midnight", cron.ErrOutOfRange, "24"},
+		{"every minute every 0 hours starting with the midnight hour", cron.ErrStepNotPositive, "0"},
+		// clock times whose minutes or seconds differ
+		{"every 2 hours from 9:15 am thru 11:30 pm", human.ErrNoCronForm, "9:15 am thru 11:30 pm"},
+		{"every 2 hours from 9 am thru 11 pm and 8:30 pm thru 10:30 pm", human.ErrNoCronForm, "8:30 pm thru 10:30 pm"},
+		{"every 2 hours from midnight thru 10 am and at 10:30 pm", human.ErrNoCronForm, "at 10:30 pm"},
+		{"every 2 hours at 12:30 am and from 4 am thru 10 pm", human.ErrNoCronForm, "at 12:30 am"},
+		{"every 2 hours from 9 am thru 5 pm and at 6:00:30 pm", human.ErrNoCronForm, "at 6:00:30 pm"},
+		// the words of a step
+		{"every 2 hours from 9 am", human.ErrMissingWord, "9 am"},
+		{"every 2 hours from 9 am thru", human.ErrMissingWord, "thru"},
+		{"every 2 hours from 9 am thru 5 pm and", human.ErrMissingWord, "and"},
+		{"every 2 hours from 9 thru 5 pm", human.ErrTimeInvalid, "9"},
+		{"every 2 hours from 9 am thur 5 pm", human.ErrUnknownWord, "thur"},
+		{"every 2 hours at midnight and from 4 am", human.ErrMissingWord, "4 am"},
+		{"every 2 hours starting at", human.ErrMissingWord, "at"},
+		{"every 2 hours at midnight", human.ErrMisplacedWord, "at midnight"},
+		{"every 2 hours starting with the midnight hour", human.ErrMissingWord, "every 2 hours"},
+		{"every 2 hours from the 1 am hour thru the 10 pm hour", human.ErrMissingWord, "every 2 hours"},
+		{"every minute every 2 hours", human.ErrMissingWord, "hours"},
+		{"every minute every 2 hours from the 9 am hour", human.ErrMissingWord, "the 9 am hour"},
+		{"every minute every 2 hours from the 9:30 am hour thru the 5 pm hour", human.ErrTimeInvalid, "9:30 am"},
+		{"every minute every 2 hours starting at 12:30 am", human.ErrMisplacedWord, "starting"},
+		{"every minute every 2 hours from 9 am thru 5 pm", human.ErrMisplacedWord, "9"},
+		{"every 2 hours from 9 am thru 11 pm (every 3 hours)", human.ErrNoteMismatch, "every 3 hours"},
+		// a range of the span form with no end
+		{"from 9 am", human.ErrMissingWord, "9 am"},
+		{"from 9 am thru 5:30 pm and 8 pm", human.ErrMissingWord, "8 pm"},
+		// a list of hours ends before "and", and a word that is not an hour is
+		// an error
+		{"every minute during the hours of 9 am, 10 am, foo", human.ErrUnknownWord, "foo"},
+		{"every minute during the hours of 9 am, 10 am, every day", human.ErrMisplacedWord, "every"},
+	})
+}
