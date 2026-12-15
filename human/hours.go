@@ -18,7 +18,7 @@ func (r *reader) namedHours(ts *timeSet, join ...string) error {
 	}
 	if len(ts.hours) == 1 && r.take(slices.Concat([]string{wordAnd}, join, []string{wordEvery, unitHour})...) {
 		more, err := r.hourRange()
-		ts.hours = sortedHours(append(ts.hours, more...))
+		ts.hours = unique(append(ts.hours, more...))
 		return err
 	}
 	r.take("in", wordEvery, unitDay)
@@ -57,7 +57,7 @@ func (r *reader) everyHourFrom(ts *timeSet, join ...string) error {
 		if err == nil {
 			err = r.want(unitHour)
 		}
-		ts.hours = sortedHours(append(ts.hours, h))
+		ts.hours = unique(append(ts.hours, h))
 		return err
 	}
 	return nil
@@ -76,7 +76,7 @@ func (r *reader) addRun(ts *timeSet, run *runPart) error {
 	if err := r.checkRun(ts, run); err != nil {
 		return err
 	}
-	ts.hours = sortedHours(append(ts.hours, run.c.hour))
+	ts.hours = unique(append(ts.hours, run.c.hour))
 	return nil
 }
 
@@ -349,7 +349,7 @@ func (r *reader) hoursOf(ranges []clockSpan, ends runEnds) ([]int, error) {
 		r.markWrap(cs)
 		list = append(list, hourSpan(cs.lo.hour, cs.hi.hour)...)
 	}
-	return sortedHours(list), nil
+	return unique(list), nil
 }
 
 // markWrap notes the words of cs if it is the first range of hours that runs
@@ -409,7 +409,7 @@ func (r *reader) hourNames() ([]int, error) {
 		return nil, oneError(r.text, s, ErrMisplacedWord,
 			"%q is too few hours for \"the hours of\": one or two read \"the 9 am hour and the 5 pm hour\"", r.at(s))
 	}
-	return sortedHours(list), nil
+	return unique(list), nil
 }
 
 // hourPair reads one or two hours that each have "the" and "hour": "the 9 am
@@ -423,16 +423,10 @@ func (r *reader) hourPair() ([]int, error) {
 		}
 		list = append(list, c.hour)
 		if len(list) == 2 || !r.take("and", wordThe) {
-			return sortedHours(list), nil
+			return unique(list), nil
 		}
 		r.pos-- // the "the"
 	}
-}
-
-// sortedHours returns list sorted, each hour once.
-func sortedHours(list []int) []int {
-	slices.Sort(list)
-	return slices.Compact(list)
 }
 
 // hourClock reads the clock of an hour by name: "9 am", "midnight", "noon".
