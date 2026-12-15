@@ -259,6 +259,10 @@ func (r *reader) takeAny(words ...string) string {
 	return w
 }
 
+// takeThru moves past a word that joins the ends of a range, and reports
+// whether one comes next.
+func (r *reader) takeThru() bool { return r.takeAny("thru", "through", "to") != "" }
+
 // since returns the place of the words from the one at start to the last one
 // that was read.
 func (r *reader) since(start int) span {
@@ -519,7 +523,7 @@ func (r *reader) names(field string, to *string, value func(string) (int, bool))
 		}
 		r.pos++
 		text := strconv.Itoa(first)
-		if r.takeAny("thru", "through", "to") != "" {
+		if r.takeThru() {
 			last, ok := value(r.next(0))
 			if !ok {
 				return false, r.unexpected()

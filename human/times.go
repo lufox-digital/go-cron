@@ -302,7 +302,7 @@ func (r *reader) clockRanges() ([]clockSpan, error) {
 		if err != nil {
 			return false, err
 		}
-		if r.takeAny("thru", "through", "to") == "" {
+		if !r.takeThru() {
 			return false, r.unexpected()
 		}
 		hi, err := r.clockOf("a time")
@@ -637,7 +637,7 @@ func (l *valueList) item() (bool, error) {
 		return false, err
 	}
 	hi := lo
-	if r.takeAny("thru", "through", "to") != "" {
+	if r.takeThru() {
 		if hi, err = r.value(l.unit, l.most, r.pos-1); err != nil {
 			return false, err
 		}
