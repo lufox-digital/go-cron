@@ -45,8 +45,32 @@ func TestErrors(t *testing.T) {
 		{"every minute from 5 pm thru 9:59 am on Monday", human.ErrNoCronForm, `"5 pm thru 9:59 am" runs past midnight, ` +
 			`which a cron spec can't carry into the next day when days, months or years are named; ` +
 			`write the hours after midnight and the hours before it as two ranges`},
+		{"at minutes 50 thru 10 during the 9 am hour", human.ErrNoCronForm, `"50 thru 10" runs past the end of the hour, ` +
+			`which a cron spec can't carry into the next hour when hours, days, months or years are named; ` +
+			`write two ranges, "0 thru 10 and 50 thru 59"`},
+		{"at seconds 50 thru 10 within minute 30", human.ErrNoCronForm, `"50 thru 10" runs past the end of the minute, ` +
+			`which a cron spec can't carry into the next minute when minutes, hours, days, months or years are named; ` +
+			`write two ranges, "0 thru 10 and 50 thru 59"`},
 		{"every 15 minutes from 9 am to 5 pm on weekdays", human.ErrMisplacedWord, `"from 9 am to 5 pm" does not go with ` +
 			`"every 15 minutes"; a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"every hour on weekdays from 9 am to 5 pm", human.ErrMisplacedWord, `"from 9 am to 5 pm" has to come directly after "every hour", ` +
+			`with no comma or other words between them`},
+		{"every hour, from 9 am to 5 pm", human.ErrMisplacedWord, `"from 9 am to 5 pm" has to come directly after "every hour", ` +
+			`with no comma or other words between them`},
+		{"every minute in January from 9 am thru 5:59 pm", human.ErrMisplacedWord, `"from 9 am thru 5:59 pm" has to come directly after "every minute", ` +
+			`with no comma or other words between them`},
+		{"every minute on Monday from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" has to come directly after "every minute", ` +
+			`with no comma or other words between them`},
+		{"every 2 hours on Monday from 9 am thru 4 pm", human.ErrMisplacedWord, `"from 9 am thru 4 pm" has to come directly after "every 2 hours", ` +
+			`with no comma or other words between them`},
+		{"at minutes 0 and 30 in every hour on Monday from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" has to come directly after "at minutes 0 and 30 in every hour", ` +
+			`with no comma or other words between them`},
+		{"hourly on weekdays from 9 am to 5 pm", human.ErrMisplacedWord, `"from 9 am to 5 pm" does not go with "hourly"; ` +
+			`a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"every hour from 9 am thru 11 am on Monday from 2 pm thru 5 pm", human.ErrMisplacedWord, `"from 2 pm thru 5 pm" does not go with ` +
+			`"every hour from 9 am thru 11 am"; a range of hours follows "every minute", "every hour" or "every N hours", ` +
 			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
 		{"at 9 am from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" does not go with "at 9 am"; ` +
 			`a range of hours follows "every minute", "every hour" or "every N hours", ` +

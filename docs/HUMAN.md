@@ -80,8 +80,10 @@ The minimum applies to texts that stand for `@every`, as it does in cron specs:
 ## What you can write
 
 Upper and lower case don't matter, except in the mark `@lang-en`, the prefixes
-`TZ=` and `CRON_TZ=`, and a duration such as "1h30m". The parts of a text can be in any order, each of them
-once.
+`TZ=` and `CRON_TZ=`, and a duration such as "1h30m". The parts of a text can be
+in any order, each of them once. A range of hours is one part with the interval
+in front of it: "every hour from 9 am to 5 pm on weekdays", not "every hour on
+weekdays from 9 am to 5 pm".
 
 ### Times
 
@@ -307,11 +309,19 @@ names no day, month or year. Beside a day, a month or a year, a range of hours p
 an error: a cron spec runs the hours after midnight on the days it names, so
 "every minute from 5 pm thru 9:59 am on Monday" could be Monday night or the two
 ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am and
-5 pm thru 11:59 pm on Monday". After "every hour" and in an hour step, a range
-from an hour to the same hour is that one hour: "at the top of every hour from 9
-am thru 9 am" and "every 2 hours from 9 am thru 9 am" run at 9 am. After "every
-minute", the range of one hour ends at its last run: "every minute from 9 am thru
-9:59 am".
+5 pm thru 11:59 pm on Monday".
+
+A range of minutes past the end of the hour is an error in the same way, beside a
+choice of hours, days, months or years: "at minutes 50 thru 10 during the 9 am
+hour" could be 9:50 thru 10:10 or the two ends of the hour. Write "at minutes 0
+thru 10 and 50 thru 59 during the 9 am hour" for the two ends. So is a range of
+seconds past the end of the minute, beside a choice of minutes, hours, days,
+months or years: "at seconds 50 thru 10 within minute 30".
+
+After "every hour" and in an hour step, a range from an hour to the same hour is
+that one hour: "at the top of every hour from 9 am thru 9 am" and "every 2 hours
+from 9 am thru 9 am" run at 9 am. After "every minute", the range of one hour ends
+at its last run: "every minute from 9 am thru 9:59 am".
 
 The clock times of ranges, steps and single runs are written as after "at":
 "every minute from 9:00 thru 17:59" is `* 9-17 * * *`. As after "at", a time

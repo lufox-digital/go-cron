@@ -138,7 +138,9 @@ import (
   `describeGrammar` (the EBNF as a regexp; every description except the literal
   form must match), `describeNoteGoldens` and `describeNoteGrammar` for the
   notes of `DescribeSpecNote`, and update the EBNF in `docs/DESCRIBE.md` to
-  match.
+  match. A golden whose description the package `human` doesn't read back yet,
+  such as one with `H`, goes on `roundTripExempt` in
+  `describe_roundtrip_test.go`, with the reason.
 
 ## Architecture overview
 

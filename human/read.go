@@ -23,7 +23,8 @@ type phrase struct {
 	clocks  []clock
 	times   *timeSet // a time in parts, in place of clocks
 	wrap    span     // the first range of hours in times that runs past midnight
-	dom     string   // these three as in a cron spec
+	wraps   map[string]valueWrap
+	dom     string // these three as in a cron spec
 	month   string
 	dow     string
 	year    string     // the cron field of the years, never expanded
@@ -133,7 +134,7 @@ func readText(text string, checking bool) (*phrase, error) {
 	}
 	lang := langPrefix.FindString(text[start:])
 	zone := zonePrefix.FindString(text[start+len(lang):])
-	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, start+len(lang)+len(zone)), checking: checking}
+	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}, wraps: map[string]valueWrap{}}, words: splitWords(text, start+len(lang)+len(zone)), checking: checking}
 	if err := r.prefixZone(start+len(lang), zone); err != nil {
 		return nil, err
 	}
@@ -425,17 +426,33 @@ func (r *reader) fromClause() (clauseKind, error) {
 }
 
 // rangeAfter returns the error for a range of clock times after the time or
-// the repeat at s, which no range follows: "every 15 minutes from 9 am thru 5
-// pm".
+// the repeat at s: one that no range follows, "every 15 minutes from 9 am thru
+// 5 pm", or one that its range has to follow directly, "every hour on Monday
+// from 9 am thru 5 pm".
 func (r *reader) rangeAfter(s span) error {
 	start := r.pos
 	if _, err := r.clockRanges(); err != nil {
 		return err
 	}
 	words := r.since(start)
+	if r.takesRange(s, words) {
+		return oneError(r.text, words, ErrMisplacedWord,
+			"%q has to come directly after %q, with no comma or other words between them", r.at(words), r.at(s))
+	}
 	return oneError(r.text, words, ErrMisplacedWord,
 		"%q does not go with %q; a range of hours follows \"every minute\", \"every hour\" or \"every N hours\", "+
 			"as in \"at minutes 0 and 30 in every hour from 9 am thru 5 pm\"", r.at(words), r.at(s))
+}
+
+// takesRange reports whether the range of clock times at words has a place
+// directly after the time or the repeat at s. Whether its ends are right
+// doesn't matter. It reports false when checking, which ends the recursion.
+func (r *reader) takesRange(s, words span) bool {
+	if r.checking {
+		return false
+	}
+	_, err := readText(langEnglish+" "+r.at(s)+" "+r.at(words), true)
+	return !errors.Is(err, ErrMisplacedWord)
 }
 
 // isLateNote reports whether a note can come behind the clauses read so far: a

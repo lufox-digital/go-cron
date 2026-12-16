@@ -376,13 +376,16 @@ func (r *reader) markWrap(cs clockSpan) {
 	}
 }
 
-// checkWrap returns an error if ph has a range of hours past midnight and
-// names days, months or years. A cron spec runs the hours after midnight on
-// the days it names, not on the day after each of them, so "from 5 pm thru
-// 9:59 am on Monday" could mean Monday night or the two ends of Monday.
+// checkWrap returns an error if ph has a range that runs past the end of the
+// day, the hour or the minute, and doesn't run in every one: a range of hours
+// past midnight when ph names days, months or years, or one that checkValueWrap
+// finds. A cron spec runs the hours after midnight on the days it names, not on
+// the day after each of them, so "from 5 pm thru 9:59 am on Monday" could mean
+// Monday night or the two ends of Monday.
 func (ph *phrase) checkWrap() error {
-	if ph.wrap.n == 0 || ph.dom == "" && ph.month == "" && ph.dow == "" && ph.year == "" {
-		return nil
+	dates := ph.dom != "" || ph.month != "" || ph.dow != "" || ph.year != ""
+	if !dates || ph.wrap.n == 0 {
+		return ph.checkValueWrap(dates)
 	}
 	return oneError(ph.text, ph.wrap, ErrNoCronForm,
 		"%q runs past midnight, which a cron spec can't carry into the next day when days, months or years are named; "+
