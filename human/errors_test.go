@@ -48,6 +48,9 @@ func TestErrors(t *testing.T) {
 		{"at minutes 50 thru 10 during the 9 am hour", human.ErrNoCronForm, `"50 thru 10" runs past the end of the hour, ` +
 			`which a cron spec can't carry into the next hour when hours, days, months or years are named; ` +
 			`write two ranges, "0 thru 10 and 50 thru 59"`},
+		{"on the 22nd thru 3rd in January", human.ErrNoCronForm, `"22nd thru 3rd" runs past the end of the month, ` +
+			`which a cron spec can't carry into the next month when months or years are named; ` +
+			`write two ranges, "1st thru 3rd and 22nd thru 31st"`},
 		{"at seconds 50 thru 10 within minute 30", human.ErrNoCronForm, `"50 thru 10" runs past the end of the minute, ` +
 			`which a cron spec can't carry into the next minute when minutes, hours, days, months or years are named; ` +
 			`write two ranges, "0 thru 10 and 50 thru 59"`},

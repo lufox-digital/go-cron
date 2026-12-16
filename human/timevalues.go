@@ -131,8 +131,9 @@ func (l *valueList) item() (bool, error) {
 	return true, nil
 }
 
-// valueWrap is the first range of minutes or seconds that runs past the end of
-// the hour or the minute, "50 thru 10", and its words.
+// valueWrap is the first range of seconds, minutes or days of the month that
+// runs past the end of the minute, the hour or the month, "50 thru 10", and its
+// words.
 type valueWrap struct {
 	lo, hi int
 	at     span

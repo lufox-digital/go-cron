@@ -132,14 +132,18 @@ The rows with a year are for a parser with `Year` or `YearOptional`, which has a
 year field after the day of the week.
 
 A range of days takes "thru", "through" or "to". A range whose end comes before
-its start wraps around the end of the month or the week: "on the 25th thru 5th
-of the month" is `25-5`, "on Friday thru Monday" is `5-1`. An ellipsis carries
-on a step, as it does for minutes: "on the 1st, 3rd, 5th, … 31st" is `1-31/2`,
-and its last day has to be on the step. A list can mix a day by number, "the last
-day", "the last weekday", "the weekday nearest the 15th" and "3 days before the
-last day", where the number is 1 to 30 and any other is `cron.ErrOutOfRange`. The
-number belongs to the days, not to a time or a year in front of it: "at noon, 3
-days before the last day of the month" is `0 12 L-3 * *`.
+its start wraps around the end of the month or the week: "on the 25th thru 5th of
+the month" is `25-5`, "on Friday thru Monday" is `5-1`. Beside a month or a year,
+a range of days past the end of the month is an error: "on the 25th thru 5th in
+January" could be January 25 thru February 5 or the two ends of January. Write
+"on the 1st thru 5th and 25th thru 31st in January" for the two ends. An ellipsis
+carries on a step, as it does for minutes: "on the 1st, 3rd, 5th, … 31st" is
+`1-31/2`, and its last day has to be on the step. A list can mix a day by number,
+"the last day", "the last weekday", "the weekday nearest the 15th" and "3 days
+before the last day", where the number is 1 to 30 and any other is
+`cron.ErrOutOfRange`. The number belongs to the days, not to a time or a year in
+front of it: "at noon, 3 days before the last day of the month" is `0 12 L-3 *
+*`.
 
 In a list of days of the week, a counted day, "the second Friday" or "the last
 Friday", can stand beside a named one: "on Monday and the third Friday". After

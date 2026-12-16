@@ -17,6 +17,9 @@ func (p Parser) specFor(ph *phrase) (string, error) {
 	if err := ph.checkWrap(); err != nil {
 		return "", err
 	}
+	if err := ph.checkDayWrap(); err != nil {
+		return "", err
+	}
 	spec, err := p.zonelessSpec(ph)
 	if err != nil {
 		return "", err

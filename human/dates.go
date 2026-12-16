@@ -353,8 +353,26 @@ func (l *dayList) ordinals(start int) (bool, error) {
 			return false, err
 		}
 	}
+	if _, again := r.wraps[unitDay]; hi < lo && !again {
+		r.wraps[unitDay] = valueWrap{lo: lo, hi: hi, at: r.since(start)}
+	}
 	l.addRun(valueRun{lo, hi, 1}, start)
 	return true, nil
+}
+
+// checkDayWrap returns an error if ph has a range of days past the end of the
+// month and doesn't run in every month. A cron spec runs both ends of the range
+// in the months it names, so "on the 25th thru 5th in January" could mean
+// January 25 thru February 5 or the two ends of January.
+func (ph *phrase) checkDayWrap() error {
+	w, ok := ph.wraps[unitDay]
+	stepped := ph.repeat != nil && ph.repeat.unit == unitMonth && ph.repeat.n > 1
+	if !ok || ph.month == "" && ph.year == "" && !stepped {
+		return nil
+	}
+	return oneError(ph.text, w.at, ErrNoCronForm,
+		"%q runs past the end of the month, which a cron spec can't carry into the next month when months or years are named; "+
+			"write two ranges, \"1st thru %s and %s thru 31st\"", ph.at(w.at), ordinalOf(w.hi), ordinalOf(w.lo))
 }
 
 // ellipsis reads the last day after an ellipsis, and puts one item in place of
@@ -430,11 +448,18 @@ func ordinalNumber(low string) (int, bool) {
 		return 0, false
 	}
 	n := number(m[1])
-	suffix := "th"
+	return n, m[2] == ordinalSuffix(n)
+}
+
+// ordinalOf returns n as an ordinal, "15th".
+func ordinalOf(n int) string { return strconv.Itoa(n) + ordinalSuffix(n) }
+
+// ordinalSuffix returns the letters behind n in an ordinal: "st" for 21.
+func ordinalSuffix(n int) string {
 	if tens := n / 10 % 10; tens != 1 && n%10 >= 1 && n%10 <= 3 {
-		suffix = []string{"st", "nd", "rd"}[n%10-1]
+		return []string{"st", "nd", "rd"}[n%10-1]
 	}
-	return n, m[2] == suffix
+	return "th"
 }
 
 // ordinal reads a day of the month such as "15th".
