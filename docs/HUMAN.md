@@ -66,8 +66,10 @@ The minimum applies to texts that stand for `@every`, as it does in cron specs:
 ## What you can write
 
 Upper and lower case don't matter, except in the mark `@lang-en`, the prefixes
-`TZ=` and `CRON_TZ=`, and a duration such as "1h30m". The parts of a text can be in any order, each of them
-once.
+`TZ=` and `CRON_TZ=`, and a duration such as "1h30m". The parts of a text can be
+in any order, each of them once. A range of hours is one part with the interval
+in front of it: "every hour from 9 am to 5 pm on weekdays", not "every hour on
+weekdays from 9 am to 5 pm".
 
 ### Times
 

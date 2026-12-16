@@ -393,17 +393,33 @@ func (r *reader) fromClause() (clauseKind, error) {
 }
 
 // rangeAfter returns the error for a range of clock times after the time or
-// the repeat at s, which no range follows: "every 15 minutes from 9 am thru 5
-// pm".
+// the repeat at s: one that no range follows, "every 15 minutes from 9 am thru
+// 5 pm", or one that its range has to follow directly, "every hour on Monday
+// from 9 am thru 5 pm".
 func (r *reader) rangeAfter(s span) error {
 	start := r.pos
 	if _, err := r.clockRanges(); err != nil {
 		return err
 	}
 	words := r.since(start)
+	if r.takesRange(s, words) {
+		return oneError(r.text, words, ErrMisplacedWord,
+			"%q has to come directly after %q, with no comma or other words between them", r.at(words), r.at(s))
+	}
 	return oneError(r.text, words, ErrMisplacedWord,
 		"%q does not go with %q; a range of hours follows \"every minute\", \"every hour\" or \"every N hours\", "+
 			"as in \"at minutes 0 and 30 in every hour from 9 am thru 5 pm\"", r.at(words), r.at(s))
+}
+
+// takesRange reports whether the range of clock times at words has a place
+// directly after the time or the repeat at s. Whether its ends are right
+// doesn't matter. It reports false when checking, which ends the recursion.
+func (r *reader) takesRange(s, words span) bool {
+	if r.checking {
+		return false
+	}
+	_, err := readText(langEnglish+" "+r.at(s)+" "+r.at(words), true)
+	return !errors.Is(err, ErrMisplacedWord)
 }
 
 // isLateNote reports whether the note of a time in parts comes after other
