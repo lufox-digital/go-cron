@@ -83,14 +83,55 @@ func (l *valueList) item() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	hi := lo
+	hi, start := lo, r.pos-1
 	if r.takeThru() {
 		if hi, err = r.value(l.unit, l.most, r.pos-1); err != nil {
 			return false, err
 		}
 	}
+	if _, again := r.wraps[l.unit]; hi < lo && !again {
+		r.wraps[l.unit] = valueWrap{lo: lo, hi: hi, at: r.since(start)}
+	}
 	l.runs = append(l.runs, [2]int{lo, hi})
 	return true, nil
+}
+
+// valueWrap is the first range of minutes or seconds that runs past the end of
+// the hour or the minute, "50 thru 10", and its words.
+type valueWrap struct {
+	lo, hi int
+	at     span
+}
+
+// checkValueWrap returns an error if ph has a range of minutes past the end of
+// the hour and not every hour, or a range of seconds past the end of the minute
+// and not every minute. dates is whether ph names days or months. A cron spec
+// runs both ends of the range in the hours it names, so "at minutes 50 thru 10
+// during the 9 am hour" could mean 9:50 thru 10:10 or the two ends of the hour.
+func (ph *phrase) checkValueWrap(dates bool) error {
+	if ph.times == nil {
+		return nil
+	}
+	hours := dates || isPart(ph.times.hours, lastHour)
+	if w, ok := ph.wraps[unitMinute]; ok && hours {
+		return ph.wrapError(w, unitHour, "hours, days or months")
+	}
+	if w, ok := ph.wraps[unitSecond]; ok && (hours || isPart(ph.times.minutes, mostValue)) {
+		return ph.wrapError(w, unitMinute, "minutes, hours, days or months")
+	}
+	return nil
+}
+
+// isPart reports whether list, values from 0 to most, lacks one of them. A nil
+// list is every value.
+func isPart(list []int, most int) bool { return list != nil && len(list) <= most }
+
+// wrapError returns the error for w, which runs past the end of whole when the
+// text names some of named.
+func (ph *phrase) wrapError(w valueWrap, whole, named string) error {
+	return oneError(ph.text, w.at, ErrNoCronForm,
+		"%q runs past the end of the %s, which a cron spec can't carry into the next %[2]s when %s are named; "+
+			"write two ranges, \"0 thru %d and %d thru %d\"", ph.at(w.at), whole, named, w.hi, w.lo, mostValue)
 }
 
 // ellipsis reads the last value after an ellipsis, and adds the values that

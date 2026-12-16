@@ -23,7 +23,8 @@ type phrase struct {
 	clocks  []clock
 	times   *timeSet // a time in parts, in place of clocks
 	wrap    span     // the first range of hours in times that runs past midnight
-	dom     string   // these three as in a cron spec
+	wraps   map[string]valueWrap
+	dom     string // these three as in a cron spec
 	month   string
 	dow     string
 	repeat  *repeat
@@ -116,7 +117,7 @@ func readText(text string, checking bool) (*phrase, error) {
 	}
 	lang := langPrefix.FindString(text[start:])
 	zone := zonePrefix.FindString(text[start+len(lang):])
-	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, start+len(lang)+len(zone)), checking: checking}
+	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}, wraps: map[string]valueWrap{}}, words: splitWords(text, start+len(lang)+len(zone)), checking: checking}
 	if err := r.prefixZone(start+len(lang), zone); err != nil {
 		return nil, err
 	}
