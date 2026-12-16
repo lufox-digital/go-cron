@@ -142,8 +142,12 @@ carries on a step, as it does for minutes: "on the 1st, 3rd, 5th, … 31st" is
 "the last day", "the last weekday", "the weekday nearest the 15th" and "3 days
 before the last day", where the number is 1 to 30 and any other is
 `cron.ErrOutOfRange`. The number belongs to the days, not to a time or a year in
-front of it: "at noon, 3 days before the last day of the month" is `0 12 L-3 *
-*`.
+front of it: "at noon, 3 days before the last day of the month" is
+`0 12 L-3 * *`.
+
+A range of months past the end of the year is read beside a year too, as the
+months of that year: "in November thru February in year 2027" is January,
+February, November and December 2027, `0 0 * 11-2 * 2027`.
 
 In a list of days of the week, a counted day, "the second Friday" or "the last
 Friday", can stand beside a named one: "on Monday and the third Friday". After
