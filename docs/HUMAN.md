@@ -200,8 +200,9 @@ field contain a star step from the field's first value: the 1st, 3rd, 5th, … 3
 that step first and the other days behind it: "on the 1st, 6th, and 31st of the
 month when it falls on Monday" is `0 0 */30,6 * 1`, and "on the 1st of the month
 when it falls on Sunday" is `0 0 1 * */7`. "on the 1st of the month when it falls
-on Monday" has no star step in either field, so it is `human.ErrNoCronForm`. No
+on Monday" has no star step in either field, so it is `human.ErrNoCronForm`: no
 star step of the day of the month gives the 1st alone, as a step is at most 30.
+With `LenientSteps` too, a step can be longer, and that text is `0 0 */31 * 1`.
 
 ### Every N
 
@@ -424,7 +425,8 @@ Some descriptions do not read back yet:
   the hour; the hash key fixes the minute", "at 9 am on 3 or 4 days in every week,
   2 days apart, starting from a fixed day; the hash key fixes the day";
 - the notes on an `@every` interval, such as "(written as 30s, rounded up to the
-  1m minimum)";
+  1m minimum)", and an interval with a part of a second, "every 500ms from when
+  scheduling started";
 - "only when triggered", for `@triggered`;
 - "never runs", for a spec that no date satisfies;
 - a description given field by field, for a combination that has no wording:
@@ -479,8 +481,8 @@ mday:    ["the"] (ORD [thru ORD] | "first" "day" | "last" "day" | "last" "weekda
                   | "weekday" "nearest" "the" ORD)
        | INT ("day" | "days") "before" "the" "last" "day"    // INT: 1 to 30
        | ORD ("," ORD)+ "," "…" ORD     // an ellipsis, "..." for "…"; or behind another item
-join:    "when" "it" "falls" "on" list{wday}            // the days in both fields
-       | "or" "on" list{["any"] wday}                   // the days in either field
+join:    "when" "it" "falls" "on" list{wday} [ofmonth]   // the days in both fields
+       | "or" "on" list{["any"] wday} [ofmonth]         // the days in either field; of the month: after a counted day only
 ofmonth: "of" ["the" | "every"] "month"
 month:   "in" list{MONTH [thru MONTH]}
 year:    "in" "year" INT | "in" "years" list{INT [thru INT]}
