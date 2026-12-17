@@ -45,6 +45,8 @@ jobs:
   # hours and in one with daylight saving time in the southern hemisphere.
   # The reusable workflow takes no environment for its tests, so the
   # pre-build command writes TZ to GITHUB_ENV, which the test step reads.
+  # The smoke job runs only beside build-test, so build-test runs the short
+  # tests here, without coverage.
   host-zones:
     name: Tests in ${{ matrix.tz }}
     strategy:
@@ -54,13 +56,15 @@ jobs:
     uses: lufox-digital/.github/.github/workflows/go-check.yml@main
     with:
       pre-build-cmd: echo "TZ=${{ matrix.tz }}" >> "$GITHUB_ENV"
-      enable-build-test: false
+      test-flags: "-short -count=1 -timeout=10m"
+      coverage-threshold: 0
+      timeout-minutes: 15
       enable-golangci-lint: false
       enable-govulncheck: false
       enable-gosec: false
       enable-fuzz: false
       enable-license-check: false
-      enable-smoke-fast-feedback: true
+      enable-smoke-fast-feedback: false
     permissions:
       contents: read
       security-events: write
