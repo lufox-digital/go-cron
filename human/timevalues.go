@@ -300,12 +300,28 @@ func (ph *phrase) followsStep(unit string, step int) (ok, has bool) {
 // isRunStep is isStep for runs, in any order: one run with the step, or single
 // values that far apart.
 func isRunStep(runs []valueRun, step int) bool {
-	runs = slices.SortedFunc(slices.Values(runs), func(a, b valueRun) int { return a.lo - b.lo })
+	runs = joinRuns(slices.SortedFunc(slices.Values(runs), func(a, b valueRun) int { return a.lo - b.lo }))
 	if len(runs) == 1 {
 		return runs[0].lo != runs[0].hi && runs[0].step == step
 	}
 	apart, ok := runStep(runs)
 	return ok && apart == step
+}
+
+// joinRuns returns runs, which are sorted by their starts, with those that
+// overlap or follow each other joined into one: "2026 thru 2028 and 2029 thru
+// 2030" is 2026 thru 2030. A run with a step, "2026, 2028, … 2098", stays.
+func joinRuns(runs []valueRun) []valueRun {
+	var joined []valueRun
+	for _, run := range runs {
+		last := len(joined) - 1
+		if last >= 0 && run.step == 1 && joined[last].step == 1 && run.lo-1 <= joined[last].hi {
+			joined[last].hi = max(joined[last].hi, run.hi)
+			continue
+		}
+		joined = append(joined, run)
+	}
+	return joined
 }
 
 // isStep reports whether list rises by step from its first value. Every value

@@ -409,6 +409,9 @@ func TestDateNotes(t *testing.T) {
 		{"in years 2026, 2028, and 2030 (every 2 years)", "0 0 * * * 2026,2028,2030"},
 		{"in years 2030, 2026, and 2028 (every 2 years)", "0 0 * * * 2030,2026,2028"},
 		{"in years 2026 thru 2028 (every year)", "0 0 * * * 2026-2028"},
+		// ranges and years that follow each other
+		{"in years 2026 thru 2028 and 2029 thru 2030 (every year)", "0 0 * * * 2026-2028,2029-2030"},
+		{"in years 2029 thru 2031, 2026 thru 2029, and 2032 (every year)", "0 0 * * * 2029-2031,2026-2029,2032"},
 		{days + " " + years + " (every 2 days; every 2 years)", "0 0 1-31/2 * * 2026-2098/2"},
 		// a note in front of other clauses
 		{days + " (every 2 days) at noon New York time", "CRON_TZ=America/New_York 0 12 1-31/2 * *"},
@@ -417,6 +420,7 @@ func TestDateNotes(t *testing.T) {
 		{days + " (every 3 days)", human.ErrNoteMismatch, "every 3 days"},
 		{years + " (every 3 years)", human.ErrNoteMismatch, "every 3 years"},
 		{"in years 2026, 2028, and 2031 (every 2 years)", human.ErrNoteMismatch, "every 2 years"},
+		{"in years 2026 thru 2028 and 2030 thru 2031 (every year)", human.ErrNoteMismatch, "every year"},
 		{"in years 2026 thru 2028 and 2030 (every 2 years)", human.ErrNoteMismatch, "every 2 years"},
 		{"in year 2026 (every year)", human.ErrNoteMismatch, "every year"},
 		{"at 9 am (every 2 days)", human.ErrMisplacedWord, "("},
