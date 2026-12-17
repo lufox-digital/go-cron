@@ -149,6 +149,7 @@ var joinedTests = []joinedTest{
 	{"on the 1st, 3rd, 5th, … 31st of the month or on any Monday", needsOption, "0 0 1-31/2 * 1", "0 0 1-31/2 * 1"},
 	// a star step in place of several items, or none that has just these days
 	{"on the last day, 17th, and 1st when it falls on Monday", "0 0 L,17,1 * 1", noCronForm, "0 0 */16,L * 1"},
+	{"on the 1st when it falls on Monday", "0 0 1 * 1", noCronForm, noCronForm},
 	{"on the 1st and 16th when it falls on Monday", "0 0 1,16 * 1", noCronForm, noCronForm},
 	{"on the 2nd, 4th, 6th, … 30th when it falls on Monday", "0 0 2-30/2 * 1", noCronForm, noCronForm},
 	{"on the 13th when it falls on Friday thru Thursday", "0 0 13 * 5-4", noCronForm, "0 0 13 * */1"},
@@ -187,6 +188,16 @@ func TestJoinedDays(t *testing.T) {
 		checkJoined(t, cron.DowOrDom, tt.text, tt.either)
 		checkJoined(t, cron.DowOrDom|cron.StepWildcard, tt.text, tt.stepWildcard)
 	}
+}
+
+// TestJoinedDaysLenientSteps verifies the star step "*/31", only the 1st, for a
+// parser that takes a step past the end of the month.
+func TestJoinedDaysLenientSteps(t *testing.T) {
+	t.Parallel()
+	const options = cron.DowOrDom | cron.StepWildcard | cron.LenientSteps
+	checkJoined(t, options, "on the 1st when it falls on Monday", "0 0 */31 * 1")
+	checkJoined(t, options, "on the 1st and 16th when it falls on Monday", "0 0 */31,16 * 1")
+	checkJoined(t, options, "on the 13th when it falls on Friday", noCronForm)
 }
 
 // TestJoinedDaysLayouts verifies that New finds out how a parser joins the

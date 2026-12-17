@@ -16,6 +16,7 @@ import (
 type dayLogic struct {
 	either   bool
 	starStep bool // with either: in both if a field starts with a star, as in "*/2"
+	lenient  bool // takes a step past the end of the month, "*/31"
 }
 
 // findDayLogic returns how p joins the day fields of a spec in layout l.
@@ -29,7 +30,8 @@ func findDayLogic(p cron.Parser, l layout) dayLogic {
 	if !ok {
 		return dayLogic{}
 	}
-	return dayLogic{either: s.DowOrDom, starStep: s.Dom&starBit != 0}
+	_, err = p.Parse(l.spec("0", "0 0 */31 * 1", "*"))
+	return dayLogic{either: s.DowOrDom, starStep: s.Dom&starBit != 0, lenient: err == nil}
 }
 
 // joinDays returns f with the day fields written so that the parser joins them
@@ -44,11 +46,15 @@ func (p Parser) joinDays(ph *phrase, f fields) (fields, error) {
 		return f, nil
 	}
 	if p.logic.starStep {
-		if step, ok := starStep(ph.days, 1, lastDay); ok {
+		most := lastDay - 1
+		if p.logic.lenient {
+			most = lastDay
+		}
+		if step, ok := starStep(ph.days, 1, lastDay, most); ok {
 			f.dom = ph.withStep(fieldDom, step)
 			return f, nil
 		}
-		if step, ok := starStep(ph.weekdays, 0, lastWeekday); ok {
+		if step, ok := starStep(ph.weekdays, 0, lastWeekday, lastWeekday+1); ok {
 			f.dow = ph.withStep(fieldDow, step)
 			return f, nil
 		}
@@ -58,10 +64,10 @@ func (p Parser) joinDays(ph *phrase, f fields) (fields, error) {
 }
 
 // starStep returns list as a cron field from lo to hi that starts with a star:
-// the shortest step "*/n" that has only values of list, and the other values
-// behind it. It reports false if there is no such step.
-func starStep(list []int, lo, hi int) (string, bool) {
-	for n := 1; n <= min(hi-lo+1, 30); n++ { // a parser takes a step of at most 30 days
+// the shortest step "*/n", with n up to most, that has only values of list, and
+// the other values behind it. It reports false if there is no such step.
+func starStep(list []int, lo, hi, most int) (string, bool) {
+	for n := 1; n <= most; n++ {
 		others, steps := slices.Clone(list), valueRun{lo, hi, n}.values(lo, hi)
 		others = slices.DeleteFunc(others, func(v int) bool { return (v-lo)%n == 0 })
 		if len(others)+len(steps) != len(list) {
