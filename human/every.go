@@ -20,8 +20,6 @@ type repeat struct {
 	n        int
 	unit     string
 	duration time.Duration // 0 for months
-	minute   int           // the minute of the hour, for hours
-	past     bool          // "past the hour", which has nothing to count from
 	origin   string        // the descriptor for an interval, or originRestart
 	words    span          // without the origin
 }
@@ -80,32 +78,6 @@ var adverbs = map[string]string{
 func unitName(low string) (string, bool) {
 	low = strings.TrimSuffix(low, "s")
 	return low, slices.Contains(units, low)
-}
-
-// minutePast reads "at the top of the hour" and "at 15 minutes past the hour",
-// and reports false if neither comes next.
-func (r *reader) minutePast() (bool, error) {
-	start := r.pos
-	minute := 0
-	if !r.take("at", "the", "top", "of") {
-		if !isNumber(r.next(1)) || r.next(2) != unitMinute && r.next(2) != unitMinute+"s" {
-			return false, nil
-		}
-		at := r.words[r.pos+1].at
-		minute = number(r.next(1))
-		if minute > 59 {
-			return false, &cron.ParseErrors{limitError(r.text, at, unitMinute, 0, 59)}
-		}
-		r.pos += 3
-		if !r.take("past") {
-			return false, r.unexpected()
-		}
-	}
-	if r.takeAny("the", wordEvery) == "" || !r.take(unitHour) {
-		return false, r.unexpected()
-	}
-	r.repeat = &repeat{n: 1, unit: unitHour, duration: time.Hour, minute: minute, past: true, words: r.since(start)}
-	return true, nil
 }
 
 // isNumber reports whether a word is a number.
@@ -232,7 +204,7 @@ func (r *reader) origin() error {
 		r.early = start + 1
 		return r.passOrigin()
 	}
-	if rep == nil || rep.past {
+	if rep == nil {
 		return r.unexpected()
 	}
 	switch {
@@ -333,7 +305,7 @@ func (ph *phrase) repeatFields(f fields) (fields, error) {
 	case unitMinute:
 		f.second, f.minute, f.hour = "0", step, "*"
 	case unitHour:
-		f.second, f.minute, f.hour = "0", strconv.Itoa(rep.minute), step
+		f.second, f.minute, f.hour = "0", "0", step
 	case unitDay:
 		f.dom = step
 	case unitWeek:
@@ -370,7 +342,8 @@ func (ph *phrase) checkRepeat() error {
 		return nil
 	}
 	for _, kind := range fieldClauses {
-		if s, ok := ph.clauses[kind]; ok && !ph.goesWithRepeat(kind) {
+		// A time in parts says how often it runs.
+		if s, ok := ph.clauses[kind]; ok && (!ph.goesWithRepeat(kind) || kind == clauseTime && ph.times != nil) {
 			return oneError(ph.text, s, ErrMisplacedWord, "%q does not go with %q", ph.at(s), ph.at(ph.repeat.words))
 		}
 	}

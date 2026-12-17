@@ -14,6 +14,9 @@ import (
 
 // specFor returns the cron spec for ph.
 func (p Parser) specFor(ph *phrase) (string, error) {
+	if err := ph.checkWrap(); err != nil {
+		return "", err
+	}
 	spec, err := p.zonelessSpec(ph)
 	if err != nil {
 		return "", err
@@ -48,7 +51,11 @@ func (p Parser) zonelessSpec(ph *phrase) (string, error) {
 		return ph.repeat.interval(), nil
 	}
 	f := fields{dom: cmp.Or(ph.dom, "*"), month: cmp.Or(ph.month, "*"), dow: cmp.Or(ph.dow, "*")}
-	f.second, f.minute, f.hour, _ = ph.clockFields()
+	if ph.times != nil {
+		f.second, f.minute, f.hour = ph.times.fields()
+	} else {
+		f.second, f.minute, f.hour, _ = ph.clockFields()
+	}
 	words := ph.clauses[clauseTime]
 	if ph.repeat != nil {
 		var err error

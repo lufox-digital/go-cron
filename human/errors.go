@@ -27,6 +27,9 @@ const (
 	// ErrUneven is the kind for "every N" of a unit when a larger unit is no
 	// multiple of N, so that it's not clear from where to count.
 	ErrUneven cron.ParseKindError = "uneven"
+	// ErrNoteMismatch is the kind for a note, such as "(every 7 minutes)",
+	// that the values it is about don't follow.
+	ErrNoteMismatch cron.ParseKindError = "note_mismatch"
 	// ErrNoStandardFields is the kind for English in a parser without one of the
 	// five standard fields.
 	ErrNoStandardFields cron.ParseKindError = "no_standard_fields"

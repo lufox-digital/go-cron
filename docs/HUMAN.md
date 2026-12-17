@@ -66,8 +66,10 @@ The minimum applies to texts that stand for `@every`, as it does in cron specs:
 ## What you can write
 
 Upper and lower case don't matter, except in the mark `@lang-en`, the prefixes
-`TZ=` and `CRON_TZ=`, and a duration such as "1h30m". The parts of a text can be in any order, each of them
-once.
+`TZ=` and `CRON_TZ=`, and a duration such as "1h30m". The parts of a text can be
+in any order, each of them once. A range of hours is one part with the interval
+in front of it: "every hour from 9 am to 5 pm on weekdays", not "every hour on
+weekdays from 9 am to 5 pm".
 
 ### Times
 
@@ -174,14 +176,121 @@ name needs the capitals of the tz database where they are unusual, as in
 "McMurdo" or "US/Eastern". So does a zone that the directory lacks, such as the
 `US/` names on systems that install them separately.
 
-## Descriptions
+## Descriptions read back
 
 `DescribeSpec` writes a spec in English. The package reads the descriptions that
-have the forms on this page, with the mark in front, the shift from UTC of a zone
-named after a city included: "at 9 am every day New York time, 5 hours behind UTC,
-4 hours from March to November". The shift has no effect, as the zone says it. A
-zone that has no area in the tz database, such as `Japan`, is not read from a
-description ("Japan time"); write "Tokyo time" or `TZ=Japan`.
+have the forms on this page and the forms of times below, with the mark in front,
+the shift from UTC of a zone named after a city included: "at 9 am every day New
+York time, 5 hours behind UTC, 4 hours from March to November". The shift has no
+effect, as the zone says it. A zone that has no area in the tz database, such as
+`Japan`, is not read from a description ("Japan time"); write "Tokyo time" or
+`TZ=Japan`.
+
+The time wording of `DescribeSpec` reads back: the seconds, minutes and hours a
+description names give a spec with the same runs.
+
+| Text | Cron spec |
+|---|---|
+| `at minutes 0 thru 10 and 50 thru 59 past the hour` | `0-10,50-59 * * * *` |
+| `at minutes 0, 7, 14, … 56 past the hour (every 7 minutes, starting over each hour)` | `*/7 * * * *` |
+| `at 5 seconds within minute 30 in every hour` | `5 30 * * * *` |
+| `every second for minutes 0 and 30 in every hour` | `* 0,30 * * * *` |
+| `at 5 seconds past the top of every hour` | `5 0 * * * *` |
+| `every minute during the 9 am hour` | `* 9 * * *` |
+| `at the top of the hours of midnight, 6 am, noon, and 6 pm in every day` | `0 */6 * * *` |
+| `at 30 minutes past every hour from 9 am thru 5 pm every day` | `30 9-17 * * *` |
+| `every minute from 9 am thru 5:59 pm every day` | `* 9-17 * * *` |
+| `from 9 am thru 5:30 pm every day, at minutes 0 and 30 past each hour` | `0,30 9-17 * * *` |
+| `at 30 minutes past every hour from midnight thru 5 am and at 11:30 pm every day` | `30 0-5,23 * * *` |
+| `at 12:30 am and at 30 minutes past every hour from 6 pm thru 11 pm every day` | `30 0,18-23 * * *` |
+| `every 2 hours starting at 12:30 am in every day` | `30 */2 * * *` |
+| `every 2 hours from 9:15 am thru 11:15 pm in every day` | `15 9-23/2 * * *` |
+| `every 2 hours from midnight thru 10 am and at 10 pm in every day` | `0 0,2,4,6,8,10,22 * * *` |
+| `at minutes 0, 15, 30, and 45 every 2 hours starting with the midnight hour in every day` | `*/15 */2 * * *` |
+| `every minute every 3 hours from the 1 am hour thru the 10 pm hour in every day` | `* 1-22/3 * * *` |
+
+A range takes "thru", "through" or "to", and the comma in front of "and" can be
+left out. A range whose end comes before its start goes on past the end of the
+hour or the day: "at minutes 50 thru 10 past the hour" is `0-10,50-59 * * * *`,
+and "every minute from 5 pm thru 9:59 am" runs through the night when the text
+names no day or month. Beside a day or a month, a range of hours past midnight is
+an error: a cron spec runs the hours after midnight on the days it names, so
+"every minute from 5 pm thru 9:59 am on Monday" could be Monday night or the two
+ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am and
+5 pm thru 11:59 pm on Monday".
+
+A range of minutes past the end of the hour is an error in the same way, beside a
+choice of hours, days or months: "at minutes 50 thru 10 during the 9 am hour" could
+be 9:50 thru 10:10 or the two ends of the hour. Write "at minutes 0 thru 10 and 50
+thru 59 during the 9 am hour" for the two ends. So is a range of seconds past the
+end of the minute, beside a choice of minutes, hours, days or months: "at seconds 50
+thru 10 within minute 30".
+
+After "every hour" and in an hour step, a range from an hour to the same hour is
+that one hour: "at the top of every hour from 9 am thru 9 am" and "every 2 hours
+from 9 am thru 9 am" run at 9 am. After "every minute", the range of one hour ends
+at its last run: "every minute from 9 am thru 9:59 am".
+
+The clock times of ranges, steps and single runs are written as after "at":
+"every minute from 9:00 thru 17:59" is `* 9-17 * * *`. As after "at", a time
+such as "9:00" beside one with "am" or "pm" could be one of two, and is an error:
+"every minute from 9:00 thru 5:59 pm". So is such a time in a range past midnight,
+as in "every minute from 9:00 thru 5:59" and "every minute from noon thru 5:59",
+unless the other end is in digits that only a 24-hour clock has: "every minute
+from 22:00 thru 5:59" and "every minute from 9:00 thru 0:59" run past midnight,
+and "9:00 thru midnight" is an error. In a list of ranges, so is such a time at the
+start of a range that comes before the start of the range in front of it, as in
+"every minute from 9:00 thru 11:59 and 1:00 thru 5:59", unless a range in front of
+it or its own end has such digits: "every minute from 9:00 thru 17:59 and 1:00 thru
+5:59" is `* 1-5,9-17 * * *`.
+An hour by name has "am" or "pm": "the 5 pm hour", not "the 17:00 hour".
+"in every day" behind the hours is a choice of days, so "on Monday" beside it is an
+error.
+
+An ellipsis carries on the step of the values in front of it up to the last
+value: "at minutes 0, 7, 14, … 56" is every 7 minutes. The values in front of it
+have to rise evenly, and the last value has to be on the step, or the list is an
+error, as in "at minutes 0, 7, 15, … 56". Three dots, "...", are read as "…".
+
+A note in parentheses, such as "(every 7 minutes, starting over each hour)", has
+to match the list it is about: "at minutes 0, 15, 30, and 45 past the hour (every
+7 minutes)" is an error. The note can come right after the time, or after the
+clauses that follow it: "at minutes 0, 15, 30, and 45 past the hour UTC (every
+15 minutes)". Only a time like the ones in the table above takes a note: "at 9 am
+(every 7 minutes)" is an error.
+
+The ends of a range are the first and the last run in their hours: "every minute
+from 9 am thru 5:59 pm", "at the top of every hour from 9 am thru 5 pm". When
+the seconds are named within every minute, an end can leave them out: "at
+seconds 0 and 30 within every minute from 9 am thru 5:59 pm". A range whose end
+is not a run, as in "every minute from 9 am thru 5:30 pm", has no cron spec,
+because a cron spec runs at each of its minutes in each of its hours. The same
+goes for a single run beside a range at another minute or second: "at 12:15 am
+and at 30 minutes past every hour from 6 pm thru 11 pm" needs two schedules.
+
+A repeat or a list of times takes no range of hours: "every 15 minutes from 9 am
+to 5 pm" and "at 9 am from 9 am thru 5 pm" are errors. Name the minutes instead,
+as in "at minutes 0, 15, 30, and 45 in every hour from 9 am thru 5 pm".
+
+An hour step takes its minute and second from its clock times, which all have to
+have the same ones: "every 2 hours from 9:15 am thru 11:30 pm" is an error. Each
+range of the step runs from its own start, and its end has to be a run of the
+step: "every 2 hours from 1 am thru 5 am and 8 pm thru 10 pm" runs at 1, 3 and 5
+am and at 8 and 10 pm, while "every 2 hours from 9 am thru 10 am" has no cron
+spec. "every hour" with a range is a step of one hour: "every hour from 9 am thru
+5 pm" is `0 9-17 * * *`, as "every 1 hours from 9 am thru 5 pm" is.
+
+"starting at" and "starting with" run the step all day, and a cron spec starts
+it again each day, so the runs have to stay the same number of hours apart over
+midnight: the step goes into 24 evenly, and the start is less than one step after
+midnight. "every 2 hours starting at 1:30 am" is `30 1-23/2 * * *`; "every 2 hours
+starting at 4 am" and "every 5 hours starting at midnight" have no cron spec.
+Name the last run instead, as in "every 3 hours from 5 am thru 11 pm".
+
+A step by hour name, "starting with the midnight hour" or "from the 1 am hour
+thru the 10 pm hour", needs minutes or seconds in front of it, which say when in
+each of its hours it runs: "at the top of every 2 hours starting with the
+midnight hour". "every 2 hours" alone is still `0 */2 * * *`.
 
 ## Errors
 
@@ -200,6 +309,7 @@ mistake:
 | `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
 | `human.ErrUneven` | An interval that doesn't come out even |
 | `human.ErrNoCronForm` | A schedule that no cron spec stands for |
+| `human.ErrNoteMismatch` | A note in parentheses that the list it is about doesn't follow, such as "(every 7 minutes)" after "at minutes 0, 15, 30, and 45" |
 | `human.ErrLanguageUnsupported` | A language mark other than `@lang-en`, such as `@lang-fr` |
 | `human.ErrNoStandardFields` | The parser inside lacks a field: English needs minute, hour, day of the month, month and day of the week |
 
@@ -215,10 +325,13 @@ A text without the mark gets the cron parser's error.
 
 start:  "@lang-en" [prefix] clause+    // each kind of clause at most once
 prefix: ("TZ=" | "CRON_TZ=") NAME
-clause: [","] (time | days | month | repeat | origin | zone)
+clause: [","] (time | days | month | repeat | origin | zone | note)   // note: after a time other than "at" list{clock}
 
 time:    "at" list{clock}
+       | ["at" clock "and"] parts      // the clock: a run beside "every hour from …"
+       | step | span
 clock:   "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm") | H ":" MM [":" SS]
+ampm:    "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm")
 days:    "daily" | "every" "day"
        | ["on" | "every"] (list{DAY [thru DAY]} | "weekday" | "weekdays" | "weekend" | "weekends")
        | ["on"] list{monthday} [ofmonth]
@@ -229,7 +342,6 @@ ofmonth: "of" ["the" | "every"] "month"
 month:   "in" list{MONTH [thru MONTH]}
 repeat:  "every" ([INT | "other"] unit | DURATION)    // a Go duration: 90m, 1h30m
        | "hourly" | "weekly" | "monthly" | "yearly"
-       | "at" ("the" "top" "of" | INT ("minute" | "minutes") "past") ("the" | "every") "hour"
 origin:  "starting" "over" "each" unit
        | "from" "when" "scheduling" "started"
        | "from" "Unix" "epoch"
@@ -237,6 +349,36 @@ zone:    "UTC" | "GMT" | "in" NAME | ["in"] CITY "time"       // and the shift o
 unit:    "second" | "minute" | "hour" | "day" | "week" | "month" | "year", or with an s
 thru:    "thru" | "through" | "to"
 list{x}: x, with commas, "and" or both between two of them
+
+// times as descriptions give them: seconds, minutes, then hours
+parts:    inner [hourjoin] [note]
+        | top tophours [note]
+inner:    secs within | "at" "minutes" values | "every" "minute"
+        | "every" "second" ["for" minutes | within]
+secs:     "at" INT ("second" | "seconds") | "at" "seconds" values
+within:   "within" ("a" "minute" | "every" "minute" | minutes)
+minutes:  "minute" INT | "minutes" values
+top:      "at" "the" "top" "of" | "at" INT ("minute" | "minutes") "past"
+        | secs "past" "the" "top" "of"
+tophours: "the" "hour" | "every" "hour" [hourfrom] | hours | hourstep
+        | hour "and" "every" "hour" "from" list{crange}
+hourjoin: "past" "the" "hour" | "in" "every" "hour" [hourfrom] | "during" hours | hourstep
+        | "during" hour "and" "in" "every" "hour" "from" list{crange}
+        | "from" list{crange}                  // when the minutes are every minute
+hours:    (hour ["and" hour] | "the" "hours" "of" list{ampm}) ["in" "every" "day"]   // three or more after "of"
+hour:     "the" ampm "hour"                    // ampm on the hour
+hourfrom: "from" list{crange} ["and" "at" clock | "and" ["during"] hour]   // "during" after "in every hour"
+crange:   clock thru clock
+step:     "every" INT "hours" ("starting" "at" clock | "at" clock "and" "from" list{crange}
+                              | "from" list{crange} ["and" "at" clock]) ["in" "every" "day"] [note]
+        | "every" "hour" "from" list{crange} ["and" "at" clock] ["in" "every" "day"] [note]
+hourstep: "every" INT "hours" ("starting" "with" hour | "during" hour "and" "from" list{hour thru hour}
+                              | "from" list{hour thru hour} ["and" "during" hour]) ["in" "every" "day"]
+span:     "from" list{crange} ["every" "day"] "," spanparts "past" "each" "hour" [note]
+spanparts: secs within | "at" "minutes" values | "every" "second" ("for" minutes | within)   // not "every minute"
+values:   list{INT [thru INT]} | INT ("," INT)+ "," "…" INT     // "..." for "…"
+note:     "(" ival [(";" ival)+] ")"
+ival:     "every" [INT] ("second" | "minute" | "hour") ["," "starting" "over" "each" unit]   // or with an s
 
 ORD:   1st … 31st
 NTH:   "first" … "fifth" | "last"

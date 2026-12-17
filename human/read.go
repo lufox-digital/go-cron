@@ -21,6 +21,9 @@ type phrase struct {
 	text    string
 	zone    string // the name of a time zone
 	clocks  []clock
+	times   *timeSet // a time in parts, in place of clocks
+	wrap    span     // the first range of hours in times that runs past midnight
+	wraps   map[string]valueWrap
 	dom     string // these three as in a cron spec
 	month   string
 	dow     string
@@ -38,6 +41,8 @@ const (
 	clauseDays  clauseKind = "choice of days"
 	clauseMonth clauseKind = "choice of months"
 
+	clauseNote clauseKind = "note"
+
 	clauseRepeat clauseKind = "interval"
 	clauseOrigin clauseKind = "start"
 	clauseZone   clauseKind = "time zone"
@@ -46,11 +51,21 @@ const (
 // clock is a time of the day.
 type clock struct{ hour, minute, second int }
 
+// isTwelve reports whether a 12-hour clock has the hour of c as well, so that
+// without "am" or "pm" it could be one of two.
+func (c clock) isTwelve() bool { return c.hour >= 1 && c.hour <= 12 }
+
 // Words that start a clause, or something in one.
 const (
 	wordEvery    = "every"
 	wordFrom     = "from"
 	wordStarting = "starting"
+	wordDuring   = "during"
+	wordWith     = "with"
+	wordFor      = "for"
+	wordWithin   = "within"
+	wordThe      = "the"
+	wordAnd      = "and"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -68,7 +83,8 @@ const (
 	fieldDow   = "day_of_week"
 )
 
-// word is a word of a text, in lower case, or a comma.
+// word is a word of a text, in lower case, or a comma, parenthesis or
+// semicolon.
 type word struct {
 	low string
 	at  span
@@ -85,6 +101,9 @@ type reader struct {
 
 	early    int  // 1 + the place of an origin before its repeat, or 0
 	checking bool // whether this reads a suggestion, which then has none
+
+	lead  *runPart // a part of one run in front of an hour range, until it is added
+	noted bool     // a note has been read
 }
 
 // read returns what text, which is in English, says.
@@ -98,7 +117,7 @@ func readText(text string, checking bool) (*phrase, error) {
 	}
 	lang := langPrefix.FindString(text[start:])
 	zone := zonePrefix.FindString(text[start+len(lang):])
-	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}}, words: splitWords(text, start+len(lang)+len(zone)), checking: checking}
+	r := &reader{phrase: phrase{text: text, clauses: map[clauseKind]span{}, wraps: map[string]valueWrap{}}, words: splitWords(text, start+len(lang)+len(zone)), checking: checking}
 	if err := r.prefixZone(start+len(lang), zone); err != nil {
 		return nil, err
 	}
@@ -109,6 +128,7 @@ func readText(text string, checking bool) (*phrase, error) {
 	for r.isOpen() || r.pos < len(r.words) {
 		if r.pos > 0 {
 			r.take(",")
+			r.secondTime()
 		}
 		start := r.pos
 		kind, err := r.clause()
@@ -123,6 +143,14 @@ func readText(text string, checking bool) (*phrase, error) {
 		return nil, err
 	}
 	return &r.phrase, nil
+}
+
+// secondTime moves past "and" in front of a time when the text has one, so
+// that "at 9 am and at 5 pm" reads as a second time, which is an error.
+func (r *reader) secondTime() {
+	if _, ok := r.clauses[clauseTime]; ok && r.next(1) == "at" {
+		r.take("and")
+	}
 }
 
 // markStart returns where langEnglish is in text, which isEnglish accepts, or an
@@ -192,7 +220,7 @@ func splitWords(text string, off int) []word {
 	return words
 }
 
-var wordPattern = regexp.MustCompile(`,|[^\s,]+`)
+var wordPattern = regexp.MustCompile(`[,();]|[^\s,();]+`)
 
 // langPrefix matches the language mark in front of a text, and zonePrefix a time
 // zone behind it.
@@ -238,6 +266,10 @@ func (r *reader) takeAny(words ...string) string {
 	r.pos++
 	return w
 }
+
+// takeThru moves past a word that joins the ends of a range, and reports
+// whether one comes next.
+func (r *reader) takeThru() bool { return r.takeAny("thru", "through", "to") != "" }
 
 // since returns the place of the words from the one at start to the last one
 // that was read.
@@ -286,11 +318,7 @@ func fits(text string, s span, suggestion string) bool {
 func (r *reader) clause() (clauseKind, error) {
 	switch r.next(0) {
 	case "at":
-		if ok, err := r.minutePast(); ok || err != nil {
-			return clauseRepeat, err
-		}
-		r.pos++
-		return clauseTime, r.times()
+		return clauseTime, r.atClause()
 	case "in":
 		r.pos++
 		if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
@@ -300,11 +328,14 @@ func (r *reader) clause() (clauseKind, error) {
 	case wordUTC, wordGMT:
 		return clauseZone, r.zoneClause()
 	case wordStarting, wordFrom:
-		return clauseOrigin, r.origin()
+		return r.fromClause()
+	case "(":
+		if r.isLateNote() {
+			return clauseNote, r.note()
+		}
 	case wordEvery:
-		_, isDay := dayNumber(r.next(1))
-		if !isDay && !slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)) {
-			return clauseRepeat, r.every()
+		if kind, read := r.everyClause(); read != nil {
+			return kind, read()
 		}
 	}
 	if _, ok := adverbs[r.next(0)]; ok {
@@ -314,6 +345,88 @@ func (r *reader) clause() (clauseKind, error) {
 		return clauseZone, r.zoneClause()
 	}
 	return clauseDays, r.days()
+}
+
+// everyClause returns the kind of a clause that starts with "every", and what
+// reads it: a time in parts, an hour step or a repeat. It returns nil for a
+// choice of days, "every day" or "every Monday".
+func (r *reader) everyClause() (kind clauseKind, read func() error) {
+	_, isDay := dayNumber(r.next(1))
+	switch {
+	case r.isTimeParts():
+		return clauseTime, r.timeParts
+	case r.isHourStep():
+		return clauseTime, r.stepTime
+	case isDay || slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)):
+		return "", nil
+	}
+	return clauseRepeat, r.every
+}
+
+// atClause reads a clause that starts with "at": a time in parts, or times of
+// the day, of which one can be a part of one run in front of a time in parts.
+func (r *reader) atClause() error {
+	if r.isTimeParts() {
+		return r.timeParts()
+	}
+	start := r.pos
+	r.pos++
+	if err := r.times(); err != nil {
+		return err
+	}
+	return r.leadParts(start)
+}
+
+// fromClause reads a clause that starts with "from" or "starting": the span
+// form when a clock time follows "from", and otherwise an origin. A range of
+// clock times after a time or a repeat is an error.
+func (r *reader) fromClause() (clauseKind, error) {
+	if r.next(0) != wordFrom || !r.isClock(1) {
+		return clauseOrigin, r.origin()
+	}
+	for _, kind := range []clauseKind{clauseTime, clauseRepeat} {
+		if s, ok := r.clauses[kind]; ok {
+			return clauseTime, r.rangeAfter(s)
+		}
+	}
+	return clauseTime, r.span()
+}
+
+// rangeAfter returns the error for a range of clock times after the time or
+// the repeat at s: one that no range follows, "every 15 minutes from 9 am thru
+// 5 pm", or one that its range has to follow directly, "every hour on Monday
+// from 9 am thru 5 pm".
+func (r *reader) rangeAfter(s span) error {
+	start := r.pos
+	if _, err := r.clockRanges(); err != nil {
+		return err
+	}
+	words := r.since(start)
+	if r.takesRange(s, words) {
+		return oneError(r.text, words, ErrMisplacedWord,
+			"%q has to come directly after %q, with no comma or other words between them", r.at(words), r.at(s))
+	}
+	return oneError(r.text, words, ErrMisplacedWord,
+		"%q does not go with %q; a range of hours follows \"every minute\", \"every hour\" or \"every N hours\", "+
+			"as in \"at minutes 0 and 30 in every hour from 9 am thru 5 pm\"", r.at(words), r.at(s))
+}
+
+// takesRange reports whether the range of clock times at words has a place
+// directly after the time or the repeat at s. Whether its ends are right
+// doesn't matter. It reports false when checking, which ends the recursion.
+func (r *reader) takesRange(s, words span) bool {
+	if r.checking {
+		return false
+	}
+	_, err := readText(langEnglish+" "+r.at(s)+" "+r.at(words), true)
+	return !errors.Is(err, ErrMisplacedWord)
+}
+
+// isLateNote reports whether the note of a time in parts comes after other
+// clauses: "at minutes 0, 15, 30, and 45 past the hour on Monday (every 15
+// minutes)".
+func (r *reader) isLateNote() bool {
+	return r.phrase.times != nil && !r.noted
 }
 
 // list reads one or more items with commas or "and" between them. read reads
@@ -377,7 +490,6 @@ var clockPattern = regexp.MustCompile(`^(\d{1,2})(?::(\d\d)(?::(\d\d))?)?(am|pm)
 
 // time reads a time, such as "9:30 am", "17:30" or "noon".
 func (r *reader) time() (bool, error) {
-	start := r.pos
 	switch w := r.next(0); {
 	case r.take("noon"):
 		r.clocks = append(r.clocks, clock{hour: 12})
@@ -388,24 +500,45 @@ func (r *reader) time() (bool, error) {
 	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w):
 		return false, nil
 	}
+	c, s, half, err := r.clockAt("a time")
+	if err != nil {
+		return false, err
+	}
+	r.noteHalf(c, s, half)
+	r.clocks = append(r.clocks, c)
+	return true, nil
+}
+
+// clockAt reads the clock time at the next word, and "am" or "pm" behind it,
+// and returns the time, its words and whether it has "am" or "pm". what names
+// it in the error for one that is not a time. A time with neither minutes nor
+// "am" or "pm", "9", could be one of two.
+func (r *reader) clockAt(what string) (clock, span, bool, error) {
+	start := r.pos
 	m := clockPattern.FindStringSubmatch(r.next(0))
 	r.pos++
 	half := r.takeAny("am", "pm")
 	s := r.since(start)
 	c, ok := parseClock(m, half)
-	if !ok {
-		return false, oneError(r.text, s, ErrTimeInvalid, "%q is not a time", r.at(s))
-	}
 	switch {
-	case m[4] != "" || half != "":
+	case !ok:
+		return clock{}, s, false, oneError(r.text, s, ErrTimeInvalid, "%q is not %s", r.at(s), what)
+	case m[4] == "" && half == "" && m[2] == "":
+		return clock{}, s, false, r.bareError(s)
+	}
+	return c, s, m[4] != "" || half != "", nil
+}
+
+// noteHalf notes whether the time c at s has "am" or "pm", and the first time
+// without them that could be in the morning or in the evening, "5:00". Beside
+// a time with "am" or "pm", such a time is one of two.
+func (r *reader) noteHalf(c clock, s span, half bool) {
+	switch {
+	case half:
 		r.half = true
-	case m[2] == "":
-		return false, r.bareError(s)
-	case c.hour >= 1 && c.hour <= 12 && r.bare.n == 0:
+	case c.isTwelve() && r.bare.n == 0:
 		r.bare = s
 	}
-	r.clocks = append(r.clocks, c)
-	return true, nil
 }
 
 // bareError returns the error for a time, at s, that could be one of two.
@@ -466,7 +599,7 @@ func (r *reader) names(field string, to *string, value func(string) (int, bool))
 		}
 		r.pos++
 		text := strconv.Itoa(first)
-		if r.takeAny("thru", "through", "to") != "" {
+		if r.takeThru() {
 			last, ok := value(r.next(0))
 			if !ok {
 				return false, r.unexpected()
@@ -634,7 +767,8 @@ func nameIndex(names []string, name string) (int, bool) {
 var knownWords = []string{
 	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", "last", "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
-	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", ",",
+	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", wordDuring,
+	wordWith, wordWithin, wordFor, ",", "(", ")", ";",
 }
 
 // suggestions are the words that a misspelled word is compared with.

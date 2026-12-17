@@ -25,6 +25,8 @@ func TestErrors(t *testing.T) {
 		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
 		{"at 9:30 am at noon", human.ErrMisplacedWord, `"at noon" is a second time`},
 		{"from Unix epoch daily", human.ErrMisplacedWord, `"from" does not fit here`},
+		{"at 9 am during the 9 am hour", human.ErrMisplacedWord, `"during" does not fit here`},
+		{"at 9 am with the 9 am hour", human.ErrMisplacedWord, `"with" does not fit here`},
 		{"starting over each", human.ErrMissingWord, `something is missing after "each"`},
 		{"daily thru", human.ErrMisplacedWord, `"thru" does not fit here`},
 		{"at 9 am every 5 minutes", human.ErrMisplacedWord, `"at 9 am" does not go with "every 5 minutes"`},
@@ -37,6 +39,46 @@ func TestErrors(t *testing.T) {
 		{"at 9 am and 5:30 pm", human.ErrNoCronForm, `"9 am and 5:30 pm" needs more than one schedule, because the minutes differ`},
 		{"at 9:00:30 am and 5:00:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:00:45 pm" needs more than one schedule, because the seconds differ`},
 		{"at 9:00:30 am and 5:30:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:30:45 pm" needs more than one schedule, because the minutes and seconds differ`},
+		{"every minute from 5 pm thru 9:59 am on Monday", human.ErrNoCronForm, `"5 pm thru 9:59 am" runs past midnight, ` +
+			`which a cron spec can't carry into the next day when days or months are named; ` +
+			`write the hours after midnight and the hours before it as two ranges`},
+		{"at minutes 50 thru 10 during the 9 am hour", human.ErrNoCronForm, `"50 thru 10" runs past the end of the hour, ` +
+			`which a cron spec can't carry into the next hour when hours, days or months are named; ` +
+			`write two ranges, "0 thru 10 and 50 thru 59"`},
+		{"at seconds 50 thru 10 within minute 30", human.ErrNoCronForm, `"50 thru 10" runs past the end of the minute, ` +
+			`which a cron spec can't carry into the next minute when minutes, hours, days or months are named; ` +
+			`write two ranges, "0 thru 10 and 50 thru 59"`},
+		{"every 15 minutes from 9 am to 5 pm on weekdays", human.ErrMisplacedWord, `"from 9 am to 5 pm" does not go with ` +
+			`"every 15 minutes"; a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"every hour on weekdays from 9 am to 5 pm", human.ErrMisplacedWord, `"from 9 am to 5 pm" has to come directly after "every hour", ` +
+			`with no comma or other words between them`},
+		{"every hour, from 9 am to 5 pm", human.ErrMisplacedWord, `"from 9 am to 5 pm" has to come directly after "every hour", ` +
+			`with no comma or other words between them`},
+		{"every minute in January from 9 am thru 5:59 pm", human.ErrMisplacedWord, `"from 9 am thru 5:59 pm" has to come directly after "every minute", ` +
+			`with no comma or other words between them`},
+		{"every minute on Monday from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" has to come directly after "every minute", ` +
+			`with no comma or other words between them`},
+		{"every 2 hours on Monday from 9 am thru 4 pm", human.ErrMisplacedWord, `"from 9 am thru 4 pm" has to come directly after "every 2 hours", ` +
+			`with no comma or other words between them`},
+		{"at minutes 0 and 30 in every hour on Monday from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" has to come directly after "at minutes 0 and 30 in every hour", ` +
+			`with no comma or other words between them`},
+		{"hourly on weekdays from 9 am to 5 pm", human.ErrMisplacedWord, `"from 9 am to 5 pm" does not go with "hourly"; ` +
+			`a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"every hour from 9 am thru 11 am on Monday from 2 pm thru 5 pm", human.ErrMisplacedWord, `"from 2 pm thru 5 pm" does not go with ` +
+			`"every hour from 9 am thru 11 am"; a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"at 9 am from 9 am thru 5 pm", human.ErrMisplacedWord, `"from 9 am thru 5 pm" does not go with "at 9 am"; ` +
+			`a range of hours follows "every minute", "every hour" or "every N hours", ` +
+			`as in "at minutes 0 and 30 in every hour from 9 am thru 5 pm"`},
+		{"every minute from 9 thru 5:59 pm", human.ErrTimeInvalid, `"9" could be in the morning or in the evening, write "9 am" or "9 pm"`},
+		{
+			"every minute from 9:00 thru 5:59 pm", human.ErrTimeInvalid,
+			`"9:00" could be in the morning or in the evening, write "9:00 am" or "9:00 pm"`,
+		},
+		{"every minute during the 9 hour", human.ErrTimeInvalid, `"9" could be in the morning or in the evening, write "9 am" or "9 pm"`},
+		{"every minute during the 17:00 hour", human.ErrTimeInvalid, `"17:00" needs "am" or "pm" to name an hour, as in "the 5 pm hour"`},
 		{"daily New York time, 5 hours behind Nowhere time", cron.ErrTimeZoneUnknown, `unknown time zone "Nowhere"`},
 		{"at 9:00:30 am", cron.ErrOptionRequired, `"at 9:00:30 am" needs the parse option Second or SecondOptional`},
 		{"on the 32nd", cron.ErrOutOfRange, `day of the month: 32nd is out of range, valid values are 1 through 31`},
@@ -115,20 +157,21 @@ func TestParserRejects(t *testing.T) {
 func TestSuggestions(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"evry 5 minutes":    "every",
-		"every Mnday":       "Monday",
-		"at Mnday":          "", // "at Monday" is no better
-		"every Mondya":      "Monday",
-		"every 5 minuets":   "minutes",
-		"every 5 mniutes":   "minutes",
-		"daily in Jannuary": "January",
-		"daily in Juny":     "", // June or July
-		"dayly":             "daily",
-		"every 30 secnds":   "seconds",
-		"the secnd Friday":  "second",
-		"every xyzzy":       "",
-		"on the":            "",
-		"daily on abc":      "",
+		"evry 5 minutes":                    "every",
+		"every Mnday":                       "Monday",
+		"at Mnday":                          "", // "at Monday" is no better
+		"every Mondya":                      "Monday",
+		"every 5 minuets":                   "minutes",
+		"every 5 mniutes":                   "minutes",
+		"daily in Jannuary":                 "January",
+		"daily in Juny":                     "", // June or July
+		"dayly":                             "daily",
+		"every 30 secnds":                   "seconds",
+		"the secnd Friday":                  "second",
+		"every xyzzy":                       "",
+		"every minute duirng the 9 am hour": "during",
+		"on the":                            "",
+		"daily on abc":                      "",
 	} {
 		_, err := human.New(cron.StandardParser()).Parse(en(text))
 		if got := parseError(t, text, err).Suggestion; got != want {
