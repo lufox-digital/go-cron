@@ -244,25 +244,21 @@ var roundTripExempt = map[string]string{
 }
 
 // sameRuns reports whether a and b run at the same times: the next 20 runs
-// from the start of 2027 and from a leap day, zero times included.
+// from the start of 2027 and from a leap day, or as many as there are.
 func sameRuns(t *testing.T, a, b cron.Schedule) bool {
 	t.Helper()
-	return sameRunsFrom(t, a, b, []time.Time{
+	for _, from := range []time.Time{
 		time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2028, 2, 27, 0, 0, 0, 0, time.UTC),
-	})
-}
-
-// sameRunsFrom reports whether a and b run at the same times: the next 20 runs
-// from each of starts, zero times included.
-func sameRunsFrom(t *testing.T, a, b cron.Schedule, starts []time.Time) bool {
-	t.Helper()
-	for _, from := range starts {
+	} {
 		x, y := from, from
 		for range 20 {
 			x, y = a.Next(x), b.Next(y)
 			if !x.Equal(y) {
 				return false
+			}
+			if x.IsZero() {
+				break // both have ended
 			}
 		}
 	}
@@ -546,10 +542,7 @@ func TestDescribeRoundTripDays(t *testing.T) {
 // readsBackDays reports whether the description of spec, which p parses,
 // reads back as a schedule with the same runs, or errSkipped for a schedule
 // that never runs. A spec with a year field, that is, one whose last field is
-// not "*", has its runs compared from 1 January of each year from 2026 to 2202,
-// so that the year before the first run and the year after the last are seen.
-// A spec without a year has them compared from the two usual starts, as
-// sameRuns does.
+// not "*", also has its years compared.
 func readsBackDays(t *testing.T, p cron.Parser, spec string) (string, error) {
 	t.Helper()
 	want, err := p.Parse(spec)
@@ -567,27 +560,28 @@ func readsBackDays(t *testing.T, p cron.Parser, spec string) (string, error) {
 	if err != nil {
 		return desc, err
 	}
-	starts := yearStarts(spec)
-	if !sameRunsFrom(t, want, got, starts) {
+	if !sameRuns(t, want, got) || !strings.HasSuffix(spec, " *") && !sameYears(want, got) {
 		return desc, errOtherRuns
 	}
 	return desc, nil
 }
 
-// yearStarts returns where to compare the runs of spec. For a spec whose last
-// field, the year, is "*", those are the two starts of sameRuns: the start of
-// 2027 and a leap day. For a spec with a year field, they are 1 January of each
-// year from 2026 to 2202.
-func yearStarts(spec string) []time.Time {
-	if strings.HasSuffix(spec, " *") {
-		return []time.Time{
-			time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
-			time.Date(2028, 2, 27, 0, 0, 0, 0, time.UTC),
+// sameYears reports whether a and b run in the same years from 2026 to 2202:
+// whether the first run from the start of each year is the same. It goes on from
+// the year of that run, as a year that only one of them has shows as an earlier
+// run. No run only means none within the years that Next searches, so it then
+// tries the next year. More runs for each year take minutes with the race
+// detector and coverage.
+func sameYears(a, b cron.Schedule) bool {
+	for y := 2026; y <= 2202; y++ {
+		from := time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC).Add(-time.Second)
+		x := a.Next(from)
+		if !x.Equal(b.Next(from)) {
+			return false
+		}
+		if !x.IsZero() {
+			y = x.Year()
 		}
 	}
-	var starts []time.Time
-	for y := 2026; y <= 2202; y++ {
-		starts = append(starts, time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC))
-	}
-	return starts
+	return true
 }
