@@ -6,6 +6,7 @@ package cron
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -1409,6 +1410,66 @@ func TestDescribeSpec(t *testing.T) {
 			t.Errorf("DescribeSpec(%q):\n got %q\nwant %q", tt.spec, got, tt.want)
 		}
 	}
+}
+
+// dowHashLast matches a d#L item with a number or a three-letter name.
+var dowHashLast = regexp.MustCompile(`\b([0-9]+|[A-Za-z]{3})#([Ll])\b`)
+
+// TestDescribeSpecDowLastWithoutHash checks that dL reads as d#L: each golden
+// with d#L, written as dL, has the same description and note (#495), and
+// the specs below parse to the same schedule.
+func TestDescribeSpecDowLastWithoutHash(t *testing.T) {
+	pinDescribeYear(t)
+	checked := 0
+	for _, tt := range describeGoldens {
+		alt := dowHashLast.ReplaceAllString(tt.spec, "${1}${2}")
+		if alt == tt.spec {
+			continue
+		}
+		setDescribeYear(tt.year)
+		desc, note := DescribeSpec, DescribeSpecNote
+		if tt.parser != nil {
+			desc, note = tt.parser.DescribeSpec, tt.parser.DescribeSpecNote
+		}
+		for _, f := range []func(string, ...DescribeOption) (string, error){desc, note} {
+			want, err := f(tt.spec, tt.opts...)
+			got, altErr := f(alt, tt.opts...)
+			if err != nil || altErr != nil || got != want {
+				t.Errorf("%q: got %q, %v; %q: %q, %v", alt, got, altErr, tt.spec, want, err)
+			}
+		}
+		checked++
+	}
+	if checked < 3 {
+		t.Errorf("checked %d goldens with d#L, want at least 3", checked)
+	}
+	p := NewParser(Minute | Hour | Dom | Month | Dow | Extended | Hash).WithHashKey("key")
+	for _, spec := range []string{
+		"0 0 1 * 5#L", "0 0 13 * MON,FRI#L", "H H * * 5#L", "H H * H(1-5) SUN#L",
+		"CRON_TZ=America/New_York 30 2 * 3 0#L", "0 0 * * 6,SAT#L,FRI#3",
+	} {
+		alt := dowHashLast.ReplaceAllString(spec, "${1}${2}")
+		want, err := p.Parse(spec)
+		got, altErr := p.Parse(alt)
+		if err != nil || altErr != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %+v, %v; %q: %+v, %v", alt, got, altErr, spec, want, err)
+		}
+		for _, f := range []func(string, ...DescribeOption) (string, error){p.DescribeSpec, p.DescribeSpecNote} {
+			if a, b := mustDescribe(t, f, alt), mustDescribe(t, f, spec); a != b {
+				t.Errorf("%q reads %q, %q reads %q", alt, a, spec, b)
+			}
+		}
+	}
+}
+
+// mustDescribe returns f(spec), failing t on an error.
+func mustDescribe(t *testing.T, f func(string, ...DescribeOption) (string, error), spec string) string {
+	t.Helper()
+	s, err := f(spec)
+	if err != nil {
+		t.Errorf("%q: %v", spec, err)
+	}
+	return s
 }
 
 // describeGrammar is the EBNF in docs/DESCRIBE.md as a regular expression,
