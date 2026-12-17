@@ -413,8 +413,8 @@ func TestDescribeRoundTripTimes(t *testing.T) {
 	}
 }
 
-// randomDays returns a field of days over lo thru hi: *, or a list of one to
-// three items from item.
+// randomDays returns a field of days: *, or a list of one to three items from
+// item.
 func randomDays(r *rand.Rand, item func(*rand.Rand) string) string {
 	n := r.IntN(4)
 	if n == 0 {
@@ -548,7 +548,7 @@ func TestDescribeRoundTripDays(t *testing.T) {
 // that never runs. A spec with a year field, that is, one whose last field is
 // not "*", has its runs compared from 1 January of each year from 2026 to 2202,
 // so that the year before the first run and the year after the last are seen.
-// A spec with any year has them compared from the two usual starts, as
+// A spec without a year has them compared from the two usual starts, as
 // sameRuns does.
 func readsBackDays(t *testing.T, p cron.Parser, spec string) (string, error) {
 	t.Helper()
