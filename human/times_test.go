@@ -378,6 +378,7 @@ func TestTimeRangeErrors(t *testing.T) {
 		// a range past the end of the hour beside hours, days or months
 		{"at minutes 50 thru 10 during the 9 am hour", human.ErrNoCronForm, "50 thru 10"},
 		{"at minutes 50 thru 10 in every hour from 9 am thru 5 pm", human.ErrNoCronForm, "50 thru 10"},
+		{"at minutes 50 thru 10 in every hour from 1 am thru 11 pm", human.ErrNoCronForm, "50 thru 10"}, // every hour but one
 		{"at minutes 50 thru 10 every 2 hours starting with the midnight hour", human.ErrNoCronForm, "50 thru 10"},
 		{"from 9 am thru 5:59 pm, at minutes 50 thru 10 past each hour", human.ErrNoCronForm, "50 thru 10"},
 		{"at minutes 50 thru 10 past the hour on Monday", human.ErrNoCronForm, "50 thru 10"},
