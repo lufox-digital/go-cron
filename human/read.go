@@ -6,7 +6,6 @@ package human
 import (
 	"errors"
 	"maps"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -606,14 +605,15 @@ func parseClock(m []string, half string) (clock, bool) {
 }
 
 // number returns the number that s, which has only digits, stands for. It
-// returns 0 for no digits and a large number for too many.
+// returns 0 for no digits, and -1, which no limit allows, for a number that is
+// too large for an int.
 func number(s string) int {
 	if s == "" {
 		return 0
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return math.MaxInt
+		return -1
 	}
 	return n
 }

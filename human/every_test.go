@@ -163,6 +163,8 @@ func TestEveryErrors(t *testing.T) {
 		{"every 0s", cron.ErrStepNotPositive, "0s"},
 		{"every 99999999999999999999 minutes", cron.ErrOutOfRange, "99999999999999999999"},
 		{"every 999999999999 weeks", cron.ErrOutOfRange, "999999999999"},
+		// also where an int has 32 bits, and the limit is the largest one
+		{"every 99999999999999999999 seconds from Unix epoch", cron.ErrOutOfRange, "99999999999999999999"},
 		{"every 5x", human.ErrUnknownWord, "5x"},
 		{"every month from Unix epoch", human.ErrMisplacedWord, "from Unix epoch"},
 		{"daily from Unix epoch", human.ErrMisplacedWord, "from"},

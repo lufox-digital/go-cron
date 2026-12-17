@@ -163,12 +163,12 @@ func (r *reader) isClauseEnd() bool {
 // checkAmount returns the error for a number of units, at s, that is not from 1
 // to most.
 func (r *reader) checkAmount(n int, s span, most int) error {
-	if n < 1 {
+	if n == 0 {
 		e := newError(r.text, s, cron.ErrStepNotPositive, "must be at least 1")
 		e.Min = 1
 		return &cron.ParseErrors{e}
 	}
-	if n > most {
+	if n < 0 || n > most {
 		return &cron.ParseErrors{limitError(r.text, s, "", 1, most)}
 	}
 	return nil

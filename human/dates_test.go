@@ -329,6 +329,7 @@ func TestYearErrors(t *testing.T) {
 		{"in years 2026 thru 99", cron.ErrOutOfRange, "99"},
 		{"in years 99, 2028, 2030, … 2098", cron.ErrOutOfRange, "99"},
 		{"in years 2026, 2028, 2030, … 99", cron.ErrOutOfRange, "99"},
+		{"in year 2147483648", cron.ErrOutOfRange, "2147483648"},
 		{"in year 99999999999999999999", cron.ErrOutOfRange, "99999999999999999999"},
 		{"in year", human.ErrMissingWord, "year"},
 		{"in years 2026 and", human.ErrMissingWord, "and"},
