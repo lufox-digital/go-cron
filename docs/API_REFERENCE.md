@@ -3182,6 +3182,8 @@ status, next run time, parsed fields, timezone, and warnings.
 | No date matches the values the hash key picks, although other keys find one | `0 0 H(29-31) 2 *` (`Hash`, a key that picks a day after the 29th) | `never runs - … together, for this hash key` |
 | No run after now: the written years have passed, or the times left are skipped | `0 0 1 1 * 2020` (`Year`) | `no run left - it matches no time from now on` |
 | The next run lies after the years `Next` searches | `0 0 * 2 MON#5` (`DowNth`) | `the next run is in 2044, after the 5 years that Next searches; raise the limit with WithMaxSearchYears` |
+| A spring-forward gap skips a time of the spec: the run moves to after the gap, several merge into one, or with `DSTSkip` it is dropped | `CRON_TZ=America/New_York 30 2 * * *` | `on 2026-03-08 the clock skips 2 am to 3 am in America/New_York: 2:30 am runs at 3:30 am` (`DSTSkip`: `… 2:30 am does not run`) |
+| A fall-back change repeats a time of the spec | `CRON_TZ=America/New_York 0,30 1 * * *` | `on 2026-11-01 the clock repeats 1 am to 2 am in America/New_York: 1 am and 1:30 am run once each, in the first copy` (`0 * * * *`: `… 1 am runs in both copies`) |
 | An hour range wraps past midnight on a day that is not every day | `0 22-2/2 * * 5` | `hours 22-2/2 wrap past midnight, but the day applies to each run: hours 0 and 2 run on Friday, not Saturday. For Friday night into Saturday, use two schedules: "0 22 * * 5" and "0 0,2 * * 6"` |
 
 The options in parentheses are what the example needs beyond the standard
@@ -3192,13 +3194,25 @@ into the next day exactly: one hour item without `H`, a day of the week
 without `H`, `L` or `#`, and every day of the month, every month and every
 year. A spec that never runs or has no run left gets only that warning.
 
+The daylight-saving warnings cover the clock changes of the current calendar
+year in the spec's zone, the year the zone clauses of `Description` are for.
+They come from the code that runs the schedule: `Next` for a gap, and the
+scheduler's fall-back rule (ADR-027) for a repeated stretch. A spec without a
+zone is read in the zone given with `WithSchedulerLocation`; without it there
+is no such warning, nor for an interval (`@every`), which counts elapsed
+time. A time in the first copy of a repeated stretch that the entry did not
+run (added later, paused, or the process asleep) runs in the second copy;
+the warning states the case of an entry that runs throughout. A list of more
+than four times names the first three and how many more.
+
 ```go
 func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis
 ```
 
 The `Parser` method analyzes spec with the parser's own settings and hash key.
 It takes `WithSchedulerLocation`, so `Description` can give a written zone's
-shift from the scheduler's zone; `WithParseOptions` is ignored. `AnalyzeSpec`
+shift from the scheduler's zone and the daylight-saving warnings can read a
+spec without a zone in it; `WithParseOptions` is ignored. `AnalyzeSpec`
 and `AnalyzeSpecWithHash` describe with no scheduler zone.
 
 **Example:**

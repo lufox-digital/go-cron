@@ -60,8 +60,9 @@ type SpecAnalysis struct {
 	// Warnings contains non-fatal warnings about the schedule.
 	// These don't prevent parsing but may indicate unexpected behavior:
 	// day of month and day of week both restricted (AND logic), a spec that
-	// never runs, one with no run ahead, and an hour range that wraps past
-	// midnight on a restricted day. See docs/API_REFERENCE.md.
+	// never runs, one with no run ahead, an hour range that wraps past
+	// midnight on a restricted day, and runs that a daylight-saving change
+	// this year moves, drops, merges or repeats. See docs/API_REFERENCE.md.
 	Warnings []string
 }
 
@@ -175,9 +176,10 @@ func AnalyzeSpec(spec string, options ...ParseOption) SpecAnalysis {
 
 // AnalyzeSpec analyzes spec as p parses it, with p's own settings, as its
 // hash key; see the package function AnalyzeSpec. WithSchedulerLocation
-// names the zone that Description gives a written zone's shift from; callers
+// names the zone that Description gives a written zone's shift from, and the
+// zone the daylight-saving warnings read a spec without a zone in; callers
 // in a running scheduler pass c.Location(). Without it Description gives the
-// shift from UTC only.
+// shift from UTC only, and a spec without a zone gets no such warning.
 // WithParseOptions is ignored.
 func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis {
 	result := SpecAnalysis{
@@ -209,6 +211,7 @@ func (p Parser) AnalyzeSpec(spec string, opts ...DescribeOption) SpecAnalysis {
 	result.NextRun = schedule.Next(now)
 	if !result.checkNoRunAhead(now) && !never {
 		result.checkWrappedHours(spec, p)
+		result.checkDSTWarnings(newDescribeConfig(opts).sched)
 	}
 
 	return result
