@@ -330,6 +330,8 @@ func TestYearErrors(t *testing.T) {
 	t.Parallel()
 	checkErrors(t, cron.FullParser(), []errorTest{
 		{"in years 2028 thru 2026", cron.ErrReversedRange, "2028 thru 2026"},
+		{"in years 2024 and 2028 thru 2026", cron.ErrReversedRange, "2028 thru 2026"},
+		{"in years 2028 thru 2026 (every 2 years)", cron.ErrReversedRange, "2028 thru 2026"}, // not the note
 		{"every 2 days in year 2027", human.ErrMisplacedWord, "in year 2027"},
 		{"every 7 minutes from Unix epoch in year 2027", human.ErrMisplacedWord, "in year 2027"},
 		{"every 2 days at 9 am in year 2027", human.ErrMisplacedWord, "in year 2027"},

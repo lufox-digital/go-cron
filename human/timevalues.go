@@ -123,6 +123,11 @@ func (l *valueList) item() (bool, error) {
 			return false, err
 		}
 	}
+	if hi < lo && l.unit == fieldYear { // years don't start over
+		e := newError(r.text, r.since(start), cron.ErrReversedRange, "ends before it starts")
+		e.Field = fieldYear
+		return false, &cron.ParseErrors{e}
+	}
 	if _, again := r.wraps[l.unit]; hi < lo && !again {
 		r.wraps[l.unit] = valueWrap{lo: lo, hi: hi, at: r.since(start)}
 	}
