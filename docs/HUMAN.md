@@ -134,16 +134,16 @@ year field after the day of the week.
 A range of days takes "thru", "through" or "to". A range whose end comes before
 its start wraps around the end of the month or the week: "on the 25th thru 5th of
 the month" is `25-5`, "on Friday thru Monday" is `5-1`. Beside a month or a year,
-a range of days past the end of the month is an error: "on the 25th thru 5th in
-January" could be January 25 thru February 5 or the two ends of January. Write
-"on the 1st thru 5th and 25th thru 31st in January" for the two ends. An ellipsis
-carries on a step, as it does for minutes: "on the 1st, 3rd, 5th, … 31st" is
-`1-31/2`, and its last day has to be on the step. A list can mix a day by number,
-"the last day", "the last weekday", "the weekday nearest the 15th" and "3 days
-before the last day", where the number is 1 to 30 and any other is
-`cron.ErrOutOfRange`. The number belongs to the days, not to a time or a year in
-front of it: "at noon, 3 days before the last day of the month" is
-`0 12 L-3 * *`.
+and after "every 2 months" or "every year", a range of days past the end of the
+month is an error: "on the 25th thru 5th in January" could be January 25 thru
+February 5 or the two ends of January. Write "on the 1st thru 5th and 25th thru
+31st in January" for the two ends. An ellipsis carries on a step, as it does
+for minutes: "on the 1st, 3rd, 5th, … 31st" is `1-31/2`, and its last day has to
+be on the step. A list can mix a day by number, "the last day", "the last
+weekday", "the weekday nearest the 15th" and "3 days before the last day", where
+the number is 1 to 30 and any other is `cron.ErrOutOfRange`. The number belongs to
+the days, not to a time or a year in front of it: "at noon, 3 days before the last
+day of the month" is `0 12 L-3 * *`.
 
 A range of months past the end of the year is read beside a year too, as the
 months of that year: "in November thru February in year 2027" is January,
@@ -313,11 +313,11 @@ A range takes "thru", "through" or "to", and the comma in front of "and" can be
 left out. A range whose end comes before its start goes on past the end of the
 hour or the day: "at minutes 50 thru 10 past the hour" is `0-10,50-59 * * * *`,
 and "every minute from 5 pm thru 9:59 am" runs through the night when the text
-names no day, month or year. Beside a day, a month or a year, a range of hours past midnight is
-an error: a cron spec runs the hours after midnight on the days it names, so
-"every minute from 5 pm thru 9:59 am on Monday" could be Monday night or the two
-ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am and
-5 pm thru 11:59 pm on Monday".
+names no day, month or year. Beside a day, a month or a year, a range of hours
+past midnight is an error: a cron spec runs the hours after midnight on the days
+it names, so "every minute from 5 pm thru 9:59 am on Monday" could be Monday night
+or the two ends of Monday. Write the two ranges: "every minute from midnight thru
+9:59 am and 5 pm thru 11:59 pm on Monday".
 
 A range of minutes past the end of the hour is an error in the same way, beside a
 choice of hours, days, months or years: "at minutes 50 thru 10 during the 9 am
@@ -356,8 +356,9 @@ A note in parentheses, such as "(every 7 minutes, starting over each hour)", has
 to match the list it is about: "at minutes 0, 15, 30, and 45 past the hour (every
 7 minutes)" is an error. The note can come right after the time, or after the
 clauses that follow it: "at minutes 0, 15, 30, and 45 past the hour UTC (every
-15 minutes)". Of the times, only one like those in the table above takes a note: "at 9 am
-(every 7 minutes)" is an error. Days and years take notes of their own, below.
+15 minutes)". Of the times, only one like those in the table above takes a note:
+"at 9 am (every 7 minutes)" is an error. Days and years take notes of their own,
+below.
 
 The ends of a range are the first and the last run in their hours: "every minute
 from 9 am thru 5:59 pm", "at the top of every hour from 9 am thru 5 pm". When
