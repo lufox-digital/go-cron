@@ -232,11 +232,15 @@ func TestErrors(t *testing.T) {
 }
 
 func getTime(value string) time.Time {
+	return getTimeIn(value, time.Local)
+}
+
+// getTimeIn is getTime for a value without a zone of its own, read in location.
+func getTimeIn(value string, location *time.Location) time.Time {
 	if value == "" {
 		return time.Time{}
 	}
 
-	location := time.Local
 	if strings.HasPrefix(value, "TZ=") {
 		parts := strings.Fields(value)
 		loc, err := time.LoadLocation(parts[0][len("TZ="):])

@@ -39,3 +39,28 @@ jobs:
       security-events: write
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # The tests must pass in any host time zone (#512), and the job above runs
+  # in UTC. This one runs the short tests in a zone half an hour off the UTC
+  # hours and in one with daylight saving time in the southern hemisphere.
+  # The reusable workflow takes no environment for its tests, so the
+  # pre-build command writes TZ to GITHUB_ENV, which the test step reads.
+  host-zones:
+    name: Tests in ${{ matrix.tz }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [Asia/Kolkata, Pacific/Auckland]
+    uses: lufox-digital/.github/.github/workflows/go-check.yml@main
+    with:
+      pre-build-cmd: echo "TZ=${{ matrix.tz }}" >> "$GITHUB_ENV"
+      enable-build-test: false
+      enable-golangci-lint: false
+      enable-govulncheck: false
+      enable-gosec: false
+      enable-fuzz: false
+      enable-license-check: false
+      enable-smoke-fast-feedback: true
+    permissions:
+      contents: read
+      security-events: write

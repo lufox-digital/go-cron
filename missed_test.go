@@ -36,6 +36,7 @@ func TestMissedSkipPolicy(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -77,6 +78,7 @@ func TestMissedRunOncePolicy(t *testing.T) {
 	// Create single Cron instance with observability hooks
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 		WithObservability(ObservabilityHooks{
 			OnJobStart: func(entryID EntryID, name string, scheduledTime time.Time) {
@@ -133,6 +135,7 @@ func TestMissedRunAllPolicy(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 		WithObservability(ObservabilityHooks{
 			OnJobStart: func(entryID EntryID, name string, scheduledTime time.Time) {
@@ -202,6 +205,7 @@ func TestMissedGracePeriod(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 		WithObservability(ObservabilityHooks{
 			OnJobStart: func(entryID EntryID, name string, scheduledTime time.Time) {
@@ -259,6 +263,7 @@ func TestMissedNoPrevTime(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -294,6 +299,7 @@ func TestMissedMaxRunsLimit(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -332,6 +338,7 @@ func TestMissedNoMissedExecutions(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -368,6 +375,7 @@ func TestMissedDynamicAdd(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -403,6 +411,7 @@ func TestCalculateMissedRuns(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -509,6 +518,7 @@ func TestMissedWithName(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -551,6 +561,7 @@ func TestMissedGracePeriodZero(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -604,6 +615,7 @@ func TestMissedInvalidPolicySkipsCatchup(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -639,6 +651,7 @@ func TestMissedRunOnceSkipsForRunOnceJobs(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -675,6 +688,7 @@ func TestMissedUpdatesPrevAfterCatchup(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
@@ -718,6 +732,7 @@ func TestMissedRunAllUpdatesPrevAfterCatchup(t *testing.T) {
 
 	c := New(
 		WithClock(clock),
+		WithLocation(time.UTC),
 		WithParser(secondParser),
 	)
 
