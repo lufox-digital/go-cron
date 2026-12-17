@@ -72,8 +72,8 @@ func WithSchedulerLocation(loc *time.Location) DescribeOption
   fixed day of the month, or the zone has such a window (N1–N8).
 - **Coverage:** the second, minute and hour fields, and the day of month, day
   of week, month and year written as values, ranges, steps and lists; the
-  `L` and `W` days of month (`DomL`, `DomW`) and the `#` days of week
-  (`DowNth`, `DowLast`); `H` in the second, minute, hour, day of month, day
+  `L` and `W` days of month (`DomL`, `DomW`) and the `#` and `L` days of
+  week (`DowNth`, `DowLast`); `H` in the second, minute, hour, day of month, day
   of week and month fields (`Hash`); the descriptors `@yearly` thru
   `@hourly`, `@triggered`, `@manual` and `@none`, and the intervals
   `@every`, `@every_aligned` and `@every_start` (`Descriptor`).

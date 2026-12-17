@@ -521,11 +521,11 @@ func dowItems(days, nth []string, or bool) []string {
 
 // domSpecialItem is the day-of-month syntax of DomL and DomW: L, LW, L-n and
 // nW. dowNthItem is the day-of-week syntax of DowNth and DowLast: a day with
-// "#" and its occurrence, or "#L" for the last. Numbers read as strconv.Atoi
-// reads them, as the parser does, so "-0" is Sunday.
+// "#" and its occurrence, or "#L" or "L" for the last. Numbers read as
+// strconv.Atoi reads them, as the parser does, so "-0" is Sunday.
 var (
 	domSpecialItem = regexp.MustCompile(`^(?i:L|LW|L-\+?\d+|\+?\d+W)$`)
-	dowNthItem     = regexp.MustCompile(`^(?:[+-]?\d+|[A-Za-z]{3})#(?:\+?\d+|[Ll])$`)
+	dowNthItem     = regexp.MustCompile(`^(?:[+-]?\d+|[A-Za-z]{3})(?:#(?:\+?\d+|[Ll])|[Ll])$`)
 )
 
 // splitItems splits field into its plain items and those that special
@@ -543,20 +543,20 @@ func splitItems(field string, special *regexp.Regexp) (plain, matched []string) 
 
 var nthNames = []string{"", "first", "second", "third", "fourth", "fifth"}
 
-// nthDays names "#" items, "third Friday" or "last Friday", once each, in
-// written order (X1). An item whose day the plain days already name runs on
+// nthDays names "#" and "L" items, "third Friday" or "last Friday", once
+// each, in written order (X1). An item whose day the plain days already name runs on
 // none they miss, so it drops out: "SAT,SAT#4" is every Saturday.
 func nthDays(items []string, plain []uint) []string {
 	var out []string
 	for _, it := range items {
-		day, n, _ := strings.Cut(it, "#")
+		day, n, _ := cutDowOccurrence(it)
 		// The spec parsed, so the day and the occurrence are valid.
 		v, _ := parseIntOrName(day, dow.names)
 		if slices.ContainsFunc(plain, func(p uint) bool { return p%7 == v%7 }) {
 			continue
 		}
 		word := "last"
-		if !strings.EqualFold(n, "L") {
+		if n = strings.TrimPrefix(n, "#"); !strings.EqualFold(n, "L") {
 			i, _ := mustParseInt(n)
 			word = nthNames[i]
 		}

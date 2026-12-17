@@ -36,7 +36,7 @@ const (
 	YearOptional                              // Optional year field, auto-detected by value >= 100
 	Hash                                      // Allow Jenkins-style 'H' hash expressions for load distribution
 	DowNth                                    // Allow #n syntax in DOW (e.g., FRI#3 for 3rd Friday)
-	DowLast                                   // Allow #L syntax in DOW (e.g., FRI#L for last Friday)
+	DowLast                                   // Allow #L syntax in DOW (e.g., FRI#L or FRIL for last Friday)
 	DomL                                      // Allow L syntax in DOM (e.g., L for last day, L-3 for 3rd last day)
 	DomW                                      // Allow W syntax in DOM (e.g., 15W for nearest weekday, LW for last weekday)
 	DowOrDom                                  // Use legacy OR logic for DOW/DOM (default: AND)
@@ -794,7 +794,7 @@ func (p Parser) parseDomField(fieldStr string, hashEnabled bool) (uint64, []DomC
 func (p Parser) parseDowField(fieldStr string, hashEnabled bool) (uint64, []DowConstraint, error) {
 	allowNth := p.options&DowNth != 0
 	allowLast := p.options&DowLast != 0
-	if strings.Contains(fieldStr, "#") {
+	if strings.ContainsAny(fieldStr, "#Ll") { // no weekday name has an L
 		bits, constraints, err := getDowFieldWithConstraints(fieldStr, p.dowBounds(), allowNth, allowLast, p.hashKey, hashEnabled)
 		return NormalizeDOW(bits), constraints, err
 	}
@@ -1258,9 +1258,10 @@ func reversedRange(start, end uint, expr string) *ParseError {
 	return newParseError(ErrReversedRange, expr, fmt.Errorf("beginning of range (%d) beyond end of range (%d): %q", start, end, expr))
 }
 
-// getDowFieldWithConstraints parses a DOW field that may contain #n/#L expressions.
-// It splits the field by comma and for each part:
-//   - If it contains #, parses it as a DowConstraint (nth occurrence or last)
+// getDowFieldWithConstraints parses a DOW field that may contain #n/#L
+// expressions, or dL, the same as d#L. It splits the field by comma and for
+// each part:
+//   - If it contains # or is dL, parses it as a DowConstraint (nth occurrence or last)
 //   - Otherwise, parses it as a normal bitmask expression
 //
 // Returns the combined bitmask for normal expressions, the list of constraints,
@@ -1268,16 +1269,16 @@ func reversedRange(start, end uint, expr string) *ParseError {
 //
 // Examples:
 //   - "FRI#3" → constraint for 3rd Friday
-//   - "FRI#L" → constraint for last Friday
+//   - "FRI#L" or "FRIL" → constraint for last Friday
 //   - "MON,FRI#3,SUN#L" → Monday bitmask + 3rd Friday constraint + last Sunday constraint
 func getDowFieldWithConstraints(field string, r bounds, allowNth, allowLast bool, hashKey string, hashEnabled bool) (uint64, []DowConstraint, error) {
 	var bits uint64
 	var constraints []DowConstraint
 
 	err := eachItem(field, r.name, hashEnabled, func(item string) error {
-		if idx := strings.Index(item, "#"); idx != -1 {
+		if day, occurrence, ok := cutDowOccurrence(item); ok {
 			// Parse as #n or #L constraint
-			constraint, err := parseDowConstraint(item, idx, r, allowNth, allowLast)
+			constraint, err := parseDowConstraint(item, day, occurrence, r, allowNth, allowLast)
 			constraints = append(constraints, constraint)
 			return err
 		}
@@ -1289,17 +1290,41 @@ func getDowFieldWithConstraints(field string, r bounds, allowNth, allowLast bool
 	return bits, constraints, err
 }
 
-// parseDowConstraint parses a single #n or #L expression (e.g., "FRI#3" or "5#L").
-// idx is the position of the '#' character in expr.
-func parseDowConstraint(expr string, idx int, r bounds, allowNth, allowLast bool) (DowConstraint, error) {
-	weekday, err := parseWeekday(expr[:idx], expr, r)
+// cutDowOccurrence splits item, a day-of-week item, into the weekday and the
+// occurrence, "#n", "#L" or "L": dL, a number or a three-letter name followed
+// by L, is d#L without the '#'. ok is false for any other
+// item: a range, a step or text after L stay plain items and their errors.
+func cutDowOccurrence(item string) (day, occurrence string, ok bool) {
+	if day, _, ok = strings.Cut(item, "#"); ok {
+		return day, item[len(day):], true
+	}
+	day, ok = strings.CutSuffix(item, "L")
+	if !ok {
+		day, ok = strings.CutSuffix(item, "l")
+	}
+	if !ok {
+		return "", "", false
+	}
+	if _, named := dow.names[strings.ToLower(day)]; !named && !isInt(day) {
+		return "", "", false
+	}
+	return day, item[len(day):], true
+}
+
+// parseDowConstraint parses a single #n or #L expression (e.g., "FRI#3" or
+// "5#L"), or dL ("5L"). day and occurrence are its parts from cutDowOccurrence.
+func parseDowConstraint(expr, day, occurrence string, r bounds, allowNth, allowLast bool) (DowConstraint, error) {
+	weekday, err := parseWeekday(day, expr, r)
 	errs := appendErrors(nil, err, 0)
 
 	// Parse occurrence (L for last, or 1-5 for nth)
-	nthPart := expr[idx+1:]
+	nthPart := strings.TrimPrefix(occurrence, "#")
+	hash := len(nthPart) < len(occurrence)
 	last := strings.EqualFold(nthPart, "L")
 	n := -1 // -1 indicates "last occurrence"
 	switch {
+	case last && !hash && !allowLast:
+		errs = append(errs, optionError(expr, optDowLast, fmt.Errorf("dL syntax requires DowLast option: %q", expr)))
 	case !allowNth && !allowLast && (last || isInt(nthPart)):
 		option := optDowNth
 		if last {
@@ -1313,7 +1338,7 @@ func parseDowConstraint(expr string, idx int, r bounds, allowNth, allowLast bool
 		errs = append(errs, optionError(expr, optDowNth, fmt.Errorf("#n syntax requires DowNth option: %q", expr)))
 	default:
 		n, err = parseOccurrence(nthPart, expr)
-		errs = appendErrors(errs, err, idx+1)
+		errs = appendErrors(errs, err, len(day)+1)
 	}
 
 	// Normalize weekday 7 (Sunday as 7) to 0 (Sunday as 0) for consistency with time.Weekday()
