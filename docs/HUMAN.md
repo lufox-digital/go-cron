@@ -434,8 +434,9 @@ Some descriptions do not read back yet:
 
 A marked text has the length limit of a spec, `cron.MaxSpecLength`, and a longer
 one is `cron.ErrSpecTooLong`. A description is longer than its spec, so one over
-1015 bytes does not read back. In practice that takes a long list of years in a
-spec near the limit, such as 180 years that are not evenly apart.
+1015 bytes does not read back. In practice that takes a long list of years that
+are not evenly apart. The spec itself can be short: `0 0 1 1 * 2000-3000/2,2001`
+stands for 502 years, and its description names most of them one by one.
 
 ## Errors
 
