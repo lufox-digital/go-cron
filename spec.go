@@ -643,12 +643,17 @@ func fieldMatches(value int, bits uint64) bool {
 // matchesWall reports whether every field of s matches the wall-clock time
 // that t shows, ignoring t's location.
 func (s *SpecSchedule) matchesWall(t time.Time) bool {
+	return s.matchesMinute(t) && fieldMatches(t.Second(), s.Second)
+}
+
+// matchesMinute reports whether s matches the minute of t, read as a
+// wall-clock time as matchesWall reads it, at any second.
+func (s *SpecSchedule) matchesMinute(t time.Time) bool {
 	return yearMatches(t.Year(), s.Year) &&
 		fieldMatches(int(t.Month()), s.Month) &&
 		dayMatches(s, t) &&
 		fieldMatches(t.Hour(), s.Hour) &&
-		fieldMatches(t.Minute(), s.Minute) &&
-		fieldMatches(t.Second(), s.Second)
+		fieldMatches(t.Minute(), s.Minute)
 }
 
 // yearMatches checks if a year matches the year set.

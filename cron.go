@@ -1451,14 +1451,21 @@ func (c *Cron) postDispatchScheduled(e *Entry, now time.Time) {
 		return
 	}
 
-	c.recordFallBackRun(e)
-	e.Next = e.Schedule.Next(now)
-	c.skipFallBackRepeats(e)
+	c.scheduleNext(e, now)
 	c.hooks.callOnSchedule(e.ID, e.Job, e.Next)
 	c.entries.Update(e)
 	if infoEnabled(c.logger) {
 		c.logger.Info("run", "now", now, "entry", e.ID, "next", e.Next)
 	}
+}
+
+// scheduleNext sets e.Next to the run after now, once e has fired at
+// e.Prev: past the second copy of a fall-back time the entry already ran.
+// AnalyzeSpec walks a repeated stretch with it (repeatWarning).
+func (c *Cron) scheduleNext(e *Entry, now time.Time) {
+	c.recordFallBackRun(e)
+	e.Next = e.Schedule.Next(now)
+	c.skipFallBackRepeats(e)
 }
 
 // skipFallBackRepeats is the DST fall-back guard: while e.Next is the second
