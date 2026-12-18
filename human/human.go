@@ -11,6 +11,7 @@
 package human
 
 import (
+	"strconv"
 	"strings"
 
 	cron "github.com/netresearch/go-cron"
@@ -47,9 +48,12 @@ func hasMark(text string) bool {
 // Parser is a [cron.ScheduleParser] that reads English and cron specs. Make one
 // with [New].
 type Parser struct {
-	cron    cron.Parser
-	plain   layout // of a spec without seconds
-	seconds layout // of a spec with seconds
+	cron        cron.Parser
+	plain       layout   // of a spec without seconds
+	seconds     layout   // of a spec with seconds
+	plainYear   layout   // of a spec with a year and without seconds
+	secondsYear layout   // of a spec with a year and seconds
+	logic       dayLogic // of a spec that names days in both day fields
 }
 
 var _ cron.NamedParser = Parser{}
@@ -60,7 +64,12 @@ var _ cron.NamedParser = Parser{}
 // p's options apply to them: "last day of the month" needs [cron.DomL], for
 // example, which [cron.FullParser] has and [cron.StandardParser] doesn't.
 func New(p cron.Parser) Parser {
-	return Parser{cron: p, plain: findLayout(p, "0"), seconds: findLayout(p, "30")}
+	plain := findLayout(p, "0", "*")
+	return Parser{
+		cron: p, plain: plain, seconds: findLayout(p, "30", "*"),
+		plainYear: findLayout(p, "0", probeYear), secondsYear: findLayout(p, "30", probeYear),
+		logic: findDayLogic(p, plain),
+	}
 }
 
 // Parse returns the schedule that text stands for: in English if it starts with
@@ -143,31 +152,50 @@ type layout struct {
 	year   bool // a year field behind
 }
 
+// probeYear is the year that findLayout looks for, to find where a parser
+// takes a year.
+const probeYear = "2027"
+
 // spec returns the cron spec in this layout for the five standard fields.
-func (l layout) spec(second, standard string) string {
+func (l layout) spec(second, standard, year string) string {
 	if l.second {
 		standard = second + " " + standard
 	}
 	if l.year {
-		standard += " *"
+		standard += " " + year
 	}
 	return standard
 }
 
 // findLayout returns the shortest layout in which p reads the five standard
-// fields, and second as the seconds.
-func findLayout(p cron.Parser, second string) layout {
+// fields, second as the seconds and year as the year. With the year "*" it
+// is any layout; with probeYear only one that has a year field, where the
+// schedule has that year and no other.
+func findLayout(p cron.Parser, second, year string) layout {
 	for _, l := range []layout{{}, {second: true}, {year: true}, {second: true, year: true}} {
-		sched, err := p.Parse(l.spec(second, "59 23 5 4 3"))
+		if year != "*" && !l.year {
+			continue
+		}
+		sched, err := p.Parse(l.spec(second, "59 23 5 4 3", year))
 		if err != nil {
 			continue
 		}
 		s, ok := sched.(*cron.SpecSchedule)
-		if ok && (s.Second == 1<<30) == (second == "30") &&
+		if ok && (s.Second == 1<<30) == (second == "30") && hasYear(s, year) &&
 			s.Minute == 1<<59 && s.Hour == 1<<23 && s.Dom == 1<<5 && s.Month == 1<<4 && s.Dow == 1<<3 {
 			l.ok = true
 			return l
 		}
 	}
 	return layout{}
+}
+
+// hasYear reports whether s has year, which is "*" for any, as its only year.
+func hasYear(s *cron.SpecSchedule, year string) bool {
+	if year == "*" {
+		return true
+	}
+	n, _ := strconv.Atoi(year)
+	_, ok := s.Year[n]
+	return ok && len(s.Year) == 1
 }

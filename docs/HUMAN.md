@@ -48,8 +48,22 @@ The tables below leave the mark out.
 
 `human.New` takes the parser for the cron specs, both the ones you write and the
 ones that English stands for. Its parse options apply to both. `cron.FullParser()`
-accepts everything on this page; `cron.StandardParser()` has no seconds, and none
-of "last day", "last weekday", "nearest" and "third Friday".
+accepts everything on this page except "or on any", which needs `DowOrDom`, as the
+table below says; `cron.StandardParser()` has no seconds, and none of "last day",
+"last weekday", "nearest" and "third Friday".
+
+These options of the parser inside change what a text can say about days and
+years:
+
+| Option | Effect |
+|---|---|
+| `DowOrDom` | A spec with a day of the month and a day of the week runs on the days that match either one. Without it, on the days that match both. "or on any" needs it |
+| `StepWildcard` | With `DowOrDom`, a field that starts with a star step, as `*/2` does, means both days again |
+| `Year`, `YearOptional` | The parser takes a year field. A text with a year needs one of them. `cron.FullParser()` has `YearOptional` |
+
+`human.New` tries a few specs to find out how its parser joins the day fields and
+where it takes a year. A text whose days the parser would run differently is an
+error, never a schedule on other days. The next section has the details.
 
 `WithSeconds`, `WithSecondOptional`, `WithMinEveryInterval` and
 `WithMaxSearchYears` replace the parser of a `Cron`, so behind `WithParser` they
@@ -102,7 +116,93 @@ spec runs at each of its minutes in each of its hours.
 | `last weekday of the month` | `0 0 LW * *` |
 | `on the weekday nearest the 15th` | `0 0 15W * *` |
 | `on the third Friday`, `on the last Friday` | `0 0 * * 5#3`, `0 0 * * 5#L` |
+| `on the 1st thru 5th of the month` | `0 0 1-5 * *` |
+| `on the 1st, 3rd, 5th, … 31st of the month` | `0 0 1-31/2 * *` |
+| `3 days before the last day of the month` | `0 0 L-3 * *` |
+| `on the 1st, the weekday nearest the 15th, and 3 days before the last day of the month` | `0 0 1,15W,L-3 * *` |
+| `on Friday thru Monday` | `0 0 * * 5-1` |
+| `on Monday and the third Friday` | `0 0 * * 1,5#3` |
+| `on the 13th of the month when it falls on Friday` | `0 0 13 * 5`, without `DowOrDom` |
+| `on the 13th of the month or on any Friday` | `0 0 13 * 5`, with `DowOrDom` |
 | `in June`, `in January thru March` | `0 0 * 6 *`, `0 0 * 1-3 *` |
+| `in year 2027`, `in years 2027 thru 2030` | `0 0 * * * 2027`, `0 0 * * * 2027-2030` |
+| `in years 2027, 2034, 2041, … 2097` | `0 0 * * * 2027-2097/7` |
+
+The rows with a year are for a parser with `Year` or `YearOptional`, which has a
+year field after the day of the week.
+
+A range of days takes "thru", "through" or "to". A range whose end comes before
+its start wraps around the end of the month or the week: "on the 25th thru 5th of
+the month" is `25-5`, "on Friday thru Monday" is `5-1`. Beside a month or a year,
+and after "every 2 months" or "every year", a range of days past the end of the
+month is an error: "on the 25th thru 5th in January" could be January 25 thru
+February 5 or the two ends of January. Write "on the 1st thru 5th and 25th thru
+31st in January" for the two ends. An ellipsis carries on a step, as it does
+for minutes: "on the 1st, 3rd, 5th, … 31st" is `1-31/2`, and its last day has to
+be on the step. A list can mix a day by number, "the last day", "the last
+weekday", "the weekday nearest the 15th" and "3 days before the last day", where
+the number is 1 to 30 and any other is `cron.ErrOutOfRange`. The number belongs to
+the days, not to a time or a year in front of it: "at noon, 3 days before the last
+day of the month" is `0 12 L-3 * *`.
+
+A range of months past the end of the year is read beside a year too, as the
+months of that year: "in November thru February in year 2027" is January,
+February, November and December 2027, `0 0 * 11-2 * 2027`.
+
+In a list of days of the week, a counted day, "the second Friday" or "the last
+Friday", can stand beside a named one: "on Monday and the third Friday". After
+"every", it needs "the": "every Monday and the second Friday" is read, "every
+Monday and second Friday" is an error, as "every second Friday" could mean every
+other week.
+
+A year is "in year 2027"; more than one are "in years" and a list, with ranges,
+"2027 and 2029", and an ellipsis for a step: "in years 2027, 2034, 2041, … 2097".
+"in 2027" is an error that suggests "year 2027".
+A year below 100 is `cron.ErrOutOfRange`, as with `YearOptional` a small number
+in the year place could be another field. A range that ends before it starts is
+`cron.ErrReversedRange`, and one with more than 100,000 years is
+`cron.ErrTooManyValues`, as in a cron spec. A text with a year, and a parser
+without `Year` or `YearOptional`, is `cron.ErrOptionRequired`.
+
+"monthly" takes days of the month and a counted day of the week: "monthly on the
+1st and 15th", "monthly on the last day", "monthly on the third Friday". "weekly"
+takes days of the week by name, weekdays or weekends: "weekly on Monday and
+Friday". Anything else is `human.ErrMisplacedWord`: "monthly on Monday" and a
+mixed list, "monthly on Monday and the third Friday", as both would run every
+Monday; a choice of days of both fields, "monthly on the 13th when it falls on
+Friday" and "monthly on the 1st or on any Monday"; and "weekly on the 1st".
+
+### Both day fields
+
+A cron spec with a day of the month and a day of the week, such as `0 0 13 * 5`,
+runs on the days that match both, or with `DowOrDom` on the days that match
+either. English says which: "when it falls on" is both, "or on any" is either:
+
+| Text | Cron spec | Runs |
+|---|---|---|
+| `on the 13th of the month when it falls on Friday` | `0 0 13 * 5` | Friday the 13th |
+| `on the 13th of the month or on any Friday` | `0 0 13 * 5` | The 13th, and every Friday |
+
+The same spec has another meaning with each parser, so the text has to say what
+the parser inside does. A text that says the other is an error, and never a
+schedule on other days:
+
+| Parser inside | "or on any" | "when it falls on" |
+|---|---|---|
+| Without `DowOrDom` | `cron.ErrOptionRequired`, naming `DowOrDom` | Read |
+| With `DowOrDom` | Read | `human.ErrNoCronForm`, except as below |
+| With `DowOrDom` and `StepWildcard` | Read | Read when a field has a star step, as below |
+
+With `StepWildcard`, a field that starts with a star step, as `*/2` does, means
+both days again. So a choice of both days can be written when the days of one
+field contain a star step from the field's first value: the 1st, 3rd, 5th, … 31st
+(`*/2`), the 1st and 31st (`*/30`), or Sunday alone (`*/7`). The reader writes
+that step first and the other days behind it: "on the 1st, 6th, and 31st of the
+month when it falls on Monday" is `0 0 */30,6 * 1`, and "on the 1st of the month
+when it falls on Sunday" is `0 0 1 * */7`. "on the 1st of the month when it falls
+on Monday" has no star step in either field, so it is `human.ErrNoCronForm`: no
+star step of the day of the month gives the 1st alone, as a step is at most 30.
+With `LenientSteps` too, a step can be longer, and that text is `0 0 */31 * 1`.
 
 ### Every N
 
@@ -186,8 +286,9 @@ effect, as the zone says it. A zone that has no area in the tz database, such as
 `Japan`, is not read from a description ("Japan time"); write "Tokyo time" or
 `TZ=Japan`.
 
-The time wording of `DescribeSpec` reads back: the seconds, minutes and hours a
-description names give a spec with the same runs.
+The wording of `DescribeSpec` for times, days, months and years reads back: a
+description gives a spec with the same runs as the spec it describes. The times
+come first, then the days and years.
 
 | Text | Cron spec |
 |---|---|
@@ -213,18 +314,18 @@ A range takes "thru", "through" or "to", and the comma in front of "and" can be
 left out. A range whose end comes before its start goes on past the end of the
 hour or the day: "at minutes 50 thru 10 past the hour" is `0-10,50-59 * * * *`,
 and "every minute from 5 pm thru 9:59 am" runs through the night when the text
-names no day or month. Beside a day or a month, a range of hours past midnight is
-an error: a cron spec runs the hours after midnight on the days it names, so
-"every minute from 5 pm thru 9:59 am on Monday" could be Monday night or the two
-ends of Monday. Write the two ranges: "every minute from midnight thru 9:59 am and
-5 pm thru 11:59 pm on Monday".
+names no day, month or year. Beside a day, a month or a year, a range of hours
+past midnight is an error: a cron spec runs the hours after midnight on the days
+it names, so "every minute from 5 pm thru 9:59 am on Monday" could be Monday night
+or the two ends of Monday. Write the two ranges: "every minute from midnight thru
+9:59 am and 5 pm thru 11:59 pm on Monday".
 
 A range of minutes past the end of the hour is an error in the same way, beside a
-choice of hours, days or months: "at minutes 50 thru 10 during the 9 am hour" could
-be 9:50 thru 10:10 or the two ends of the hour. Write "at minutes 0 thru 10 and 50
-thru 59 during the 9 am hour" for the two ends. So is a range of seconds past the
-end of the minute, beside a choice of minutes, hours, days or months: "at seconds 50
-thru 10 within minute 30".
+choice of hours, days, months or years: "at minutes 50 thru 10 during the 9 am
+hour" could be 9:50 thru 10:10 or the two ends of the hour. Write "at minutes 0
+thru 10 and 50 thru 59 during the 9 am hour" for the two ends. So is a range of
+seconds past the end of the minute, beside a choice of minutes, hours, days,
+months or years: "at seconds 50 thru 10 within minute 30".
 
 After "every hour" and in an hour step, a range from an hour to the same hour is
 that one hour: "at the top of every hour from 9 am thru 9 am" and "every 2 hours
@@ -256,8 +357,9 @@ A note in parentheses, such as "(every 7 minutes, starting over each hour)", has
 to match the list it is about: "at minutes 0, 15, 30, and 45 past the hour (every
 7 minutes)" is an error. The note can come right after the time, or after the
 clauses that follow it: "at minutes 0, 15, 30, and 45 past the hour UTC (every
-15 minutes)". Only a time like the ones in the table above takes a note: "at 9 am
-(every 7 minutes)" is an error.
+15 minutes)". Of the times, only one like those in the table above takes a note:
+"at 9 am (every 7 minutes)" is an error. Days and years take notes of their own,
+below.
 
 The ends of a range are the first and the last run in their hours: "every minute
 from 9 am thru 5:59 pm", "at the top of every hour from 9 am thru 5 pm". When
@@ -292,6 +394,50 @@ thru the 10 pm hour", needs minutes or seconds in front of it, which say when in
 each of its hours it runs: "at the top of every 2 hours starting with the
 midnight hour". "every 2 hours" alone is still `0 */2 * * *`.
 
+The days of a description are those in the table of days and months, read as
+there: "at 12 am on the 1st, 3rd, 5th, … 31st of the month when it falls on
+Monday (every 2 days, starting over each month); the 29th and 31st run only in
+months that have them" is `0 0 */2 * 1`, for a parser with `DowOrDom` and
+`StepWildcard`. How the parser joins the two day fields is in "Both day fields".
+
+A note after the days or the years has to match them, as one after the times
+does: "on the 1st, 3rd, 5th, … 31st of the month (every 2 days, starting over each
+month)" and "in years 2027, 2034, 2041, … 2097 (every 7 years)" are read, and "on
+the 1st and 15th of the month (every 2 days)" is `human.ErrNoteMismatch`.
+
+A description of days that some months lack ends with a clause about them: "on the
+31st of the month; the 31st runs only in months that have one", "the 29th and 31st
+run only in months that have them", and for a number of days before the last day,
+"30 days before the last day of the month; it runs only in months of 31 days" or
+"29 days before the last day of the month; it runs only in months of 30 days or
+more". The clause is read and checked, and does not change the schedule, which is
+that of the days in front of it. Text without the clause is read the same, and the
+clause can name some of the days. A clause that does not fit is
+`human.ErrNoteMismatch`: one about a day the schedule does not have, as in "on the
+30th of the month; the 31st runs only in months that have one", one about a day
+that every month has, as in "the 15th runs only in months that have one", or one
+with the wrong number of days in a month, as in "30 days before the last day of
+the month; it runs only in months of 30 days or more".
+
+Some descriptions do not read back yet:
+
+- the ones that name a fixed value for the hash key `H`: "at a fixed minute past
+  the hour; the hash key fixes the minute", "at 9 am on 3 or 4 days in every week,
+  2 days apart, starting from a fixed day; the hash key fixes the day";
+- the notes on an `@every` interval, such as "(written as 30s, rounded up to the
+  1m minimum)", and an interval with a part of a second, "every 500ms from when
+  scheduling started";
+- "only when triggered", for `@triggered`;
+- "never runs", for a spec that no date satisfies;
+- a description given field by field, for a combination that has no wording:
+  "minute H/15,H/20, hour *, day of month *, month *, day of week *".
+
+A marked text has the length limit of a spec, `cron.MaxSpecLength`, and a longer
+one is `cron.ErrSpecTooLong`. A description is longer than its spec, so one over
+1015 bytes does not read back. In practice that takes a long list of years that
+are not evenly apart. The spec itself can be short: `0 0 1 1 * 2000-3000/2,2001`
+stands for 502 years, and its description names most of them one by one.
+
 ## Errors
 
 `Parse` returns a `*cron.ParseErrors`, as the cron parser does. It has the first
@@ -308,13 +454,13 @@ mistake:
 | `human.ErrMissingWord` | The text ends too early, or the language code is missing after `@lang-` |
 | `human.ErrTimeInvalid` | A time such as "25:00", or "9", which could be one of two |
 | `human.ErrUneven` | An interval that doesn't come out even |
-| `human.ErrNoCronForm` | A schedule that no cron spec stands for |
-| `human.ErrNoteMismatch` | A note in parentheses that the list it is about doesn't follow, such as "(every 7 minutes)" after "at minutes 0, 15, 30, and 45" |
+| `human.ErrNoCronForm` | A schedule that no cron spec stands for, such as "when it falls on" under `DowOrDom` with no star step |
+| `human.ErrNoteMismatch` | A note in parentheses that the list it is about doesn't follow, such as "(every 7 minutes)" after "at minutes 0, 15, 30, and 45"; or a clause on short months that is about a day the schedule doesn't have or that every month has, or gives the wrong number of days in a month |
 | `human.ErrLanguageUnsupported` | A language mark other than `@lang-en`, such as `@lang-fr` |
 | `human.ErrNoStandardFields` | The parser inside lacks a field: English needs minute, hour, day of the month, month and day of the week |
 
-Kinds of package `cron` are used where they fit, such as `cron.ErrOutOfRange` and
-`cron.ErrTimeZoneUnknown`.
+Kinds of package `cron` are used where they fit, such as `cron.ErrOutOfRange`,
+`cron.ErrOptionRequired` and `cron.ErrTimeZoneUnknown`.
 
 A text without the mark gets the cron parser's error.
 
@@ -323,9 +469,9 @@ A text without the mark gets the cron parser's error.
 ```ebnf
 // "x" literal, [x] optional, a | b choice, x+ one or more.
 
-start:  "@lang-en" [prefix] clause+    // each kind of clause at most once
+start:  "@lang-en" [prefix] clause+    // each kind of clause at most once, but the short clause
 prefix: ("TZ=" | "CRON_TZ=") NAME
-clause: [","] (time | days | month | repeat | origin | zone | note)   // note: after a time other than "at" list{clock}
+clause: [","] (time | days | month | year | repeat | origin | zone | note | short)   // note: after a time other than "at" list{clock}, days or years; short: after days
 
 time:    "at" list{clock}
        | ["at" clock "and"] parts      // the clock: a run beside "every hour from …"
@@ -333,13 +479,24 @@ time:    "at" list{clock}
 clock:   "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm") | H ":" MM [":" SS]
 ampm:    "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm")
 days:    "daily" | "every" "day"
-       | ["on" | "every"] (list{DAY [thru DAY]} | "weekday" | "weekdays" | "weekend" | "weekends")
-       | ["on"] list{monthday} [ofmonth]
-       | ["on"] "the" "weekday" "nearest" "the" ORD [ofmonth]
-       | ["on"] ["the"] NTH DAY [ofmonth]
-monthday: ["the"] (ORD | "first" "day" | "last" "day" | "last" "weekday")
+       | ["on" | "every"] ("weekday" | "weekdays" | "weekend" | "weekends")
+       | ["on" | "every"] list{wday} [ofmonth]   // of the month: after a counted day only
+       | ["on"] list{mday} [ofmonth] [join]
+wday:    DAY [thru DAY] | ["the"] NTH DAY      // after "every" in a list, a counted day has "the"
+mday:    ["the"] (ORD [thru ORD] | "first" "day" | "last" "day" | "last" "weekday"
+                  | "weekday" "nearest" "the" ORD)
+       | INT ("day" | "days") "before" "the" "last" "day"    // INT: 1 to 30
+       | ORD ("," ORD)+ "," "…" ORD     // an ellipsis, "..." for "…"; or behind another item
+join:    "when" "it" "falls" "on" list{wday} [ofmonth]   // the days in both fields
+       | "or" "on" list{["any"] wday} [ofmonth]         // the days in either field; of the month: after a counted day only
 ofmonth: "of" ["the" | "every"] "month"
 month:   "in" list{MONTH [thru MONTH]}
+year:    "in" "year" INT | "in" "years" list{INT [thru INT]}
+       | "in" "years" INT ("," INT)+ "," "…" INT   // INT: 100 or more
+short:   ";" "the" ORD "runs" "only" "in" "months" "that" "have" "one"
+       | ";" "the" list{ORD} "run" "only" "in" "months" "that" "have" "them"   // two or more days
+       | ";" ("it" | INT ("day" | "days") "before" "the" "last" "day") "runs" "only" "in" "months"
+         "of" INT "days" ["or" "more"]      // behind the days; read and checked, not the schedule
 repeat:  "every" ([INT | "other"] unit | DURATION)    // a Go duration: 90m, 1h30m
        | "hourly" | "weekly" | "monthly" | "yearly"
 origin:  "starting" "over" "each" unit
@@ -378,7 +535,8 @@ span:     "from" list{crange} ["every" "day"] "," spanparts "past" "each" "hour"
 spanparts: secs within | "at" "minutes" values | "every" "second" ("for" minutes | within)   // not "every minute"
 values:   list{INT [thru INT]} | INT ("," INT)+ "," "…" INT     // "..." for "…"
 note:     "(" ival [(";" ival)+] ")"
-ival:     "every" [INT] ("second" | "minute" | "hour") ["," "starting" "over" "each" unit]   // or with an s
+ival:     "every" [INT] ("second" | "minute" | "hour" | "day") ["," "starting" "over" "each" unit]   // or with an s
+        | "every" [INT] "year"                 // or with an s
 
 ORD:   1st … 31st
 NTH:   "first" … "fifth" | "last"

@@ -139,7 +139,7 @@ import (
   form must match), `describeNoteGoldens` and `describeNoteGrammar` for the
   notes of `DescribeSpecNote`, and update the EBNF in `docs/DESCRIBE.md` to
   match. A golden whose description the package `human` doesn't read back yet,
-  such as one with a year or `H`, goes on `roundTripExempt` in
+  such as one with `H`, goes on `roundTripExempt` in
   `describe_roundtrip_test.go`, with the reason.
 
 ## Architecture overview
