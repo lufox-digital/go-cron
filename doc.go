@@ -202,11 +202,14 @@ Requires DowNth option to be enabled.
 Hash-L ( #L ) - Day of Week Field
 
 Used in the day-of-week field to specify the last occurrence of a weekday in a month.
-Requires DowLast option to be enabled.
+Requires DowLast option to be enabled. The '#' may be left out: dL is d#L, with
+the day numbered as everywhere in go-cron (0 or 7 is Sunday, 5 is Friday).
+L after a range or with a step, and a bare L, are errors.
 
 	FRI#L    - Last Friday of every month
 	SUN#L    - Last Sunday of every month
 	1#L      - Last Monday of every month
+	5L, FRIL - Last Friday of every month, as 5#L and FRI#L
 
 # L ( L ) - Day of Month Field
 

@@ -272,6 +272,16 @@ c.AddFunc("0 0 4 * * *", job)  // 4:00 AM - rarely affected by DST
 c.AddFunc("0 30 2 * * *", job) // 2:30 AM - often affected by DST
 ```
 
+To see which runs a spec loses, moves or repeats in the next 12 months, read the
+warnings of `AnalyzeSpec` (`Parser.AnalyzeSpec` with `WithSchedulerLocation`
+for a spec without a zone of its own):
+
+```go
+r := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow).
+    AnalyzeSpec("CRON_TZ=America/New_York 30 2 * * *")
+// r.Warnings, early in 2026: ["on 2026-03-08 the clock skips 2 am to 3 am in America/New_York: 2:30 am runs at 3:30 am"]
+```
+
 ### 2. Use UTC for Critical Jobs
 
 For jobs that must run exactly once at precise intervals:

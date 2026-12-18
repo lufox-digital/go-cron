@@ -7,8 +7,8 @@ see [MIGRATION.md](MIGRATION.md).
 
 Many specs parse in go-cron but run on other days, with no error. The most
 common case is day-of-week numbers: in Quartz, `6L` is the last Friday, while
-go-cron's `6#L` is the last Saturday. Other specs fail to parse and need a known
-rewrite (`FRIL` becomes `FRI#L`). Each section therefore starts with what runs
+go-cron's `6L` and `6#L` are the last Saturday. Other specs fail to parse and
+need a known rewrite (`/15` becomes `*/15`). Each section therefore starts with what runs
 differently without an error, then what fails to parse, then the scheduler's
 rules part by part, then a rewrite table.
 
@@ -78,8 +78,8 @@ rules part by part, then a rewrite table.
 go-cron itself: five fields by default (seconds with `Second` or
 `SecondOptional`, a year with `Year` or `YearOptional`); 0 or 7 = Sunday;
 both day fields must match unless `DowOrDom` is set; `L`, `#` and `W` with
-`Extended` (`d#L`, not `dL`); the zone from `WithLocation` or a `CRON_TZ=` /
-`TZ=` prefix, local time by default.
+`Extended` (the last Friday is `5#L` or `5L`); the zone from `WithLocation`
+or a `CRON_TZ=` / `TZ=` prefix, local time by default.
 
 ## Unix crontab
 
@@ -454,14 +454,20 @@ text dropped.
 |---|---|---|---|
 | `0 0 9 ? * 1` (1 = Sunday in Quartz) | Sundays | Mondays | `0 0 9 ? * 0`: subtract 1 from every day number, in ranges, lists, `#n` and `L` forms too; or use day names, which mean the same in both |
 | `0 0 9 ? * 6#3` | third Friday | third Saturday | `0 0 9 ? * 5#3` |
+| `0 0 9 ? * 6L` | last Friday | last Saturday | `0 0 9 ? * 5L` or `0 0 9 ? * FRIL` |
 | `0 0 9 15 * ? 2026/2` (year step) | 2026, 2028, … | 2026 only | write an end year: `2026-2198/2` |
 | `0 0 9 31W * ?` (Quartz.NET) | in a month without a 31st, the weekday nearest its last day | only months with a 31st (as Quartz in Java) | `0 0 9 LW * *` |
 | `0 0 9 ? * FRI/2` (Quartz.NET) | every second week, counted from where its search starts | Fridays and Sundays | no go-cron spec |
 
+**Warning:** Quartz numbers the days from 1 = Sunday, and go-cron reads `dL`
+with its own numbers, from 0 = Sunday, as it reads `d#L`. A Quartz `6L` (last
+Friday) parses in go-cron without an error and runs on the last Saturday.
+Subtract 1 from the day of every `dL` before you move it, or write the day by
+name (`FRIL`), which means the same in both.
+
 **Fails to parse in go-cron** (Quartz runs these)
 
-- `dL` / `DDDL` in the day of week (last Friday is `6L` or `FRIL`). Write
-  `5#L` or `FRI#L`. A bare `L` in the day of week (Saturday) becomes `SAT`.
+- A bare `L` in the day of week (Saturday). Write `SAT`.
 - Specs from which Quartz drops text without an error: `L` after a range
   (`MON-FRIL`, `2-6L`) is ignored, and `5L-3W` runs as `5L`. Write the
   schedule Quartz ran: `MON-FRI`, `1-5`, `4#L`.
@@ -508,9 +514,9 @@ text dropped.
 | `0 0 9 ? * 2-6` | `0 0 9 ? * 1-5` | Wed 2026-11-18 09:00: Monday to Friday |
 | `0 0 9 ? * 6#3` | `0 0 9 ? * 5#3` | Fri 2026-11-20 09:00: third Friday |
 | `0 0 9 ? * 6#3` | `0 0 9 ? * 6#3` unchanged | Sat 2026-11-21 09:00: third Saturday |
-| `0 0 9 ? * 6L` | `0 0 9 ? * 5#L` | Fri 2026-11-27 09:00: last Friday |
-| `0 0 9 ? * 6L` | `0 0 9 ? * 6L` unchanged | parse error |
-| `0 0 9 ? * FRIL` | `0 0 9 ? * FRI#L` | Fri 2026-11-27 09:00: last Friday |
+| `0 0 9 ? * 6L` | `0 0 9 ? * 5L` | Fri 2026-11-27 09:00: last Friday |
+| `0 0 9 ? * 6L` | `0 0 9 ? * 6L` unchanged | Sat 2026-11-28 09:00: last Saturday, one day late |
+| `0 0 9 ? * FRIL` | `0 0 9 ? * FRIL` | Fri 2026-11-27 09:00: last Friday |
 | `0 0 9 ? * L` | `0 0 9 * * SAT` | Sat 2026-11-21 09:00: Saturday |
 | `0 0 9 ? * MON-FRIL` | `0 0 9 ? * MON-FRI` | Wed 2026-11-18 09:00: Monday to Friday, as Quartz ran it |
 | `0 0 9 ? * 2-6L` | `0 0 9 ? * 1-5` | Wed 2026-11-18 09:00: Monday to Friday, as Quartz ran it |
@@ -541,8 +547,6 @@ same way.
 
 **Fails to parse in go-cron**
 
-- `dL` / `DDDL` in the day of week (`5L`, `FRIL`: last Friday). Write `5#L` or
-  `FRI#L`; the day numbers stay.
 - Upper-case shortcuts (`@DAILY`). Write `@daily`.
 - A step at or above the field's size (`0 */60 * * * *`) or larger than its
   range (`0 0-5/10 * * * *`); Spring runs the first value (minute 0). Write
@@ -556,7 +560,8 @@ same way.
 - Day of month and day of week: AND, as go-cron. `0 0 9 13 * FRI` is Friday the
   13th in both.
 - Special characters: `*` `,` `-` `/` `?` `L` `L-n` `W` `LW` `#` and names, as
-  go-cron with `Extended`, plus `dL` above. Spring rejects `L` after a range
+  go-cron with `Extended`, including `dL` / `DDDL` (`5L`, `FRIL`: last Friday).
+  Spring rejects `L` after a range
   (`MON-FRIL`), as go-cron does, and `#L`, which go-cron accepts.
 - `@` shortcuts: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`,
   `@midnight`, `@hourly` in any case, as go-cron with `Descriptor` in lower
@@ -567,8 +572,8 @@ same way.
 
 | Source spec | go-cron spec | What it runs |
 |---|---|---|
-| `0 0 9 * * 5L` | `0 0 9 ? * 5#L` | Fri 2026-11-27 09:00: last Friday |
-| `0 0 9 * * FRIL` | `0 0 9 ? * FRI#L` | Fri 2026-11-27 09:00: last Friday |
+| `0 0 9 * * 5L` | `0 0 9 * * 5L` | Fri 2026-11-27 09:00: last Friday |
+| `0 0 9 * * FRIL` | `0 0 9 * * FRIL` | Fri 2026-11-27 09:00: last Friday |
 | `0 0 9 * * 7` | `0 0 9 * * 7` | Sun 2026-11-22 09:00 |
 | `0 0 9 13 * FRI` | `0 0 9 13 * FRI` | Fri 2027-08-13 09:00: Friday the 13th |
 | `0 0 9 L-3 * *` | `0 0 9 L-3 * *` | Fri 2026-11-27 09:00: three days before the last day |
@@ -659,8 +664,6 @@ wraps reversed ranges as go-cron does.
 
 **Fails to parse in go-cron**
 
-- `dL` / `DDDL` in the day of week (`5L`, `FRIL`: last Friday). Write `5#L` or
-  `FRI#L`; the day numbers stay.
 - `L-3W` in the day of month. There is no go-cron spec.
 - `@every_minute` and `@every_second`. Write `* * * * *` and `* * * * * *`
   (`@every 1m` counts from the start, not on the minute).
@@ -676,7 +679,7 @@ wraps reversed ranges as go-cron does.
 - Day numbers: as go-cron (0 or 7 is Sunday).
 - Day of month and day of week: AND, as go-cron.
 - Special characters: `*` `,` `-` `/` `?` `L` `L-n` `W` `LW` `#` and names, as
-  go-cron with `Extended`, plus `dL` above.
+  go-cron with `Extended`, including `dL` / `DDDL` (`5L`, `FRIL`: last Friday).
 - `@` shortcuts: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`,
   `@midnight`, `@hourly` in any case, as go-cron with `Descriptor` in lower
   case.
@@ -686,8 +689,8 @@ wraps reversed ranges as go-cron does.
 
 | Source spec | go-cron spec | What it runs |
 |---|---|---|
-| `0 9 * * 5L` | `0 9 * * 5#L` | Fri 2026-11-27 09:00: last Friday |
-| `0 9 * * FRIL` | `0 9 * * FRI#L` | Fri 2026-11-27 09:00: last Friday |
+| `0 9 * * 5L` | `0 9 * * 5L` | Fri 2026-11-27 09:00: last Friday |
+| `0 9 * * FRIL` | `0 9 * * FRIL` | Fri 2026-11-27 09:00: last Friday |
 | `0 9 L-3W * *` | no go-cron spec | go-cron cannot combine an `L` offset with `W` |
 | `@every_minute` | `* * * * *` | Wed 2026-11-18 00:01: every minute |
 | `0 9 13 * 5` | `0 9 13 * 5` | Fri 2027-08-13 09:00: Friday the 13th |
@@ -708,6 +711,7 @@ share the cron syntax.
 |---|---|---|---|
 | `cron(0 9 ? * 1 *)` (1 = Sunday in AWS) | Sundays | Mondays | `0 9 ? * 0 *`: subtract 1 from every day number; or use day names, which mean the same in both |
 | `cron(0 9 ? * 6#3 *)` | third Friday | third Saturday | `0 9 ? * 5#3 *` |
+| `cron(0 9 ? * 6L *)` | last Friday | last Saturday | `0 9 ? * 5L *` or `0 9 ? * FRIL *` |
 | `cron(0 9 15 * ? 2026/2)` (year step) | not stated in the AWS docs | 2026 only | `2026-2198/2` for every second year |
 | `cron(0 9 * * ? *)` (a rule, or a schedule without a zone) | 09:00 UTC | 09:00 local time | `CRON_TZ=UTC 0 9 * * ? *` |
 | a Scheduler time in the spring-forward gap | skipped that day | runs in the hour after the gap | `DSTSkip` |
@@ -715,9 +719,13 @@ share the cron syntax.
 AWS states 1 = Sunday only by example: `6L` is the last Friday and `3#2` the
 second Tuesday.
 
+**Warning:** go-cron reads `dL` with its own day numbers, from 0 = Sunday. An
+AWS `6L` (last Friday) parses in go-cron without an error and runs on the last
+Saturday. Subtract 1 from the day of every `dL`, or write the day by name
+(`FRIL`).
+
 **Fails to parse in go-cron**
 
-- `dL` in the day of week (`6L`: last Friday). Write `5#L` or `FRI#L`.
 - A bare `L` in the day of week ("the last day of the week", Saturday). Write
   `SAT`.
 - `L` after a range (`MON-FRIL`) and `L-3W` are not in AWS's field table, and
@@ -748,7 +756,8 @@ second Tuesday.
 | `cron(0 9 ? * 1 *)` | `0 9 ? * 1 *` unchanged | Mon 2026-11-23 09:00: Monday, one day late |
 | `cron(0 9 ? * 6#3 *)` | `0 9 ? * 5#3 *` | Fri 2026-11-20 09:00: third Friday |
 | `cron(0 9 ? * 3#2 *)` | `0 9 ? * 2#2 *` | Tue 2026-12-08 09:00: second Tuesday |
-| `cron(15 10 ? * 6L 2026-2027)` | `15 10 ? * 5#L 2026-2027` | Fri 2026-11-27 10:15: last Friday |
+| `cron(15 10 ? * 6L 2026-2027)` | `15 10 ? * 5L 2026-2027` | Fri 2026-11-27 10:15: last Friday |
+| `cron(15 10 ? * 6L 2026-2027)` | `15 10 ? * 6L 2026-2027` unchanged | Sat 2026-11-28 10:15: last Saturday, one day late |
 | `cron(0 9 ? * L *)` | `0 9 ? * SAT *` | Sat 2026-11-21 09:00: every Saturday |
 | `cron(0 9 15 * ? 2026/2)` | `0 9 15 * ? 2026-2198/2` | Tue 2026-12-15 09:00, then 2028-01-15: every second year |
 | `cron(30 8 * * ? *)`, zone America/New_York | `CRON_TZ=America/New_York 30 8 * * ? *` | Wed 2026-11-18 13:30: 08:30 in New York |
@@ -945,7 +954,6 @@ Reference: [node-cron cron syntax](https://nodecron.com/cron-syntax.html),
 
 **Fails to parse in go-cron**
 
-- `dL` in the day of week (`5L`: last Friday). Write `5#L`.
 - Full day and month names (`Monday`, `January`). Write `MON`, `JAN`.
 - Upper-case shortcuts (`@DAILY`). Write `@daily`.
 - A step at or above the field's size (`*/60`) or larger than its range
@@ -962,7 +970,7 @@ Reference: [node-cron cron syntax](https://nodecron.com/cron-syntax.html),
   node-cron's migration page says specs carry over unchanged from the `cron`
   package below; they do not, because `cron` uses OR.
 - Special characters: `*` `,` `-` `/` `?` `L` `L-n` `W` `LW` `#` and names, as
-  go-cron with `Extended`, plus `dL` above.
+  go-cron with `Extended`, including `dL` (`5L`: last Friday).
 - `@` shortcuts: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`,
   `@midnight`, `@hourly`, as go-cron with `Descriptor` in lower case.
 - Time zones: the `timezone` option (IANA name), default the system zone.
@@ -971,8 +979,8 @@ Reference: [node-cron cron syntax](https://nodecron.com/cron-syntax.html),
 
 | Source spec | go-cron spec | What it runs |
 |---|---|---|
-| `0 0 18 * * 5L` | `0 0 18 * * 5#L` | Fri 2026-11-27 18:00: last Friday |
-| `0 0 0 * * 7L` | `0 0 0 * * 7#L` | Sun 2026-11-29 00:00: last Sunday |
+| `0 0 18 * * 5L` | `0 0 18 * * 5L` | Fri 2026-11-27 18:00: last Friday |
+| `0 0 0 * * 7L` | `0 0 0 * * 7L` | Sun 2026-11-29 00:00: last Sunday |
 | `0 9 13 * FRI` | `0 9 13 * FRI` | Fri 2027-08-13 09:00: Friday the 13th |
 | `0 9 * * Monday` | `0 9 * * MON` | Mon 2026-11-23 09:00 |
 | `@DAILY` | `@daily` | Thu 2026-11-19 00:00 |

@@ -44,7 +44,7 @@ func requireRunInfo(t *testing.T, got RunInfo, trigger TriggerKind, scheduled ti
 func TestRunInfo_ScheduledFire(t *testing.T) {
 	start := time.Date(2026, 1, 18, 10, 0, 0, 0, time.UTC)
 	clock := NewFakeClock(start)
-	c := New(WithClock(clock), WithParser(secondParser))
+	c := New(WithClock(clock), WithLocation(time.UTC), WithParser(secondParser))
 	defer c.Stop()
 
 	job, infos := runInfoRecorder()
@@ -66,7 +66,7 @@ func TestRunInfo_ScheduledFire(t *testing.T) {
 func TestRunInfo_RunImmediately(t *testing.T) {
 	start := time.Date(2026, 1, 18, 10, 17, 0, 0, time.UTC)
 	clock := NewFakeClock(start)
-	c := New(WithClock(clock), WithParser(secondParser))
+	c := New(WithClock(clock), WithLocation(time.UTC), WithParser(secondParser))
 	defer c.Stop()
 
 	job, infos := runInfoRecorder()
@@ -87,7 +87,7 @@ func TestRunInfo_RunImmediately(t *testing.T) {
 func TestRunInfo_RunImmediatelyRescheduledByTimeBackwards(t *testing.T) {
 	start := time.Date(2026, 1, 18, 10, 17, 0, 0, time.UTC)
 	clock := NewFakeClock(start)
-	c := New(WithClock(clock), WithParser(secondParser))
+	c := New(WithClock(clock), WithLocation(time.UTC), WithParser(secondParser))
 	defer c.Stop()
 
 	job, infos := runInfoRecorder()
@@ -149,7 +149,7 @@ func TestRunInfo_ManualWorkflowRootAndChild(t *testing.T) {
 func TestRunInfo_ScheduledWorkflowRoot(t *testing.T) {
 	start := time.Date(2026, 1, 18, 10, 0, 0, 0, time.UTC)
 	clock := NewFakeClock(start)
-	c := New(WithClock(clock), WithParser(secondParser))
+	c := New(WithClock(clock), WithLocation(time.UTC), WithParser(secondParser))
 	defer c.Stop()
 
 	rootJob, rootInfos := runInfoRecorder()
@@ -178,7 +178,7 @@ func TestRunInfo_CatchUp(t *testing.T) {
 		t.Run(policy.String(), func(t *testing.T) {
 			now := time.Date(2026, 1, 18, 10, 0, 0, 0, time.UTC)
 			clock := NewFakeClock(now)
-			c := New(WithClock(clock), WithParser(secondParser))
+			c := New(WithClock(clock), WithLocation(time.UTC), WithParser(secondParser))
 			defer c.Stop()
 
 			job, infos := runInfoRecorder()

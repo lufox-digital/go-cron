@@ -265,8 +265,17 @@ func dateRuns(sch Schedule) runDates {
 	if !t.IsZero() && !t.Before(end) {
 		end = time.Date(t.Year()+1, time.January, 1, 0, 0, 0, 0, loc)
 	}
-	for ; !t.IsZero() && t.Before(end); t = sch.Next(time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, 0, loc)) {
+	for !t.IsZero() && t.Before(end) {
 		r.doms[t.Day()], r.months[int(t.Month())], r.dows[int(t.Weekday())] = true, true, true
+		// From the day's last second, or from t where t is later: in a zone
+		// that falls back at midnight, such as America/Santiago, t can be in
+		// the repeated hour after the first 23:59:59, and the walk would
+		// return to t for ever.
+		from := time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, 0, loc)
+		if from.Before(t) {
+			from = t
+		}
+		t = sch.Next(from)
 	}
 	return r
 }

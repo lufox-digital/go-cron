@@ -1375,7 +1375,7 @@ func TestFakeClock_CronExpressionSchedule(t *testing.T) {
 	var fired bool
 	var mu sync.Mutex
 
-	cron := New(WithClock(fakeClock))
+	cron := New(WithClock(fakeClock), WithLocation(time.UTC))
 	cron.AddFunc("0 * * * *", func() { // Top of every hour
 		mu.Lock()
 		fired = true

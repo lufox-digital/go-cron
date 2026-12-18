@@ -1506,6 +1506,30 @@ func TestExtendedDowLast(t *testing.T) {
 				}
 			},
 		},
+		// dL is d#L without the '#' (#495), in go-cron's day numbers.
+		{name: "5L - last Friday", expr: "0 0 * * 5L", checkFn: wantLast(5)},
+		{name: "FRIL - last Friday", expr: "0 0 * * FRIL", checkFn: wantLast(5)},
+		{name: "fril - lowercase", expr: "0 0 * * fril", checkFn: wantLast(5)},
+		{name: "7L - last Sunday", expr: "0 0 * * 7L", checkFn: wantLast(0)},
+		{name: "0l - last Sunday", expr: "0 0 * * 0l", checkFn: wantLast(0)},
+		{name: "MON,FRIL - Monday and last Friday", expr: "0 0 * * MON,FRIL", checkFn: func(t *testing.T, s *SpecSchedule) {
+			wantLast(5)(t, s)
+			if s.Dow&(1<<1) == 0 {
+				t.Errorf("expected Monday in the bitmask, got %b", s.Dow)
+			}
+		}},
+		// L after a range or with a step, text after L and a bare L stay errors.
+		{name: "MON-FRIL", expr: "0 0 * * MON-FRIL", wantErr: true},
+		{name: "2-6L", expr: "0 0 * * 2-6L", wantErr: true},
+		{name: "5L/2", expr: "0 0 * * 5L/2", wantErr: true},
+		{name: "5L-3W", expr: "0 0 * * 5L-3W", wantErr: true},
+		{name: "5L#2", expr: "0 0 * * 5L#2", wantErr: true},
+		{name: "5LL", expr: "0 0 * * 5LL", wantErr: true},
+		{name: "L", expr: "0 0 * * L", wantErr: true},
+		{name: "L5", expr: "0 0 * * L5", wantErr: true},
+		{name: "xL", expr: "0 0 * * xL", wantErr: true},
+		{name: "FRIDAYL", expr: "0 0 * * FRIDAYL", wantErr: true},
+		{name: "9L", expr: "0 0 * * 9L", wantErr: true},
 	}
 
 	for _, tc := range tests {
@@ -1525,6 +1549,20 @@ func TestExtendedDowLast(t *testing.T) {
 				tc.checkFn(t, spec)
 			}
 		})
+	}
+}
+
+// wantLast returns a check that the spec has one constraint, the last
+// weekday.
+func wantLast(weekday int) func(*testing.T, *SpecSchedule) {
+	return func(t *testing.T, s *SpecSchedule) {
+		t.Helper()
+		if len(s.DowConstraints) != 1 {
+			t.Fatalf("expected 1 constraint, got %d", len(s.DowConstraints))
+		}
+		if c := s.DowConstraints[0]; c.Weekday != weekday || c.N != -1 {
+			t.Errorf("expected weekday=%d n=-1, got weekday=%d n=%d", weekday, c.Weekday, c.N)
+		}
 	}
 }
 
