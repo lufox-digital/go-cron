@@ -432,6 +432,11 @@ Some descriptions do not read back yet:
 - a description given field by field, for a combination that has no wording:
   "minute H/15,H/20, hour *, day of month *, month *, day of week *".
 
+A marked text has the length limit of a spec, `cron.MaxSpecLength`, and a longer
+one is `cron.ErrSpecTooLong`. A description is longer than its spec, so one over
+1015 bytes does not read back. In practice that takes a long list of years in a
+spec near the limit, such as 180 years that are not evenly apart.
+
 ## Errors
 
 `Parse` returns a `*cron.ParseErrors`, as the cron parser does. It has the first
