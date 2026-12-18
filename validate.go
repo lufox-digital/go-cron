@@ -62,7 +62,8 @@ type SpecAnalysis struct {
 	// day of month and day of week both restricted (AND logic), a spec that
 	// never runs, one with no run ahead, an hour range that wraps past
 	// midnight on a restricted day, and runs that a daylight-saving change
-	// this year moves, drops, merges or repeats. See docs/API_REFERENCE.md.
+	// in the next 12 months moves, drops, merges or repeats. See
+	// docs/API_REFERENCE.md.
 	Warnings []string
 }
 

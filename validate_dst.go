@@ -11,8 +11,9 @@ import (
 )
 
 // checkDSTWarnings warns about the runs that a daylight-saving change moves,
-// drops, merges or repeats, on the change days of the current calendar year
-// in the spec's zone, the year the zone clauses of its description are for.
+// drops, merges or repeats, on the change days in the spec's zone in the 12
+// months from now (describeNow), so that a warning names the next change a
+// run meets, also in December or for a spec limited to next year.
 // A spec without a zone is read in sched, the zone given with
 // WithSchedulerLocation; without either there is no warning, nor for a
 // schedule other than a SpecSchedule, such as an interval. The warnings come
@@ -30,7 +31,8 @@ func (r *SpecAnalysis) checkDSTWarnings(sched *time.Location) {
 	if loc == nil {
 		return
 	}
-	for _, shift := range zoneYearOf(loc, describeNow().In(loc).Year()).shifts {
+	now := describeNow().In(loc)
+	for _, shift := range zoneYearOver(loc, now.Year(), now, now.AddDate(1, 0, 0)).shifts {
 		var w string
 		if gap := gapLength(shift.at, loc); gap > 0 {
 			w = gapWarning(s, shift.at, loc, gap)

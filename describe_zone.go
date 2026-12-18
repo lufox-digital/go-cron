@@ -11,7 +11,8 @@ import (
 )
 
 // describeNow gives the instant whose year the zone clauses are computed
-// for. Tests replace it.
+// for, and from which AnalyzeSpec's daylight-saving warnings look 12 months
+// ahead. Tests replace it.
 var describeNow = time.Now
 
 // zoneShift is a change of a zone's offset from UTC: the instant and the

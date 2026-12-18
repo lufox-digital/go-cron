@@ -3194,8 +3194,9 @@ into the next day exactly: one hour item without `H`, a day of the week
 without `H`, `L` or `#`, and every day of the month, every month and every
 year. A spec that never runs or has no run left gets only that warning.
 
-The daylight-saving warnings cover the clock changes of the current calendar
-year in the spec's zone, the year the zone clauses of `Description` are for.
+The daylight-saving warnings cover the clock changes in the spec's zone in the
+12 months from the time of the call, so in December they name the changes of
+the next year.
 They come from the code that runs the schedule: `Next` for a gap, and the
 scheduler's fall-back rule (ADR-027) for a repeated stretch. A spec without a
 zone is read in the zone given with `WithSchedulerLocation`; without it there
