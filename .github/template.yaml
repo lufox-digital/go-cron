@@ -13,3 +13,6 @@ intentional-drift:
     context-cancel propagation, middleware order under real scheduling). The
     go-lib template does not enable this flag by default; drift is intentional
     until the template exposes integration testing as a standard library facility.
+    It also adds the host-zones job, which runs the short tests under
+    TZ=Asia/Kolkata and TZ=Pacific/Auckland so that a test that depends on the
+    host's time zone fails in CI (#512).

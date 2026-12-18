@@ -48,9 +48,11 @@ func TestConstantDelayNext(t *testing.T) {
 		{"Mon Jul 9 14:45:00.005 2012", 15*time.Minute + 50*time.Nanosecond, "Mon Jul 9 15:00 2012"},
 	}
 
+	// In UTC, because a delay is elapsed time: a clock change of the host's zone
+	// between the two times would shift the expected wall clock.
 	for _, c := range tests {
-		actual := Every(c.delay).Next(getTime(c.time))
-		expected := getTime(c.expected)
+		actual := Every(c.delay).Next(getTimeIn(c.time, time.UTC))
+		expected := getTimeIn(c.expected, time.UTC)
 		if actual != expected {
 			t.Errorf("%s, \"%s\": (expected) %v != %v (actual)", c.time, c.delay, expected, actual)
 		}
@@ -425,8 +427,8 @@ func TestConstantDelayPrev(t *testing.T) {
 	}
 
 	for _, c := range tests {
-		actual := Every(c.delay).Prev(getTime(c.time))
-		expected := getTime(c.expected)
+		actual := Every(c.delay).Prev(getTimeIn(c.time, time.UTC))
+		expected := getTimeIn(c.expected, time.UTC)
 		if actual != expected {
 			t.Errorf("%s, \"%s\": (expected) %v != %v (actual)", c.time, c.delay, expected, actual)
 		}
