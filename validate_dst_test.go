@@ -53,6 +53,17 @@ func TestAnalyzeSpecDSTWarnings(t *testing.T) {
 		{std | Second, "CRON_TZ=America/New_York 59 59 1 * * *", nil, 0, []string{
 			"on 2026-11-01 the clock repeats 1 am to 2 am in America/New_York: 1:59:59 am runs once, in the first copy",
 		}},
+		// Every second of the repeated hour runs in both copies: the walk
+		// takes all 7200 runs.
+		{std | Second, "CRON_TZ=America/New_York * * 1,2 * * *", nil, 0, []string{
+			"on 2026-03-08 the clock skips 2 am to 3 am in America/New_York: 2 am, 2:00:01 am, 2:00:02 am, and 3597 more run once, at 3 am",
+			"on 2026-11-01 the clock repeats 1 am to 2 am in America/New_York: 1 am, 1:00:01 am, 1:00:02 am, and 3597 more run in both copies",
+		}},
+		// Both change days of 2026 are Sundays.
+		{std, "CRON_TZ=America/New_York 30 2 * * MON", nil, 0, nil},
+		{std, "CRON_TZ=America/New_York 30 2 * * SUN", nil, 0, []string{
+			"on 2026-03-08 the clock skips 2 am to 3 am in America/New_York: 2:30 am runs at 3:30 am",
+		}},
 		{std, "CRON_TZ=Australia/Lord_Howe 15 2 * * *", nil, 0, []string{
 			"on 2026-10-04 the clock skips 2 am to 2:30 am in Australia/Lord_Howe: 2:15 am runs at 2:45 am",
 		}},
@@ -114,5 +125,16 @@ func TestAnalyzeSpecDSTWarnings(t *testing.T) {
 		if !slices.Equal(r.Warnings, tt.want) {
 			t.Errorf("%q (scheduler zone %v, year %d):\n got %q\nwant %q", tt.spec, tt.sched, tt.year, r.Warnings, tt.want)
 		}
+	}
+
+	// The package functions analyze with Parser.AnalyzeSpec too.
+	setDescribeYear(2026)
+	want := []string{"on 2026-03-08 the clock skips 2 am to 3 am in America/New_York: 2:30 am runs at 3:30 am"}
+	if got := AnalyzeSpec("CRON_TZ=America/New_York 30 2 * * *").Warnings; !slices.Equal(got, want) {
+		t.Errorf("AnalyzeSpec: got %q, want %q", got, want)
+	}
+	want = []string{"on 2026-03-08 the clock skips 2 am to 3 am in America/New_York: 2:54 am runs at 3:54 am"}
+	if got := AnalyzeSpecWithHash("CRON_TZ=America/New_York H 2 * * *", std|Hash, "job-a").Warnings; !slices.Equal(got, want) {
+		t.Errorf("AnalyzeSpecWithHash: got %q, want %q", got, want)
 	}
 }
