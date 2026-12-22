@@ -9,98 +9,170 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
 
 ## [Unreleased]
 
+### Planned for v2
+- Context-aware Job interface with graceful shutdown support
+
+## [0.20.0] - 2026-12-22
+
+Feature release. Specs can be described in English and read from English, and
+a parse error names every mistake in a spec. The minimum Go version stays at
+1.26, and no exported identifier is removed or changes its signature. Six
+changes can affect existing code:
+
+- A range that starts with `*` or `?`, such as `*-5`, and a field of commas
+  only are parse errors ([PR#477]).
+- The text of every parse error is different ([PR#525]).
+- `AnalyzeSpec("").Error` is no longer `ErrEmptySpec` itself; use
+  `errors.Is` ([PR#525]).
+- `UpsertJob` and `DrainAndUpsertJob` apply the job options of a call that
+  updates an existing entry ([PR#491]).
+- A workflow result can be the new `ResultCanceled`, and `Stop` completes the
+  workflows that are still active ([PR#511]).
+- While a circuit breaker is half-open, one job runs and the others are skipped
+  ([PR#509]).
+
 ### Added
 - `DescribeSpec` and `Parser.DescribeSpec` return an English description of a
-  spec, such as "at 2:05 am, 2:20 am, 2:35 am, and 2:50 am every day". Parse
-  options go through `WithParseOptions`. Wording, grammar and method:
-  `docs/DESCRIBE.md` (#205)
-- `DescribeSpec` describes the day of month, day of week, month and year
-  fields: "at 12 am on the 13th of the month when it falls on Friday",
-  "at 9 am on the 1st of the month in January thru March" (#205)
-- `DescribeSpec` describes `L`, `W`, `#`, `H`, descriptors and `@every`
-  intervals: "at a fixed minute past the hour; the hash key fixes the minute",
-  "every 1h30m from when scheduling started" (#205)
-- `DescribeSpecNote` and `Parser.DescribeSpecNote` spell out the values the
-  hash key picks; `SpecAnalysis.Description` and `SpecAnalysis.DescriptionNote`
-  carry the description and the note (#205)
+  spec, such as "at 2:05 am, 2:20 am, 2:35 am, and 2:50 am every day" or "at 12
+  am on the 13th of the month when it falls on Friday". They cover every field,
+  `L`, `W`, `#`, `H`, descriptors and `@every` intervals. Parse options go
+  through `WithParseOptions`. Wording, grammar and method: `docs/DESCRIBE.md`.
+  Contributed by [@norman-abramovitz] ([PR#478], [PR#479], [PR#480])
 - `DescribeSpec` names a zone written with `TZ=` or `CRON_TZ=` and its shift
-  from UTC: "at 9 am every day Kolkata time, 5 hours 30 minutes ahead of UTC"
-  (#205)
-- `WithSchedulerLocation` names the scheduler's zone, so `DescribeSpec` also
-  gives a written zone's shift from it: "…, and 3 hours ahead of Los Angeles
-  time"; `DescribeSpecNote` names the windows in which the zone is off that
-  shift. Without it the description gives the shift from UTC only (#205)
-- `Parser.AnalyzeSpec` analyzes a spec with the parser's own settings and
-  takes `WithSchedulerLocation` (#205)
+  from UTC: "at 9 am every day Kolkata time, 5 hours 30 minutes ahead of UTC".
+  With `WithSchedulerLocation` it also gives the shift from the scheduler's
+  zone. Contributed by [@norman-abramovitz] ([PR#489], [PR#492])
+- `DescribeSpecNote` and `Parser.DescribeSpecNote` spell out the values the
+  hash key picks and the windows in which a written zone is off the shift that
+  the description gives. `SpecAnalysis.Description` and
+  `SpecAnalysis.DescriptionNote` carry the description and the note.
+  Contributed by [@norman-abramovitz] ([PR#480], [PR#492])
+- `Parser.AnalyzeSpec` analyzes a spec with the parser's own settings and takes
+  `WithSchedulerLocation`. Contributed by [@norman-abramovitz] ([PR#492])
 - `AnalyzeSpec` warns when a spec never runs (`0 0 30 2 *`), when it has no
   run left or its next run lies after the years `Next` searches, and when an
   hour range wraps past midnight on a day that is not every day, where it
-  names two schedules for the night into the next day when they are exact
-  (#205)
+  names two schedules for the night into the next day when they are exact.
+  Contributed by [@norman-abramovitz] ([PR#508])
+- `AnalyzeSpec` warns about each daylight-saving change of the next 12 months
+  that moves, merges, drops or repeats a run of the spec: "on 2027-03-14 the
+  clock skips 2 am to 3 am in America/New_York: 2:30 am runs at 3:30 am". A
+  spec without a written zone gets the warning only from `Parser.AnalyzeSpec`
+  with `WithSchedulerLocation`. Proposed by
+  [@norman-abramovitz] ([PR#537])
 - The error from `Parse` lists every error the parser can find in a spec, as
   `*ParseErrors`: the kind of each mistake, its field, the wrong text and where
   it is in the spec, and the valid values. `errors.Is` finds each kind, such as
-  `ErrOutOfRange` (#298)
-- `ParseErrors.Detail` returns the spec with every error marked below it, and
-  `ParseError.Message` one error's text without the spec (#298)
+  `ErrOutOfRange`. Contributed by [@norman-abramovitz] ([PR#525], [PR#530])
+- `ParseErrors.Detail` returns the spec with its errors marked below it, at
+  most 20 of them, and `ParseError.Message` one error's text without the spec.
+  Contributed by [@norman-abramovitz] ([PR#528])
 - A parse error suggests a correction for a misspelled descriptor, an interval
   in words, and a month or weekday written out: `unknown descriptor "@dayly",
-  did you mean "@daily"?`. `ParseError.Suggestion` has it on its own (#298)
+  did you mean "@daily"?`. `ParseError.Suggestion` has it on its own.
+  Contributed by [@norman-abramovitz] ([PR#528])
 - The package `human` reads schedules in English beside cron specs:
   `cron.New(cron.WithParser(human.New(cron.FullParser())))` accepts "@lang-en
   weekdays at 6pm" and "@lang-en every 5 minutes"; a text without a `@lang-` mark
   is read as a cron spec. The mark takes a language code: a code other than `en`
   is the error `human.ErrLanguageUnsupported`. What it reads: `docs/HUMAN.md`;
-  ADR-029 records the decision (#299)
-- `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
-  a job's name as the hash key for `H` (#299)
+  ADR-029 records the decision. Contributed by [@norman-abramovitz] ([PR#529])
 - The package `human` reads back the time wording of `DescribeSpec`: minutes and
   seconds, "at minutes 0, 7, 14, … 56 past the hour"; hours by name, "every
   minute during the 9 am hour"; hour ranges, "every minute from 9 am thru 5:59
   pm"; and hour steps, "every 2 hours starting at 12:30 am". A note such as
   "(every 7 minutes)" has to match the list it is about, or is the error
-  `human.ErrNoteMismatch`. What it reads: `docs/HUMAN.md` (#299)
+  `human.ErrNoteMismatch`. It does not read all of the day and year wording
+  yet. Contributed by [@norman-abramovitz] ([PR#533])
+- `NamedParser`, an optional interface with which a custom `ScheduleParser` gets
+  a job's name as the hash key for `H`. Contributed by [@norman-abramovitz]
+  ([PR#532])
+- With `DowLast`, which `Extended` and `FullParser()` include, a weekday
+  followed by `L` is the last such weekday of the month, as `#L` is: `5L` and
+  `FRIL` are the last Friday. Quartz and AWS count the days from Sunday as 1, so
+  their `6L` is `5L` here. Proposed by [@norman-abramovitz] ([PR#536])
+- `ResultCanceled`, the workflow result of a job that was started and whose
+  outcome the scheduler had not received when it stopped ([PR#511])
 
 ### Changed
-- **Behavior change:** a `ParseError` of a kind from another package prints its
-  `Err`, where it printed the kind; without an `Err`, it still prints the kind
-  (#299)
+- **Behavior change:** a range that starts with `*` or `?` (`0 *-5 * * *`) and a
+  field of commas only (`* , * * *`) are parse errors, also with
+  `RobfigCompat`. Before, the range parsed as the plain wildcard, and the field
+  of commas never matched. `*`, `?`, `*/2` and lists with empty items such as
+  `1,,5` parse as before. Reported by [@norman-abramovitz] ([PR#477])
 - **Behavior change:** the text of every parse error is different. It is one
   line with the spec, the field and what would be valid: `"60 * * * *": minute:
   60 is out of range, valid values are 0 through 59`. Code that looks for the
   old text should use `errors.Is` with a kind; the old text is still in the
   `Err` of each `ParseError`. An error no longer asks for a parse option that
   would not accept the text: `JUL` in the day of month is "not a number", where
-  the old text asked for `DomL` (#298)
+  the old text of the default parser asked for `DomL` or `DomW`. In the error
+  from `ParseUnion`, the spec now follows the colon: `cron: union spec 1: "60 * *
+  * *": minute: …`. Contributed by [@norman-abramovitz] ([PR#525], [PR#528])
 - **Behavior change:** `AnalyzeSpec("").Error` is no longer `ErrEmptySpec`
   itself. `errors.Is(err, ErrEmptySpec)` matches it, and now matches the error
-  from `Parse("")` too (#298)
+  from `Parse("")` too. Contributed by [@norman-abramovitz] ([PR#525])
+- **Behavior change:** `UpsertJob` and `DrainAndUpsertJob` apply the job options
+  of the call when the entry already exists. Before, an update dropped them. A
+  field whose option is not passed keeps its value. A call that passes
+  `WithRunImmediately` on every reload now runs the job on every reload, and one
+  that passes `WithPaused` pauses an entry again that was resumed in between
+  ([PR#491])
 - A spec that is rejected takes longer to parse than before, because the
   parser reads all of it to report every error. A spec with a few errors takes
-  a microsecond or two. The worst case, a spec of the maximum length (1,024
-  bytes) with an error in each of its 500 or so items, takes about 0.2 ms and
-  320 KB of short-lived memory; `BenchmarkParseRejected` measures both. Valid
-  specs are not affected (#298)
-- The error from `ParseUnion` quotes the spec once, not twice (#298)
-- Describing a spec with a written zone loads the zone once, not three times,
-  and `AnalyzeSpec` loads it twice, not five times: both take about 60% less
-  time for such a spec
+  a microsecond or two. The worst case measured, a spec of the maximum length
+  (1,024 bytes) made of `-,` items, takes about 0.5 ms and 600 KB of
+  short-lived memory ([PR#525])
+- `AnalyzeSpec` takes longer, because it also describes the spec and checks the
+  new warnings: about 5 µs instead of 1.5 µs for `30 2 * * *`. A spec that runs
+  every second in a zone with daylight-saving changes takes a few
+  milliseconds, and one whose every run `DSTSkip` drops takes about 40 ms, or
+  60 ms with a very wide year range ([PR#492], [PR#508], [PR#537])
+- The scheduler allocates less per wake and per run: it no longer copies the
+  entries on each wake, builds no "wake" and "run" log arguments for a
+  `PrintfLogger` or the default logger, and makes the channel for
+  `WaitForJob` only when something waits ([PR#497], [PR#498], [PR#499])
+- The repository moved to [lufox-digital/go-cron]. The module path stays
+  `github.com/netresearch/go-cron`. Releases from this one on are signed by the
+  workflow of the new organisation; `SECURITY.md` has the commands to verify
+  them ([PR#517])
 
 ### Deprecated
 - `ErrEmptySpec`: use `errors.Is(err, ErrSpecEmpty)`, which matches the same
-  errors. `ErrEmptySpec` still matches them (#298)
+  errors. `ErrEmptySpec` still matches them. Contributed by
+  [@norman-abramovitz] ([PR#530])
 
 ### Fixed
+- A `Cron` that is started again after `Stop` gives its jobs a live context.
+  Before, every `JobWithContext` got a canceled context after a restart. The
+  context that `Stop` returns no longer waits for jobs of a later run
+  ([PR#510])
+- A half-open circuit breaker lets one job through as the recovery probe.
+  Before, jobs that started at the same time all ran. The result of a job that
+  started before the circuit opened no longer closes or reopens it ([PR#509])
+- A workflow execution completes when a pending step can no longer be reached,
+  for example because its edge or its entry was removed during the run. Before,
+  it stayed active. `Stop` completes the active executions: finished jobs keep
+  their result, running ones get `ResultCanceled` and the rest
+  `ResultSkipped`, and `OnWorkflowComplete` is called for them ([PR#511])
 - `AnalyzeSpec` splits the year off `Fields` as the parser does. With `Year`,
   `0 9 * * 1 *` reported the `*` year as the day of the week and the `9` as
-  the minute; a year counted only when it held a number of 100 or more
+  the minute; a year counted only when it held a number of 100 or more.
+  Contributed by [@norman-abramovitz] ([PR#492])
 - `AnalyzeSpec` names `Fields` by the parser's fields. With `Second` and
   `DowOptional`, `30 0 9 15 6` reported `30` as the minute and `15` as the
   month; a parser without the time fields (`Dom | Month | Dow`) left
-  `Fields` empty
+  `Fields` empty. Contributed by [@norman-abramovitz] ([PR#492])
 
-### Planned for v2
-- Context-aware Job interface with graceful shutdown support
+### Documentation
+- `docs/CRON_SPEC_MIGRATION.md`, a guide for moving cron specs from other
+  schedulers to go-cron. Contributed by [@norman-abramovitz] ([PR#496])
+- `docs/DST_HANDLING.md` says where time zone data comes from and when a running
+  entry picks up new data. Contributed by [@norman-abramovitz] ([PR#494])
+- The documentation says everywhere that a run in a spring-forward gap is
+  shifted, not skipped ([PR#482]), when a `WithRunImmediately` job first runs
+  ([PR#486]), and how `GOMAXPROCS` and profile-guided optimization apply
+  ([PR#501])
 
 ## [0.19.0] - 2026-11-02
 
@@ -974,7 +1046,37 @@ This fork includes all features from robfig/cron v3 plus:
    _, err := cron.ParseStandard("*/60 * * * *") // Error: step (60) must be less than range size (60)
    ```
 
-[Unreleased]: https://github.com/netresearch/go-cron/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/lufox-digital/go-cron/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/lufox-digital/go-cron/compare/v0.19.0...v0.20.0
+[PR#477]: https://github.com/lufox-digital/go-cron/pull/477
+[PR#478]: https://github.com/lufox-digital/go-cron/pull/478
+[PR#479]: https://github.com/lufox-digital/go-cron/pull/479
+[PR#480]: https://github.com/lufox-digital/go-cron/pull/480
+[PR#482]: https://github.com/lufox-digital/go-cron/pull/482
+[PR#486]: https://github.com/lufox-digital/go-cron/pull/486
+[PR#489]: https://github.com/lufox-digital/go-cron/pull/489
+[PR#491]: https://github.com/lufox-digital/go-cron/pull/491
+[PR#492]: https://github.com/lufox-digital/go-cron/pull/492
+[PR#494]: https://github.com/lufox-digital/go-cron/pull/494
+[PR#496]: https://github.com/lufox-digital/go-cron/pull/496
+[PR#497]: https://github.com/lufox-digital/go-cron/pull/497
+[PR#498]: https://github.com/lufox-digital/go-cron/pull/498
+[PR#499]: https://github.com/lufox-digital/go-cron/pull/499
+[PR#501]: https://github.com/lufox-digital/go-cron/pull/501
+[PR#508]: https://github.com/lufox-digital/go-cron/pull/508
+[PR#509]: https://github.com/lufox-digital/go-cron/pull/509
+[PR#510]: https://github.com/lufox-digital/go-cron/pull/510
+[PR#511]: https://github.com/lufox-digital/go-cron/pull/511
+[PR#517]: https://github.com/lufox-digital/go-cron/pull/517
+[PR#525]: https://github.com/lufox-digital/go-cron/pull/525
+[PR#528]: https://github.com/lufox-digital/go-cron/pull/528
+[PR#529]: https://github.com/lufox-digital/go-cron/pull/529
+[PR#530]: https://github.com/lufox-digital/go-cron/pull/530
+[PR#532]: https://github.com/lufox-digital/go-cron/pull/532
+[PR#533]: https://github.com/lufox-digital/go-cron/pull/533
+[PR#536]: https://github.com/lufox-digital/go-cron/pull/536
+[PR#537]: https://github.com/lufox-digital/go-cron/pull/537
+[lufox-digital/go-cron]: https://github.com/lufox-digital/go-cron
 [0.19.0]: https://github.com/netresearch/go-cron/compare/v0.18.0...v0.19.0
 [PR#448]: https://github.com/netresearch/go-cron/pull/448
 [PR#449]: https://github.com/netresearch/go-cron/pull/449
