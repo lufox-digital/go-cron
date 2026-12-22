@@ -65,15 +65,22 @@ This project employs several security practices:
 
 ## Verifying a Release
 
-Every release ships an SBOM in CycloneDX and SPDX form, a `checksums.txt` over
-them, a Sigstore bundle signing that file, and GitHub build provenance.
+Every release from v0.15.0 on ships an SBOM in CycloneDX and SPDX form, a
+`checksums.txt` over them, a Sigstore bundle signing that file, and GitHub build
+provenance.
 
 The signature covers `checksums.txt`, and `checksums.txt` covers the SBOMs, so
 verifying the signature and then the checksums establishes the whole set. There
 is no separate signature per SBOM — the chain is what carries the trust.
 
+The signing identity is the **reusable** workflow, not this repository: keyless
+signing inside a called workflow carries that workflow's `job_workflow_ref`.
+Verifying against `lufox-digital/go-cron` will not match.
+
+### v0.20.0 and later
+
 ```bash
-gh release download v0.15.1 --repo lufox-digital/go-cron
+gh release download v0.20.0 --repo lufox-digital/go-cron
 
 # 1. The checksum file is the one signed artifact.
 cosign verify-blob \
@@ -86,10 +93,6 @@ cosign verify-blob \
 sha256sum -c checksums.txt
 ```
 
-The signing identity is the **reusable** workflow, not this repository: keyless
-signing inside a called workflow carries that workflow's `job_workflow_ref`.
-Verifying against `netresearch/go-cron` will not match.
-
 Build provenance is available independently of the signature:
 
 ```bash
@@ -98,7 +101,34 @@ gh attestation verify checksums.txt \
   --signer-workflow lufox-digital/.github/.github/workflows/golib-create-release.yml
 ```
 
-Releases published before the organisation rename (2026-12-04) are signed with the old identity `https://github.com/netresearch/…`. Do not widen the identity patterns above to the old name: `netresearch` is now another organisation. Verify such a release with `gh attestation verify <file> --owner netresearch --format json` and check that `.[].verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier` is `151247`, the immutable ID of our organisation (path derived from the sigstore-go source, not yet tried on a real release).
+### v0.15.0 to v0.19.0
+
+These releases were signed while the organisation was named `netresearch`, and
+their certificates keep that name. The name now belongs to another
+organisation, so check the organisation's ID too: it does not change with a
+rename, and ours is `151247`.
+
+```bash
+gh release download v0.19.0 --repo lufox-digital/go-cron
+
+# 1. The checksum file is the one signed artifact.
+cosign verify-blob \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp "^https://github\.com/netresearch/\.github/\.github/workflows/golib-create-release\.yml@" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  checksums.txt
+
+# 2. The ID of the organisation that signed it: the second line must end in 151247.
+jq -r .verificationMaterial.certificate.rawBytes checksums.txt.sigstore.json |
+  base64 -d | openssl x509 -inform der -noout -text |
+  grep -A1 -F 1.3.6.1.4.1.57264.1.17:
+
+# 3. It vouches for the SBOMs.
+sha256sum -c checksums.txt
+```
+
+`gh attestation verify` does not work for these releases: GitHub lists their
+attestations under `lufox-digital`, and the certificates name `netresearch`.
 
 ## Security Considerations for Users
 
