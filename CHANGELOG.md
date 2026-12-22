@@ -15,9 +15,10 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
 ## [0.20.0] - 2026-12-22
 
 Feature release. Specs can be described in English and read from English, and
-a parse error names every mistake in a spec. The minimum Go version stays at
-1.26, and no exported identifier is removed or changes its signature. Six
-changes can affect existing code:
+the error of a rejected spec lists every mistake that the parser finds; its
+one-line text names the first and counts the others. The minimum Go version
+stays at 1.26, and no exported identifier is removed or changes its signature.
+Six changes can affect existing code:
 
 - A range that starts with `*` or `?`, such as `*-5`, and a field of commas
   only are parse errors ([PR#477]).
@@ -115,7 +116,8 @@ changes can affect existing code:
 - **Behavior change:** `UpsertJob` and `DrainAndUpsertJob` apply the job options
   of the call when the entry already exists. Before, an update dropped them. A
   field whose option is not passed keeps its value. A call that passes
-  `WithRunImmediately` on every reload now runs the job on every reload, and one
+  `WithRunImmediately` on every reload now requests an immediate run on every
+  reload (several requests while the scheduler is stopped give one run), and one
   that passes `WithPaused` pauses an entry again that was resumed in between
   ([PR#491])
 - A spec that is rejected takes longer to parse than before, because the
