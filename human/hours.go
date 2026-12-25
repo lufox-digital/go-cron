@@ -175,10 +175,8 @@ func (r *reader) span() error {
 	if top { // one minute, which "every hour" takes
 		return r.unexpected()
 	}
-	for _, w := range []string{"past", "each", unitHour} {
-		if err := r.want(w); err != nil {
-			return err
-		}
+	if err := r.want("past", "each", unitHour); err != nil {
+		return err
 	}
 	if ts.hours, err = r.hoursOf(ranges, ts.ends()); err != nil {
 		return err
@@ -200,10 +198,11 @@ type clockSpan struct {
 // wraps reports whether cs runs past midnight.
 func (cs clockSpan) wraps() bool { return cs.hi.hour < cs.lo.hour }
 
-// isClock reports whether the word n on starts a clock time.
+// isClock reports whether the word n on starts a clock time. The number in "3
+// days before the last day" doesn't.
 func (r *reader) isClock(n int) bool {
 	w := r.next(n)
-	return w == "midnight" || w == "noon" || clockPattern.MatchString(w)
+	return w == "midnight" || w == "noon" || clockPattern.MatchString(w) && !r.isBefore(n)
 }
 
 // clockRanges reads "from" and the ranges of clock times after it: "from 9
@@ -379,17 +378,17 @@ func (r *reader) markWrap(cs clockSpan) {
 
 // checkWrap returns an error if ph has a range that runs past the end of the
 // day, the hour or the minute, and doesn't run in every one: a range of hours
-// past midnight when ph names days or months, or one that checkValueWrap finds.
-// A cron spec runs the hours after midnight on the days it names, not on the
-// day after each of them, so "from 5 pm thru 9:59 am on Monday" could mean
+// past midnight when ph names days, months or years, or one that checkValueWrap
+// finds. A cron spec runs the hours after midnight on the days it names, not on
+// the day after each of them, so "from 5 pm thru 9:59 am on Monday" could mean
 // Monday night or the two ends of Monday.
 func (ph *phrase) checkWrap() error {
-	dates := ph.dom != "" || ph.month != "" || ph.dow != ""
+	dates := ph.dom != "" || ph.month != "" || ph.dow != "" || ph.year != ""
 	if !dates || ph.wrap.n == 0 {
 		return ph.checkValueWrap(dates)
 	}
 	return oneError(ph.text, ph.wrap, ErrNoCronForm,
-		"%q runs past midnight, which a cron spec can't carry into the next day when days or months are named; "+
+		"%q runs past midnight, which a cron spec can't carry into the next day when days, months or years are named; "+
 			"write the hours after midnight and the hours before it as two ranges", ph.at(ph.wrap))
 }
 

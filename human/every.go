@@ -156,19 +156,19 @@ func (r *reader) isClauseEnd() bool {
 	mark := r.pos
 	defer func() { r.pos = mark }()
 	r.take(",")
-	return r.cityWords() > 0 ||
+	return r.cityWords() > 0 || r.isBefore(0) ||
 		slices.Contains([]string{"", "at", wordEvery, wordFrom, "in", "on", wordStarting, wordUTC, wordGMT}, r.next(0))
 }
 
 // checkAmount returns the error for a number of units, at s, that is not from 1
 // to most.
 func (r *reader) checkAmount(n int, s span, most int) error {
-	if n < 1 {
+	if n == 0 {
 		e := newError(r.text, s, cron.ErrStepNotPositive, "must be at least 1")
 		e.Min = 1
 		return &cron.ParseErrors{e}
 	}
-	if n > most {
+	if n < 0 || n > most {
 		return &cron.ParseErrors{limitError(r.text, s, "", 1, most)}
 	}
 	return nil
@@ -326,7 +326,7 @@ func (ph *phrase) repeatFields(f fields) (fields, error) {
 
 // fieldClauses are the clauses that a cron spec says in its fields, which an
 // interval doesn't have.
-var fieldClauses = []clauseKind{clauseTime, clauseDays, clauseMonth}
+var fieldClauses = []clauseKind{clauseTime, clauseDays, clauseMonth, clauseYear}
 
 // hasFields reports whether ph has a clause for the fields of a cron spec.
 func (ph *phrase) hasFields() bool {
@@ -366,26 +366,36 @@ func (ph *phrase) goesWithRepeat(kind clauseKind) bool {
 	if rep.isInterval() {
 		return false
 	}
-	counted := strings.Contains(ph.dow, "#") // such as the third Friday
+	if kind == clauseDays {
+		return ph.daysGoWithRepeat()
+	}
 	switch rep.unit {
 	case unitDay:
-		if rep.isCountedDays() {
-			return kind == clauseTime && len(ph.clocks) == 1
-		}
-		return kind != clauseDays
+		return !rep.isCountedDays() || kind == clauseTime && len(ph.clocks) == 1
 	case unitWeek:
-		return kind != clauseDays || ph.dow != "" && !counted
+		return true
 	case unitMonth:
-		switch kind {
-		case clauseDays:
-			return ph.dom != "" || counted
-		case clauseMonth:
-			return rep.n == 1 || rep.isYearly()
-		default:
-			return true
-		}
+		return kind != clauseMonth || rep.n == 1 || rep.isYearly()
 	default:
 		return kind != clauseTime
+	}
+}
+
+// daysGoWithRepeat reports whether the choice of days of ph goes with its
+// repeat. "weekly" needs days of every week, and "monthly" and "yearly" need
+// days of the month or counted ones, such as the third Friday. Days of the
+// month that are joined with days of the week are neither.
+func (ph *phrase) daysGoWithRepeat() bool {
+	counted := isCounted(ph.dow)
+	switch ph.repeat.unit {
+	case unitDay:
+		return false
+	case unitWeek:
+		return ph.join == joinNone && ph.dow != "" && !counted
+	case unitMonth:
+		return ph.join == joinNone && (ph.dom != "" || counted && len(ph.weekdays) == 0)
+	default:
+		return true
 	}
 }
 
