@@ -20,6 +20,11 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   short months have to match the days, or are `human.ErrNoteMismatch`. What it
   reads: `docs/HUMAN.md` (#299)
 
+### Fixed
+- On a system with 32-bit integers, the package `human` rejects a number of
+  seconds that is too large for an `int`. Before, "every 2147483648 seconds
+  from Unix epoch" ran every 2147483647 seconds (#299)
+
 ### Planned for v2
 - Context-aware Job interface with graceful shutdown support
 

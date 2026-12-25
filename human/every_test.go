@@ -222,14 +222,15 @@ func TestNamedHourly(t *testing.T) {
 	}
 }
 
-// TestEveryCountTooLarge verifies that a duration whose seconds don't fit in an
-// int is an error, not a count cut short. Only an int of 32 bits reaches it.
+// TestEveryCountTooLarge verifies that a number of seconds that doesn't fit in
+// an int is an error, not a count cut short. Only an int of 32 bits reaches it.
 func TestEveryCountTooLarge(t *testing.T) {
 	t.Parallel()
 	if strconv.IntSize > 32 {
 		t.Skip("every duration's seconds fit in a 64-bit int")
 	}
 	checkErrors(t, cron.FullParser(), []errorTest{
+		{"every 2147483648 seconds from Unix epoch", cron.ErrOutOfRange, "2147483648"},
 		{"every 4294967296s", cron.ErrOutOfRange, "4294967296s"},
 		{"every 4294967300s", cron.ErrOutOfRange, "4294967300s"},
 	})
