@@ -106,7 +106,8 @@ The hour 1:00-1:59 AM occurs twice
   only: after a process restart inside the repeated hour, the fixed times of the
   first copy run again in the second copy.
 - A spec that matches every hour only in a window runs hourly through both
-  copies: `0 1,2 * * *` runs 01:00 EDT, 01:00 EST and 02:00 EST.
+  copies: `0 1,2 * * *` runs 01:00 EDT, 01:00 EST and 02:00 EST. To run each
+  time once, see [Neighboring hours as fixed times](#neighboring-hours-as-fixed-times).
 - On Lord Howe Island the clock repeats 30 minutes. A rhythm that does not
   repeat every 30 minutes, such as `*/20 * * * *`, runs 01:40 once there.
 - Intervals (`@every`, `@every_start`, `@every_aligned`) are not deduplicated: they
@@ -115,6 +116,24 @@ The hour 1:00-1:59 AM occurs twice
 - For fixed times this aligns with [RFC 5545 Section 3.3.5](https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.5):
   *"If the local time described occurs more than once [...] the DATE-TIME value
   refers to the first occurrence"*
+
+### Neighboring hours as fixed times
+
+A spec with neighboring hours, such as `30 1,2 * * *`, counts as hourly in that
+window, so it runs three times on the fall-back day: 1:30 EDT, 1:30 EST and
+2:30 EST. When each time must run once, give each time a spec of its own and
+join them with `ParseUnion`. The scheduler checks each member of a union alone,
+and each member is a fixed time:
+
+```go
+sched, err := cron.ParseUnion(cron.FullParser(), "30 1 * * *", "30 2 * * *")
+if err != nil {
+	return err
+}
+c.Schedule(sched, job)
+```
+
+This is one job. It runs at 1:30 EDT and 2:30 EST on the fall-back day.
 
 ## Midnight DST Transitions
 
