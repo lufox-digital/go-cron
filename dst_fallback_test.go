@@ -219,6 +219,42 @@ func TestDSTFallBack_CustomSchedule(t *testing.T) {
 	})
 }
 
+// TestDSTFallBack_UnionNeighboringHours checks the way that
+// docs/DST_HANDLING.md gives for running neighboring hours once each: as one
+// spec they are an hourly rhythm, as union members they are fixed times.
+func TestDSTFallBack_UnionNeighboringHours(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("America/New_York timezone not available")
+	}
+	edt, est := time.FixedZone("EDT", -4*3600), time.FixedZone("EST", -5*3600)
+	from := time.Date(2026, 11, 1, 0, 0, 0, 0, edt)
+	first := time.Date(2026, 11, 1, 1, 30, 0, 0, edt)
+	repeat := time.Date(2026, 11, 1, 1, 30, 0, 0, est)
+	second := time.Date(2026, 11, 1, 2, 30, 0, 0, est)
+	nextDay := time.Date(2026, 11, 2, 1, 30, 0, 0, est)
+	for _, tc := range []struct {
+		name  string
+		specs []string
+		want  []time.Time
+	}{
+		{"one spec", []string{"30 1,2 * * *"}, []time.Time{first, repeat, second, nextDay}},
+		{"union", []string{"30 1 * * *", "30 2 * * *"}, []time.Time{first, second, nextDay}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := fallBackRuns(t, ny, from, len(tc.want), func(c *Cron) error {
+				u, err := ParseUnion(FullParser(), tc.specs...)
+				if err != nil {
+					return err
+				}
+				c.Schedule(u, FuncJob(func() {}))
+				return nil
+			})
+			equalRuns(t, got, tc.want)
+		})
+	}
+}
+
 // TestDSTFallBack_UnionMemberRhythm checks the rule per union member: the
 // hourly member runs in the second copy, the daily member does not.
 func TestDSTFallBack_UnionMemberRhythm(t *testing.T) {
