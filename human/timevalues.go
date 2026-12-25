@@ -109,7 +109,7 @@ func (l *valueList) item() (bool, error) {
 	case isEllipsis(r.next(0)):
 		r.pos++
 		return true, l.ellipsis()
-	case len(l.runs) > 0 && (!isNumber(r.next(0)) || r.isBefore(0)):
+	case len(l.runs) > 0 && (!isNumber(r.next(0)) || r.isBefore(0) || r.isPlainTime(0)):
 		return false, nil // the list ends
 	}
 	start := r.pos

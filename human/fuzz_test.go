@@ -56,6 +56,9 @@ func FuzzParse(f *testing.F) {
 		"at midnight on the 25th thru 5th of the month", "at midnight every day in years 2027 thru 2030 and 2035",
 		"at midnight every day in years 2027 and 2029 thru 2031", "at midnight on the 1st and 15th of the month (every 2 days)",
 		"at midnight every day in years 2027, 2034, 2041, … 2097 (every 8 years)",
+		// other wordings
+		"daily 9 a.m.", "17:30 on the 1st, 2nd, and last Friday", "on the first and the 3rd Friday and the last Monday",
+		"on the 1st and the 3rd Friday", "in years 2027 and 2029, 9 am", "every 60 minutes, starting over each hour",
 		// odd characters
 		"every 5 minuteſ", "evry – 5", "daily \xff", "İ daily", "daily\x00", "every 9223372036854775807 minutes",
 	} {

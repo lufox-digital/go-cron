@@ -228,25 +228,78 @@ func isCounted(dow string) bool { return strings.Contains(dow, "#") }
 // isNthDay reports whether a counted day of the week comes next, such as "the
 // third Friday" or "the last Friday".
 func (r *reader) isNthDay() bool {
-	n := 0
-	if r.next(0) == wordThe {
-		n = 1
-	}
-	_, ok := dayNumber(r.next(n + 1))
-	return ok && (r.next(n) == wordLast || slices.Contains(ordinals, r.next(n)))
+	counts, _ := r.nthCounts()
+	return counts != nil
 }
 
-// nthDay reads a counted day of the week, which isNthDay found.
+// nthDay reads a day of the week with its counts, which isNthDay found.
 func (r *reader) nthDay() {
+	counts, n := r.nthCounts()
+	end := r.pos + n + 1
 	r.take(wordThe)
 	start := r.pos
-	count := "L"
-	if nth := slices.Index(ordinals, r.next(0)) + 1; nth > 0 {
-		count = strconv.Itoa(nth)
+	day, _ := dayNumber(r.words[end-1].low)
+	r.pos = end
+	for _, count := range counts {
+		r.addItem(fieldDow, &r.dow, strconv.Itoa(day)+"#"+count, start)
 	}
-	day, _ := dayNumber(r.next(1))
-	r.pos += 2
-	r.addItem(fieldDow, &r.dow, strconv.Itoa(day)+"#"+count, start)
+}
+
+// nthCounts returns the counts in front of a day of the week, as a cron spec has
+// them, and how many words on the day is: 1 and 3 for "the first and third
+// Friday". It returns nil if something else comes next. "the 1st and the 3rd
+// Friday" is something else: its 1st could be the day of the month.
+func (r *reader) nthCounts() (counts []string, n int) {
+	digits := false // a count is a number, "1st"
+	for {
+		if r.next(n) == wordThe {
+			if digits {
+				return nil, 0
+			}
+			n++
+		}
+		count, isDigit := nthCount(r.next(n))
+		if count == "" {
+			return nil, 0
+		}
+		counts, digits = append(counts, count), digits || isDigit
+		n++
+		if _, ok := dayNumber(r.next(n)); ok {
+			return counts, n
+		}
+		end := n
+		if n = r.afterComma(n); n == end {
+			return nil, 0
+		}
+	}
+}
+
+// afterComma returns how many words on the next item of a list is, behind a
+// comma, "and" or both at n. It returns n if there are none.
+func (r *reader) afterComma(n int) int {
+	if r.next(n) == "," {
+		n++
+	}
+	if r.next(n) == wordAnd {
+		n++
+	}
+	return n
+}
+
+// nthCount returns the count that a word stands for in a cron spec: "3" for
+// "third" and "3rd", "L" for "last", and "" for any other word. isDigit is
+// whether the word is a number.
+func nthCount(low string) (count string, isDigit bool) {
+	if low == wordLast {
+		return "L", false
+	}
+	if i := slices.Index(ordinals, low); i >= 0 {
+		return strconv.Itoa(i + 1), false
+	}
+	if n, ok := ordinalNumber(low); ok && n >= 1 && n <= len(ordinals) {
+		return strconv.Itoa(n), true
+	}
+	return "", false
 }
 
 // dayList is a list of days of the month. Its items are kept until its end,

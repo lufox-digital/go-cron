@@ -202,7 +202,7 @@ func (cs clockSpan) wraps() bool { return cs.hi.hour < cs.lo.hour }
 // days before the last day" doesn't.
 func (r *reader) isClock(n int) bool {
 	w := r.next(n)
-	return w == "midnight" || w == "noon" || clockPattern.MatchString(w) && !r.isBefore(n)
+	return w == wordMidnight || w == wordNoon || clockPattern.MatchString(w) && !r.isBefore(n)
 }
 
 // clockRanges reads "from" and the ranges of clock times after it: "from 9
@@ -479,9 +479,9 @@ func (r *reader) clockOf(what string) (clock, error) {
 // "at".
 func (r *reader) clockWord(what string) (clock, bool, error) {
 	switch {
-	case r.take("midnight"):
+	case r.take(wordMidnight):
 		return clock{}, true, nil
-	case r.take("noon"):
+	case r.take(wordNoon):
 		return clock{hour: 12}, true, nil
 	case !clockPattern.MatchString(r.next(0)):
 		return clock{}, false, r.unexpected()

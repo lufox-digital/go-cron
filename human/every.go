@@ -209,7 +209,9 @@ func (r *reader) origin() error {
 	}
 	switch {
 	case r.take(wordStarting, "over", "each"):
-		if unit, ok := unitName(r.next(0)); !ok || unit != wholes[rep.unit].unit {
+		unit, ok := unitName(r.next(0))
+		own := rep.n == 1 && unit == rep.unit // "every 60 minutes, starting over each hour"
+		if !ok || !own && unit != wholes[rep.unit].unit {
 			return r.unexpected()
 		}
 		r.pos++
