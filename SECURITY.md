@@ -118,7 +118,8 @@ cosign verify-blob \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   checksums.txt
 
-# 2. The ID of the organisation that signed it: the second line must end in 151247.
+# 2. The ID of the organisation that signed it: the second line must read exactly
+#    ..151247 (the two dots stand for the type and the length of the value).
 jq -r .verificationMaterial.certificate.rawBytes checksums.txt.sigstore.json |
   base64 -d | openssl x509 -inform der -noout -text |
   grep -A1 -F 1.3.6.1.4.1.57264.1.17:
