@@ -160,7 +160,7 @@ Friday", can stand beside a named one: "on Monday and the third Friday". After
 Monday and second Friday" is an error, as "every second Friday" could mean every
 other week. Several counts can share a day: "on the first, third and last Friday".
 Behind a count in digits, "the" is an error: in "on the 1st and the 3rd Friday", the
-1st could be the day of the month.
+1st could be the day of the month. So is a count twice, "on the 1st and first Friday".
 
 A year is "in year 2027"; more than one are "in years" and a list, with ranges,
 "2027 and 2029", and an ellipsis for a step: "in years 2027, 2034, 2041, … 2097".

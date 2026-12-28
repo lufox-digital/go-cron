@@ -103,6 +103,12 @@ func TestCountedDays(t *testing.T) {
 		{"on the 1st and 3rd Friday and Monday", human.ErrMisplacedWord, "and"},
 		{"the first and the 3rd", human.ErrMisplacedWord, "first"},
 		{"the first third Friday", human.ErrMisplacedWord, "first"},
+		// A count twice: the 1st of the month and the first Friday?
+		{"on the 1st and first Friday", human.ErrMisplacedWord, "and"},
+		{"on the 1st, first Friday", human.ErrMisplacedWord, "first Friday"},
+		{"on the 1st, 2nd, and first Friday", human.ErrMisplacedWord, "and"},
+		{"on the 2nd and 2nd Tuesday", human.ErrMisplacedWord, "Tuesday"},
+		{"on the last and last Friday", human.ErrMisplacedWord, "last"},
 	})
 	checkErrors(t, cron.StandardParser(), []errorTest{
 		{"on the first and 3rd Friday", cron.ErrOptionRequired, "first and 3rd Friday"},

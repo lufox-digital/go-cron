@@ -248,7 +248,8 @@ func (r *reader) nthDay() {
 // nthCounts returns the counts in front of a day of the week, as a cron spec has
 // them, and how many words on the day is: 1 and 3 for "the first and third
 // Friday". It returns nil if something else comes next. "the 1st and the 3rd
-// Friday" is something else: its 1st could be the day of the month.
+// Friday" is something else, and so is a count twice, as in "the 1st and first
+// Friday": the 1st could be the day of the month.
 func (r *reader) nthCounts() (counts []string, n int) {
 	digits := false // a count is a number, "1st"
 	for {
@@ -259,7 +260,7 @@ func (r *reader) nthCounts() (counts []string, n int) {
 			n++
 		}
 		count, isDigit := nthCount(r.next(n))
-		if count == "" {
+		if count == "" || slices.Contains(counts, count) {
 			return nil, 0
 		}
 		counts, digits = append(counts, count), digits || isDigit
