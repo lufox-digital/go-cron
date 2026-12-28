@@ -102,7 +102,8 @@ Without a time, a day starts at midnight. "noon", "midnight" and a time with "am
 "pm" or minutes need no "at": "weekdays 17:30" is `30 17 * * 1-5`. "at 9" and
 "daily 9" are errors, as the 9 could be 9 am or 9 pm. So is "at 5:00 and 6:00 pm".
 Times such as "9 am and 5:30 pm" need two jobs, because a cron spec runs at each of
-its minutes in each of its hours.
+its minutes in each of its hours. A time behind a range of hours keeps its "at":
+"every hour from 9 am thru 5 pm and at 11 pm".
 
 ### Days and months
 
@@ -238,8 +239,10 @@ counts:
 | `every 7 minutes from Unix epoch` | `@every_aligned 7m` | Every 7 minutes, the same times after a restart |
 | `every 7 minutes from when scheduling started` | `@every_start 7m` | Every 7 minutes, other times after a restart |
 
-60 seconds, 60 minutes and 24 hours can start over in the unit that they fill: "every
-60 minutes, starting over each hour" is `0 * * * *`, as "every 60 minutes" is.
+An interval as long as a unit can start over in that unit: "every 60 minutes,
+starting over each hour" is `0 * * * *`, as "every 60 minutes" and "every hour" are.
+Two can't: "every 7 days", which is not read as "every week", and "every day", which
+is a choice of days.
 
 ### Every N days or weeks
 
@@ -485,7 +488,7 @@ clause: [","] (time | days | month | year | repeat | origin | zone | note | shor
 
 time:    "at" list{clock}
        | list{clock}                   // not one that starts with a number alone, such as 9
-       | ["at" clock "and"] parts      // the clock: a run beside "every hour from …"
+       | [["at"] clock "and"] parts    // the clock: a run beside "every hour from …"
        | step | span
 clock:   "noon" | "midnight" | H [":" MM [":" SS]] half | H ":" MM [":" SS]
 ampm:    "noon" | "midnight" | H [":" MM [":" SS]] half
@@ -511,7 +514,7 @@ short:   ";" "the" ORD "runs" "only" "in" "months" "that" "have" "one"
          "of" INT "days" ["or" "more"]      // behind the days; read and checked, not the schedule
 repeat:  "every" ([INT | "other"] unit | DURATION)    // a Go duration: 90m, 1h30m
        | "hourly" | "weekly" | "monthly" | "yearly"
-origin:  "starting" "over" "each" unit    // the next longer unit, or the one that 60 seconds, 60 minutes or 24 hours fill
+origin:  "starting" "over" "each" unit    // the next longer unit, or the one the interval is as long as, but not a week for 7 days
        | "from" "when" "scheduling" "started"
        | "from" "Unix" "epoch"
 zone:    "UTC" | "GMT" | "in" NAME | ["in"] CITY "time"       // and the shift of a description

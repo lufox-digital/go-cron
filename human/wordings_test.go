@@ -54,6 +54,7 @@ func TestTimeWithoutAt(t *testing.T) {
 		{"noon, 3 days before the last day of the month", "0 12 L-3 * *"},
 		{"9 am London time", "CRON_TZ=Europe/London 0 9 * * *"},
 		{"9 am, 3 days before the last day of the month", "0 9 L-3 * *"},
+		{"12:30 am and at 30 minutes past every hour from 6 pm thru 11 pm", "30 0,18-23 * * *"},
 	})
 	checkErrors(t, cron.FullParser(), []errorTest{
 		{"daily 9", human.ErrMisplacedWord, "9"},
@@ -131,10 +132,12 @@ func TestStartingOverInItsOwnUnit(t *testing.T) {
 		{"every hour, starting over each day", "0 * * * *"},
 		{"every week, starting over each week", "0 0 * * 0"},
 		{"every month, starting over each month", "0 0 1 * *"},
+		{"every hour, starting over each hour", "0 * * * *"},
 	})
 	checkErrors(t, cron.FullParser(), []errorTest{
 		{"every 120 minutes, starting over each hour", human.ErrMisplacedWord, "hour"},
 		{"every 60 minutes, starting over each minute", human.ErrMisplacedWord, "minute"},
 		{"every 7 days, starting over each week", human.ErrMisplacedWord, "week"},
+		{"every day, starting over each day", human.ErrMisplacedWord, "starting"}, // a choice of days
 	})
 }
