@@ -6,7 +6,6 @@ package human
 import (
 	"errors"
 	"maps"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,9 +26,18 @@ type phrase struct {
 	dom     string // these three as in a cron spec
 	month   string
 	dow     string
+	year    string     // the cron field of the years, never expanded
+	years   []valueRun // the years, as they are written
+	days    []int      // the days of the month given by number, sorted, without those in nearest
+	nearest []int      // the 15th of each "the weekday nearest the 15th"
+	before  []int      // the 3 of each "3 days before the last day"
 	repeat  *repeat
 	clauses map[clauseKind]span
 	items   []item
+
+	weekdays  []int   // the days of the week that are not counted, sorted, 0 to 6
+	join      dayJoin // of dom and dow
+	joinWords span    // from "when" or "or" to the last day
 }
 
 // clauseKind is a kind of clause; a text has at most one of each. Its value is
@@ -40,8 +48,10 @@ const (
 	clauseTime  clauseKind = "time"
 	clauseDays  clauseKind = "choice of days"
 	clauseMonth clauseKind = "choice of months"
+	clauseYear  clauseKind = "choice of years"
 
-	clauseNote clauseKind = "note"
+	clauseNote  clauseKind = "note"
+	clauseShort clauseKind = "condition on months"
 
 	clauseRepeat clauseKind = "interval"
 	clauseOrigin clauseKind = "start"
@@ -66,6 +76,11 @@ const (
 	wordWithin   = "within"
 	wordThe      = "the"
 	wordAnd      = "and"
+	wordOr       = "or"
+	wordIt       = "it"
+	wordBefore   = "before"
+	wordLast     = "last"
+	wordWeekday  = "weekday"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -80,6 +95,7 @@ type item struct {
 const (
 	fieldDom   = "day_of_month"
 	fieldMonth = "month"
+	fieldYear  = "year"
 	fieldDow   = "day_of_week"
 )
 
@@ -293,7 +309,11 @@ func (r *reader) unexpected() error {
 		return oneError(r.text, w.at, ErrMisplacedWord, "%q does not fit here", r.at(w.at))
 	}
 	e := newError(r.text, w.at, ErrUnknownWord, "%q is not a word for a schedule", r.at(w.at))
-	if s := suggest(w.low); s != "" && !r.checking && fits(r.text, w.at, s) {
+	s := suggest(w.low)
+	if isNumber(w.low) && r.pos > 0 && r.words[r.pos-1].low == "in" {
+		s = r.yearWords()
+	}
+	if s != "" && !r.checking && fits(r.text, w.at, s) {
 		e.Suggestion = s
 	}
 	return &cron.ParseErrors{e}
@@ -320,11 +340,7 @@ func (r *reader) clause() (clauseKind, error) {
 	case "at":
 		return clauseTime, r.atClause()
 	case "in":
-		r.pos++
-		if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
-			return clauseMonth, r.months()
-		}
-		return clauseZone, r.zoneClause()
+		return r.inClause()
 	case wordUTC, wordGMT:
 		return clauseZone, r.zoneClause()
 	case wordStarting, wordFrom:
@@ -332,6 +348,10 @@ func (r *reader) clause() (clauseKind, error) {
 	case "(":
 		if r.isLateNote() {
 			return clauseNote, r.note()
+		}
+	case ";":
+		if r.isShortMonths() {
+			return clauseShort, r.shortMonths()
 		}
 	case wordEvery:
 		if kind, read := r.everyClause(); read != nil {
@@ -347,6 +367,18 @@ func (r *reader) clause() (clauseKind, error) {
 	return clauseDays, r.days()
 }
 
+// inClause reads a clause that starts with "in": months, years or a time zone.
+func (r *reader) inClause() (clauseKind, error) {
+	r.pos++
+	if _, ok := monthNumber(r.next(0)); ok || r.next(0) == "" {
+		return clauseMonth, r.months()
+	}
+	if r.next(0) == unitYear || r.next(0) == unitYear+"s" {
+		return clauseYear, r.yearsClause()
+	}
+	return clauseZone, r.zoneClause()
+}
+
 // everyClause returns the kind of a clause that starts with "every", and what
 // reads it: a time in parts, an hour step or a repeat. It returns nil for a
 // choice of days, "every day" or "every Monday".
@@ -357,7 +389,7 @@ func (r *reader) everyClause() (kind clauseKind, read func() error) {
 		return clauseTime, r.timeParts
 	case r.isHourStep():
 		return clauseTime, r.stepTime
-	case isDay || slices.Contains([]string{unitDay, "weekday", "weekdays", "weekend", "weekends"}, r.next(1)):
+	case isDay || slices.Contains([]string{unitDay, wordWeekday, "weekdays", "weekend", "weekends"}, r.next(1)):
 		return "", nil
 	}
 	return clauseRepeat, r.every
@@ -422,11 +454,12 @@ func (r *reader) takesRange(s, words span) bool {
 	return !errors.Is(err, ErrMisplacedWord)
 }
 
-// isLateNote reports whether the note of a time in parts comes after other
-// clauses: "at minutes 0, 15, 30, and 45 past the hour on Monday (every 15
-// minutes)".
+// isLateNote reports whether a note can come behind the clauses read so far: a
+// time in parts, with or without others behind it, as in "at minutes 0, 15, 30,
+// and 45 past the hour on Monday (every 15 minutes)", or a choice of days of the
+// month or of years. A text has one note.
 func (r *reader) isLateNote() bool {
-	return r.phrase.times != nil && !r.noted
+	return !r.noted && (r.phrase.times != nil || len(r.phrase.days) > 0 || len(r.years) > 0)
 }
 
 // list reads one or more items with commas or "and" between them. read reads
@@ -497,7 +530,7 @@ func (r *reader) time() (bool, error) {
 	case r.take("midnight"):
 		r.clocks = append(r.clocks, clock{})
 		return true, nil
-	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w):
+	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w) || r.isBefore(0):
 		return false, nil
 	}
 	c, s, half, err := r.clockAt("a time")
@@ -572,163 +605,17 @@ func parseClock(m []string, half string) (clock, bool) {
 }
 
 // number returns the number that s, which has only digits, stands for. It
-// returns 0 for no digits and a large number for too many.
+// returns 0 for no digits, and -1, which no limit allows, for a number that is
+// too large for an int.
 func number(s string) int {
 	if s == "" {
 		return 0
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return math.MaxInt
+		return -1
 	}
 	return n
-}
-
-// months reads the months after "in".
-func (r *reader) months() error {
-	return r.names(fieldMonth, &r.month, monthNumber)
-}
-
-// names reads a list of names and ranges of them into the cron field at to.
-func (r *reader) names(field string, to *string, value func(string) (int, bool)) error {
-	return r.list(func() (bool, error) {
-		start := r.pos
-		first, ok := value(r.next(0))
-		if !ok {
-			return false, nil
-		}
-		r.pos++
-		text := strconv.Itoa(first)
-		if r.takeThru() {
-			last, ok := value(r.next(0))
-			if !ok {
-				return false, r.unexpected()
-			}
-			r.pos++
-			text += "-" + strconv.Itoa(last)
-		}
-		r.addItem(field, to, text, start)
-		return true, nil
-	})
-}
-
-// addItem adds text, which stands for the words from start on, to the cron
-// field at to.
-func (r *reader) addItem(field string, to *string, text string, start int) {
-	if *to != "" {
-		*to += ","
-	}
-	*to += text
-	r.items = append(r.items, item{field, text, r.since(start)})
-}
-
-// days reads a choice of days.
-func (r *reader) days() error {
-	every := r.take(wordEvery)
-	on := !every && r.take("on")
-	start := r.pos
-	switch {
-	case every && r.take("day"), !every && !on && r.take("daily"):
-		return nil
-	case r.takeAny("weekday", "weekdays") != "":
-		r.addItem(fieldDow, &r.dow, "1-5", start)
-		return nil
-	case r.takeAny("weekend", "weekends") != "":
-		r.addItem(fieldDow, &r.dow, "0,6", start)
-		return nil
-	}
-	if _, ok := dayNumber(r.next(0)); ok {
-		return r.names(fieldDow, &r.dow, dayNumber)
-	}
-	return r.monthDays()
-}
-
-// monthDays reads days of the month, such as "the 1st and 15th of the month"
-// or "the third Friday".
-func (r *reader) monthDays() error {
-	the := r.take("the")
-	start := r.pos
-	nth := slices.Index(ordinals, r.next(0)) + 1
-	day, isDay := dayNumber(r.next(1))
-	var err error
-	switch {
-	case the && r.take("weekday", "nearest", "the"):
-		var ok bool
-		if ok, err = r.ordinal("W", start); err == nil && !ok {
-			err = r.unexpected()
-		}
-	case nth > 0 && isDay:
-		r.pos += 2
-		r.addItem(fieldDow, &r.dow, strconv.Itoa(day)+"#"+strconv.Itoa(nth), start)
-	case r.next(0) == "last" && isDay:
-		r.pos += 2
-		r.addItem(fieldDow, &r.dow, strconv.Itoa(day)+"#L", start)
-	default:
-		err = r.list(r.monthDay)
-	}
-	if err != nil || !r.take("of") {
-		return err
-	}
-	r.takeAny("the", wordEvery)
-	if !r.take("month") {
-		return r.unexpected()
-	}
-	return nil
-}
-
-// monthDay reads a day of the month.
-func (r *reader) monthDay() (bool, error) {
-	mark := r.pos
-	r.take("the")
-	start := r.pos
-	var text string
-	switch {
-	case r.take("first", "day"):
-		text = "1"
-	case r.take("last", "day"):
-		text = "L"
-	case r.take("last", "weekday"):
-		text = "LW"
-	default:
-		ok, err := r.ordinal("", start)
-		if !ok {
-			r.pos = mark
-		}
-		return ok, err
-	}
-	r.addItem(fieldDom, &r.dom, text, start)
-	return true, nil
-}
-
-var ordinalPattern = regexp.MustCompile(`^(\d+)(st|nd|rd|th)$`)
-
-// ordinalNumber returns the number of an ordinal such as "15th".
-func ordinalNumber(low string) (int, bool) {
-	m := ordinalPattern.FindStringSubmatch(low)
-	if len(m) == 0 || m[1] != "0" && m[1][0] == '0' {
-		return 0, false
-	}
-	n := number(m[1])
-	suffix := "th"
-	if tens := n / 10 % 10; tens != 1 && n%10 >= 1 && n%10 <= 3 {
-		suffix = []string{"st", "nd", "rd"}[n%10-1]
-	}
-	return n, m[2] == suffix
-}
-
-// ordinal reads a day of the month such as "15th", and adds it with suffix as
-// the words from start on.
-func (r *reader) ordinal(suffix string, start int) (bool, error) {
-	day, ok := ordinalNumber(r.next(0))
-	if !ok {
-		return false, nil
-	}
-	r.pos++
-	if day < 1 || day > 31 {
-		return false, &cron.ParseErrors{limitError(r.text, r.words[r.pos-1].at, fieldDom, 1, 31)}
-	}
-	r.addItem(fieldDom, &r.dom, strconv.Itoa(day)+suffix, start)
-	return true, nil
 }
 
 var (
@@ -765,10 +652,17 @@ func nameIndex(names []string, name string) (int, bool) {
 
 // words that mean something in a schedule, besides names.
 var knownWords = []string{
-	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", "last", "midnight", "nearest", "noon", "of",
+	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", wordLast, "midnight", "nearest", "noon", "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
-	"unix", wordUTC, wordGMT, "weekday", "weekdays", "weekend", "weekends", "when", wordDuring,
+	"unix", wordUTC, wordGMT, wordWeekday, "weekdays", "weekend", "weekends", "when", wordDuring,
 	wordWith, wordWithin, wordFor, ",", "(", ")", ";",
+}
+
+// descriptionWords mean something in a schedule as well. They are not among the
+// suggestions, where a second word near a misspelled one would leave it with
+// none.
+var descriptionWords = []string{
+	"any", wordBefore, "falls", "have", wordIt, "more", "one", "only", wordOr, "run", "runs", "that", "them",
 }
 
 // suggestions are the words that a misspelled word is compared with.
@@ -789,6 +683,6 @@ func isKnown(low string) bool {
 	_, month := monthNumber(low)
 	_, unit := unitName(low)
 	_, ordinal := ordinalNumber(low)
-	return day || month || unit || adverbs[low] != "" || slices.Contains(knownWords, low) || slices.Contains(ordinals, low) ||
-		ordinal || clockPattern.MatchString(low)
+	return day || month || unit || adverbs[low] != "" || slices.Contains(knownWords, low) || slices.Contains(descriptionWords, low) ||
+		slices.Contains(ordinals, low) || ordinal || clockPattern.MatchString(low)
 }

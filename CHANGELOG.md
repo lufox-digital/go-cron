@@ -9,6 +9,22 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
 
 ## [Unreleased]
 
+### Added
+- The package `human` reads back the days and years of `DescribeSpec`: days of
+  the month, "on the 1st, 3rd, 5th, … 31st of the month"; "3 days before the
+  last day of the month"; days of the week, "on Monday and the third Friday";
+  both day fields, "on the 13th of the month when it falls on Friday" and "or
+  on any Friday"; and years, "in years 2027, 2034, 2041, … 2097". A text that
+  joins the day fields the other way than the parser does is an error, and a
+  year needs a parser with `Year` or `YearOptional`. Notes and the clauses on
+  short months have to match the days, or are `human.ErrNoteMismatch`. What it
+  reads: `docs/HUMAN.md` (#299)
+
+### Fixed
+- On a system with 32-bit integers, the package `human` rejects a number of
+  seconds that is too large for an `int`. Before, "every 2147483648 seconds
+  from Unix epoch" ran every 2147483647 seconds (#299)
+
 ### Planned for v2
 - Context-aware Job interface with graceful shutdown support
 

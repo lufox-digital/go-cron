@@ -22,6 +22,9 @@ func TestErrors(t *testing.T) {
 		want string
 	}{
 		{"evry 5 minutes", human.ErrUnknownWord, `"evry" is not a word for a schedule, did you mean "every"?`},
+		{"at 9 am in 2027", human.ErrUnknownWord, `"2027" is not a word for a schedule, did you mean "year 2027"?`},
+		{"on the first Monday, Wednesday and Friday", human.ErrMisplacedWord, `"Wednesday and Friday" is a second choice of days`},
+		{"on the third Friday at 9 am on Monday", human.ErrMisplacedWord, `"on Monday" is a second choice of days`},
 		{"daily at 9am at 5pm", human.ErrMisplacedWord, `"at 5pm" is a second time`},
 		{"at 9:30 am at noon", human.ErrMisplacedWord, `"at noon" is a second time`},
 		{"from Unix epoch daily", human.ErrMisplacedWord, `"from" does not fit here`},
@@ -40,13 +43,16 @@ func TestErrors(t *testing.T) {
 		{"at 9:00:30 am and 5:00:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:00:45 pm" needs more than one schedule, because the seconds differ`},
 		{"at 9:00:30 am and 5:30:45 pm", human.ErrNoCronForm, `"9:00:30 am and 5:30:45 pm" needs more than one schedule, because the minutes and seconds differ`},
 		{"every minute from 5 pm thru 9:59 am on Monday", human.ErrNoCronForm, `"5 pm thru 9:59 am" runs past midnight, ` +
-			`which a cron spec can't carry into the next day when days or months are named; ` +
+			`which a cron spec can't carry into the next day when days, months or years are named; ` +
 			`write the hours after midnight and the hours before it as two ranges`},
 		{"at minutes 50 thru 10 during the 9 am hour", human.ErrNoCronForm, `"50 thru 10" runs past the end of the hour, ` +
-			`which a cron spec can't carry into the next hour when hours, days or months are named; ` +
+			`which a cron spec can't carry into the next hour when hours, days, months or years are named; ` +
 			`write two ranges, "0 thru 10 and 50 thru 59"`},
+		{"on the 22nd thru 3rd in January", human.ErrNoCronForm, `"22nd thru 3rd" runs past the end of the month, ` +
+			`which a cron spec can't carry into the next month when months or years are named; ` +
+			`write two ranges, "1st thru 3rd and 22nd thru 31st"`},
 		{"at seconds 50 thru 10 within minute 30", human.ErrNoCronForm, `"50 thru 10" runs past the end of the minute, ` +
-			`which a cron spec can't carry into the next minute when minutes, hours, days or months are named; ` +
+			`which a cron spec can't carry into the next minute when minutes, hours, days, months or years are named; ` +
 			`write two ranges, "0 thru 10 and 50 thru 59"`},
 		{"every 15 minutes from 9 am to 5 pm on weekdays", human.ErrMisplacedWord, `"from 9 am to 5 pm" does not go with ` +
 			`"every 15 minutes"; a range of hours follows "every minute", "every hour" or "every N hours", ` +
@@ -87,6 +93,7 @@ func TestErrors(t *testing.T) {
 		{"last day of month", cron.ErrOptionRequired, `day of the month: "last day" needs the parse option DomL`},
 		{"on the 1st and the last weekday", cron.ErrOptionRequired, `day of the month: "last weekday" needs the parse option DomW`},
 		{"on the third Friday", cron.ErrOptionRequired, `day of the week: "third Friday" needs the parse option DowNth`},
+		{"on the 1st or on any Monday", cron.ErrOptionRequired, `"or on any Monday" needs the parse option DowOrDom`},
 	} {
 		text := en(tt.text)
 		h := human.New(cron.StandardParser())
@@ -172,6 +179,16 @@ func TestSuggestions(t *testing.T) {
 		"every minute duirng the 9 am hour": "during",
 		"on the":                            "",
 		"daily on abc":                      "",
+
+		"at 9 am in 2027":                 "year 2027",
+		"every Monday in 2027 at 9 am":    "year 2027",
+		"in 2027, every Monday":           "year 2027",
+		"in 2027 and 2029":                "years 2027",
+		"in 2027, 2028, and 2030 at 9 am": "years 2027",
+		"in 2027 thru 2029":               "years 2027",
+		"in 2027, 2034, 2041, … 2097":     "years 2027",
+		"in 99999999999999999999":         "", // not a year
+		"on 2027":                         "",
 	} {
 		_, err := human.New(cron.StandardParser()).Parse(en(text))
 		if got := parseError(t, text, err).Suggestion; got != want {

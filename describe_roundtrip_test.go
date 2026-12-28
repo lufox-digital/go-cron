@@ -20,84 +20,6 @@ import (
 // by description, with the reason. A golden on it that reads back fails the
 // test, so the list cannot go stale.
 var roundTripExempt = map[string]string{
-	// days
-	"at 12 am 3 days before the last day of the month or on any third Friday":                                                                                                 "days",
-	"at 12 am 3 days before the last day of the month when it falls on Friday":                                                                                                "days",
-	"at 12 am 30 days before the last day of the month or on any Friday; 30 days before the last day runs only in months of 31 days":                                          "days",
-	"at 12 am 30 days before the last day of the month when it falls on Friday; it runs only in months of 31 days":                                                            "days",
-	"at 12 am on Monday and the third Friday":                                                                                                                                 "days",
-	"at 12 am on Saturday and the third Friday":                                                                                                                               "days",
-	"at 12 am on the 13th of the month or on any Monday and any last Friday":                                                                                                  "days",
-	"at 12 am on the 13th of the month when it falls on Friday":                                                                                                               "days",
-	"at 12 am on the 13th of the month when it falls on Monday thru Friday":                                                                                                   "days",
-	"at 12 am on the 13th of the month when it falls on the second Friday":                                                                                                    "days",
-	"at 12 am on the 1st and 15th of the month or on any Monday thru Friday":                                                                                                  "days",
-	"at 12 am on the 1st of the month or on any Monday":                                                                                                                       "days",
-	"at 12 am on the 1st of the month or on any Monday and a fixed day of the week; the hash key fixes the day":                                                               "days",
-	"at 12 am on the 1st of the month or on any Saturday":                                                                                                                     "days",
-	"at 12 am on the 1st of the month or on any Sunday and a fixed day of the week; the hash key fixes the day":                                                               "days",
-	"at 12 am on the 30th of the month or on any Monday in February; the 30th runs only in months that have one":                                                              "days",
-	"at 12 am on the last day of the month or on any Friday":                                                                                                                  "days",
-	"at 12 am on the last day of the month when it falls on Friday":                                                                                                           "days",
-	"at 12 am on the last day of the month when it falls on the fourth Monday":                                                                                                "days",
-	"at 12 am on the weekday nearest the 15th or on any Friday":                                                                                                               "days",
-	"at 9 am on 2 days in every week between Friday and Monday, 2 days apart, starting from a fixed day; the hash key fixes the day":                                          "days",
-	"at 9 am on 2 or 3 days in every week between Monday and Friday, 2 days apart, starting from a fixed day; the hash key fixes the day":                                     "days",
-	"at 9 am on Monday and a fixed day of the week; the hash key fixes the day":                                                                                               "days",
-	"at 9 am on the 1st, 3rd, 5th, … 31st of the month when it falls on Monday (every 2 days, starting over each month); the 29th and 31st run only in months that have them": "days",
-	"at midnight 1 day before the last day of the month":                                                                                                                      "days",
-	"at midnight 1 day before the last day, 2 days before the last day, and 3 days before the last day of the month":                                                          "days",
-	"at midnight 27 days before the last day of the month":                                                                                                                    "days",
-	"at midnight 28 days before the last day and 29 days before the last day of the month; 28 days before the last day runs only in months of 29 days or more; 29 days before the last day runs only in months of 30 days or more": "days",
-	"at midnight 28 days before the last day of the month; it runs only in months of 29 days or more":                                                                                                                              "days",
-	"at midnight 29 days before the last day and 30 days before the last day of the month; 29 days before the last day runs only in months of 30 days or more; 30 days before the last day runs only in months of 31 days":         "days",
-	"at midnight 29 days before the last day of the month; it runs only in months of 30 days or more":                                                                                                                              "days",
-	"at midnight 3 days before the last day of the month":                                                                                                                                  "days",
-	"at midnight 30 days before the last day of the month in January thru March; it runs only in months of 31 days":                                                                        "days",
-	"at midnight 30 days before the last day of the month; it runs only in months of 31 days":                                                                                              "days",
-	"at midnight on the 11th thru 13th and 22nd of the month":                                                                                                                              "days",
-	"at midnight on the 1st and 15th and 3 days before the last day of the month":                                                                                                          "days",
-	"at midnight on the 1st and 30 days before the last day of the month; 30 days before the last day runs only in months of 31 days":                                                      "days",
-	"at midnight on the 1st and 31st of the month; the 31st runs only in months that have one":                                                                                             "days",
-	"at midnight on the 1st and a fixed day of the month; the hash key fixes the day":                                                                                                      "days",
-	"at midnight on the 1st and last day and 3 days before the last day of the month":                                                                                                      "days",
-	"at midnight on the 1st and the weekday nearest the 15th of the month":                                                                                                                 "days",
-	"at midnight on the 1st of the month in 2 months in every year between November and February, 2 months apart, starting from a fixed month; the hash key fixes the month":               "days",
-	"at midnight on the 1st of the month in 2 or 3 months in every year, 5 months apart, starting from a fixed month; the hash key fixes the month":                                        "days",
-	"at midnight on the 1st of the month in 3 months in every year between January and June, 2 months apart, starting from a fixed month; the hash key fixes the month":                    "days",
-	"at midnight on the 1st of the month in 4 months in every year, 3 months apart, starting from a fixed month; the hash key fixes the month":                                             "days",
-	"at midnight on the 1st of the month in January and a fixed month; the hash key fixes the month":                                                                                       "days",
-	"at midnight on the 1st of the month in January in year 2027":                                                                                                                          "days",
-	"at midnight on the 1st of the month in January in year 2027 Lord Howe time, 11 hours ahead of UTC, 10 hours 30 minutes from April to October":                                         "days",
-	"at midnight on the 1st of the month in January in years 2026 and 2030":                                                                                                                "days",
-	"at midnight on the 1st of the month in January in years 2026 thru 2028":                                                                                                               "days",
-	"at midnight on the 1st of the month in January in years 2026, 2028, and 2030":                                                                                                         "days",
-	"at midnight on the 1st of the month in a fixed month between December and February; the hash key fixes the month":                                                                     "days",
-	"at midnight on the 1st of the month in a fixed month between January and June; the hash key fixes the month":                                                                          "days",
-	"at midnight on the 1st of the month in a fixed month between November and February; the hash key fixes the month":                                                                     "days",
-	"at midnight on the 1st of the month in a fixed month; the hash key fixes the month":                                                                                                   "days",
-	"at midnight on the 1st of the month or on a fixed day of the week between Monday and Friday; the hash key fixes the day":                                                              "days",
-	"at midnight on the 1st of the month or on a fixed day of the week; the hash key fixes the day":                                                                                        "days",
-	"at midnight on the 1st of the month when it falls on a fixed day of the week; the hash key fixes the day":                                                                             "days",
-	"at midnight on the 1st thru 5th and 25th thru 31st of the month; the 29th, 30th, and 31st run only in months that have them":                                                          "days",
-	"at midnight on the 1st thru 7th and last day of the month":                                                                                                                            "days",
-	"at midnight on the 1st thru 7th of the month":                                                                                                                                         "days",
-	"at midnight on the 1st, 11th, 21st, and 31st of the month Berlin time, 1 hour ahead of UTC, 2 hours from March to October; the 31st runs only in months that have one":                "days",
-	"at midnight on the 1st, 11th, 21st, and 31st of the month; the 31st runs only in months that have one":                                                                                "days",
-	"at midnight on the 1st, 3rd, 5th, … 31st and the last day of the month (every 2 days, starting over each month); the 29th and 31st run only in months that have them":                 "days",
-	"at midnight on the 1st, 3rd, 5th, … 31st of the month (every 2 days, starting over each month); the 29th and 31st run only in months that have them":                                  "days",
-	"at midnight on the 1st, 4th, 7th, 10th, 13th, 16th, 19th, 22nd, 25th, 28th, and 31st of the month; the 31st runs only in months that have one":                                        "days",
-	"at midnight on the 29th and 28 days before the last day of the month; the 29th runs only in months that have one; 28 days before the last day runs only in months of 29 days or more": "days",
-	"at midnight on the 29th of the month in February in year 2028; the 29th runs only in months that have one":                                                                            "days",
-	"at midnight on the 29th of the month in February in years 2027 and 2028; the 29th runs only in months that have one":                                                                  "days",
-	"at midnight on the 29th of the month; the 29th runs only in months that have one":                                                                                                     "days",
-	"at midnight on the 2nd, 4th, 25th, 27th, 29th, and 31st of the month; the 29th and 31st run only in months that have them":                                                            "days",
-	"at midnight on the 30th and 31st of the month; the 30th and 31st run only in months that have them":                                                                                   "days",
-	"at midnight on the weekday nearest the 15th and 3 days before the last day of the month":                                                                                              "days",
-	"at midnight on the weekday nearest the 15th and the last day of the month":                                                                                                            "days",
-	"at midnight on the weekday nearest the 1st and the weekday nearest the 15th of the month":                                                                                             "days",
-	"at midnight on the weekday nearest the 31st; the 31st runs only in months that have one":                                                                                              "days",
-	// years
 	// H
 	"1 or 2 runs in every day, at 4 pm and the top of a fixed hour; the hash key fixes the hour":                                                                                                                       "H",
 	"1 or 2 runs in every day, at 9 am and the top of a fixed hour on Monday; the hash key fixes the hour":                                                                                                             "H",
@@ -140,8 +62,13 @@ var roundTripExempt = map[string]string{
 	"8 or 9 runs in every hour, 7 minutes apart, starting from a fixed minute, every 2 hours starting with the midnight hour in every day; the hash key fixes the minute":                                              "H",
 	"at 12 am on a fixed day of the month or on any Monday; the hash key fixes the day":                                                                                                                                "H",
 	"at 12 am on a fixed day of the month when it falls on Monday; the hash key fixes the day":                                                                                                                         "H",
+	"at 12 am on the 1st of the month or on any Monday and a fixed day of the week; the hash key fixes the day":                                                                                                        "H",
+	"at 12 am on the 1st of the month or on any Sunday and a fixed day of the week; the hash key fixes the day":                                                                                                        "H",
 	"at 30 minutes past the hour, 4 runs in every day, 6 hours apart, starting from a fixed hour; the hash key fixes the hour":                                                                                         "H",
+	"at 9 am on 2 days in every week between Friday and Monday, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                                   "H",
+	"at 9 am on 2 or 3 days in every week between Monday and Friday, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                              "H",
 	"at 9 am on 3 or 4 days in every week, 2 days apart, starting from a fixed day; the hash key fixes the day":                                                                                                        "H",
+	"at 9 am on Monday and a fixed day of the week; the hash key fixes the day":                                                                                                                                        "H",
 	"at 9 am on a fixed day of the month between the 1st and 15th when it falls on Monday thru Friday; the hash key fixes the day":                                                                                     "H",
 	"at 9 am on a fixed day of the week between Friday and Monday; the hash key fixes the day":                                                                                                                         "H",
 	"at 9 am on a fixed day of the week between Friday and Sunday; the hash key fixes the day":                                                                                                                         "H",
@@ -237,6 +164,19 @@ var roundTripExempt = map[string]string{
 	"at midnight on a fixed day of the month, either between the 1st and 5th or on the 31st; the hash key fixes the day":                                                                                                                                                                                                          "H",
 	"at midnight on a fixed day of the month, either the 1st or between the 10th and 31st; the hash key fixes the day":                                                                                                                                                                                                            "H",
 	"at midnight on a fixed day of the month; the hash key fixes the day":                                                                                                                                                                                                                                                         "H",
+	"at midnight on the 1st and a fixed day of the month; the hash key fixes the day":                                                                                                                                                                                                                                             "H",
+	"at midnight on the 1st of the month in 2 months in every year between November and February, 2 months apart, starting from a fixed month; the hash key fixes the month":                                                                                                                                                      "H",
+	"at midnight on the 1st of the month in 2 or 3 months in every year, 5 months apart, starting from a fixed month; the hash key fixes the month":                                                                                                                                                                               "H",
+	"at midnight on the 1st of the month in 3 months in every year between January and June, 2 months apart, starting from a fixed month; the hash key fixes the month":                                                                                                                                                           "H",
+	"at midnight on the 1st of the month in 4 months in every year, 3 months apart, starting from a fixed month; the hash key fixes the month":                                                                                                                                                                                    "H",
+	"at midnight on the 1st of the month in January and a fixed month; the hash key fixes the month":                                                                                                                                                                                                                              "H",
+	"at midnight on the 1st of the month in a fixed month between December and February; the hash key fixes the month":                                                                                                                                                                                                            "H",
+	"at midnight on the 1st of the month in a fixed month between January and June; the hash key fixes the month":                                                                                                                                                                                                                 "H",
+	"at midnight on the 1st of the month in a fixed month between November and February; the hash key fixes the month":                                                                                                                                                                                                            "H",
+	"at midnight on the 1st of the month in a fixed month; the hash key fixes the month":                                                                                                                                                                                                                                          "H",
+	"at midnight on the 1st of the month or on a fixed day of the week between Monday and Friday; the hash key fixes the day":                                                                                                                                                                                                     "H",
+	"at midnight on the 1st of the month or on a fixed day of the week; the hash key fixes the day":                                                                                                                                                                                                                               "H",
+	"at midnight on the 1st of the month when it falls on a fixed day of the week; the hash key fixes the day":                                                                                                                                                                                                                    "H",
 	"at minute 30 at a fixed hour every day; the hash key fixes the hour":                                                                                                                                                                                                                                                         "H",
 	"at minutes 0 and 30 at a fixed hour every day; the hash key fixes the hour":                                                                                                                                                                                                                                                  "H",
 	"at minutes 0 and 30 during 4 hours in every day, 6 hours apart, starting from a fixed hour; the hash key fixes the hour":                                                                                                                                                                                                     "H",
@@ -304,19 +244,21 @@ var roundTripExempt = map[string]string{
 }
 
 // sameRuns reports whether a and b run at the same times: the next 20 runs
-// from the start of 2027 and from a leap day, zero times included.
+// from the start of 2027 and from a leap day, or as many as there are.
 func sameRuns(t *testing.T, a, b cron.Schedule) bool {
 	t.Helper()
-	starts := []time.Time{
+	for _, from := range []time.Time{
 		time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2028, 2, 27, 0, 0, 0, 0, time.UTC),
-	}
-	for _, from := range starts {
+	} {
 		x, y := from, from
 		for range 20 {
 			x, y = a.Next(x), b.Next(y)
 			if !x.Equal(y) {
 				return false
+			}
+			if x.IsZero() {
+				break // both have ended
 			}
 		}
 	}
@@ -465,4 +407,181 @@ func TestDescribeRoundTripTimes(t *testing.T) {
 	if skipped*20 > n {
 		t.Errorf("%d of %d random specs skipped, want at most 5%%", skipped, n)
 	}
+}
+
+// randomDays returns a field of days: *, or a list of one to three items from
+// item.
+func randomDays(r *rand.Rand, item func(*rand.Rand) string) string {
+	n := r.IntN(4)
+	if n == 0 {
+		return "*"
+	}
+	items := make([]string, n)
+	for i := range items {
+		items[i] = item(r)
+	}
+	return strings.Join(items, ",")
+}
+
+// randomDomItem returns one item of the day of the month.
+func randomDomItem(r *rand.Rand) string {
+	a, b := 1+r.IntN(31), 1+r.IntN(31)
+	switch r.IntN(9) {
+	case 0, 1:
+		return strconv.Itoa(a)
+	case 2:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	case 3:
+		return fmt.Sprintf("%d-%d", max(a, b), min(a, b))
+	case 4:
+		return fmt.Sprintf("*/%d", 2+r.IntN(14))
+	case 5:
+		return "L"
+	case 6:
+		return "LW"
+	case 7:
+		return fmt.Sprintf("L-%d", 1+r.IntN(30))
+	default:
+		return strconv.Itoa(a) + "W"
+	}
+}
+
+// randomDowItem returns one item of the day of the week.
+func randomDowItem(r *rand.Rand) string {
+	a, b := r.IntN(7), r.IntN(7)
+	switch r.IntN(8) {
+	case 0, 1:
+		return strconv.Itoa(a)
+	case 2:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	case 3:
+		return fmt.Sprintf("%d-%d", max(a, b), min(a, b))
+	case 4:
+		return fmt.Sprintf("*/%d", 2+r.IntN(6)) // */7 is Sunday alone
+	case 5:
+		return fmt.Sprintf("%d#%d", a, 1+r.IntN(5))
+	default:
+		return strconv.Itoa(a) + "#L"
+	}
+}
+
+// randomMonth returns a month field: *, a value, a range or a step.
+func randomMonth(r *rand.Rand) string {
+	a, b := 1+r.IntN(12), 1+r.IntN(12)
+	switch r.IntN(5) {
+	case 0, 1:
+		return "*"
+	case 2:
+		return strconv.Itoa(a)
+	case 3:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	default:
+		return fmt.Sprintf("*/%d", 2+r.IntN(5))
+	}
+}
+
+// randomYear returns a year field: *, a year, a range or a step of more
+// than six years.
+func randomYear(r *rand.Rand) string {
+	a, b := 2027+r.IntN(60), 2027+r.IntN(60)
+	switch r.IntN(5) {
+	case 0, 1:
+		return "*"
+	case 2:
+		return strconv.Itoa(a)
+	case 3:
+		return fmt.Sprintf("%d-%d", min(a, b), max(a, b))
+	default:
+		return fmt.Sprintf("%d-2200/%d", min(a, b), 7+r.IntN(10))
+	}
+}
+
+// randomDaySpec returns a spec with seven fields.
+func randomDaySpec(r *rand.Rand) string {
+	times := []string{"0 0 0", "* * *", "0 * *", "0 30 9", "0 */7 *", "5 0 9-17", "0 0 */2", "0 */15 0-5"}
+	return strings.Join([]string{
+		times[r.IntN(len(times))],
+		randomDays(r, randomDomItem), randomMonth(r), randomDays(r, randomDowItem), randomYear(r),
+	}, " ")
+}
+
+// TestDescribeRoundTripDays reads back the descriptions of random specs of
+// days, months and years, for a parser that joins the day fields by both, by
+// either, and by either unless a field starts with a star step.
+func TestDescribeRoundTripDays(t *testing.T) {
+	const n = 2000
+	base := cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Year | cron.Extended
+	for name, opts := range map[string]cron.ParseOption{
+		"both":   base,
+		"either": base | cron.DowOrDom,
+		"star":   base | cron.DowOrDom | cron.StepWildcard,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := cron.NewParser(opts)
+			r := rand.New(rand.NewPCG(299, 2)) // fixed seed: the same specs on every run
+			skipped := 0
+			for range n {
+				spec := randomDaySpec(r)
+				desc, err := readsBackDays(t, p, spec)
+				switch {
+				case errors.Is(err, errSkipped):
+					skipped++
+				case err != nil:
+					t.Errorf("%q (%s) does not read back as its spec: %v", desc, spec, err)
+				}
+			}
+			t.Logf("%d of %d random specs skipped (%.1f%%)", skipped, n, 100*float64(skipped)/n)
+			if skipped*20 > n {
+				t.Errorf("%d of %d random specs skipped, want at most 5%%", skipped, n)
+			}
+		})
+	}
+}
+
+// readsBackDays reports whether the description of spec, which p parses,
+// reads back as a schedule with the same runs, or errSkipped for a schedule
+// that never runs. A spec with a year field, that is, one whose last field is
+// not "*", also has its years compared.
+func readsBackDays(t *testing.T, p cron.Parser, spec string) (string, error) {
+	t.Helper()
+	want, err := p.Parse(spec)
+	if err != nil {
+		t.Fatalf("parse %q: %v", spec, err)
+	}
+	desc, err := p.DescribeSpec(spec)
+	if err != nil {
+		t.Fatalf("DescribeSpec(%q): %v", spec, err)
+	}
+	if desc == "never runs" {
+		return desc, errSkipped
+	}
+	got, err := human.New(p).Parse("@lang-en " + desc)
+	if err != nil {
+		return desc, err
+	}
+	if !sameRuns(t, want, got) || !strings.HasSuffix(spec, " *") && !sameYears(want, got) {
+		return desc, errOtherRuns
+	}
+	return desc, nil
+}
+
+// sameYears reports whether a and b run in the same years from 2026 to 2202:
+// whether the first run from the start of each year is the same. It goes on from
+// the year of that run, as a year that only one of them has shows as an earlier
+// run. No run only means none within the years that Next searches, so it then
+// tries the next year. More runs for each year take minutes with the race
+// detector and coverage.
+func sameYears(a, b cron.Schedule) bool {
+	for y := 2026; y <= 2202; y++ {
+		from := time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC).Add(-time.Second)
+		x := a.Next(from)
+		if !x.Equal(b.Next(from)) {
+			return false
+		}
+		if !x.IsZero() {
+			y = x.Year()
+		}
+	}
+	return true
 }

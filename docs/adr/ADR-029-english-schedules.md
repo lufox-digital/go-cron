@@ -52,6 +52,20 @@ passed to `WithParser`. Two things did not fit:
    "UTC" is, since it is UTC+0 all year; abbreviations that change with summer
    time, such as "EST", stay an error. After `TZ=` and `CRON_TZ=`, any name in
    the tz database is read, "EST" too, as in a cron spec.
+9. **A text that says a join the parser doesn't have is an error.** "on the
+   13th of the month when it falls on Friday" and "on the 13th of the month or
+   on any Friday" are the same cron spec, `0 0 13 * 5`, which runs on other days
+   with `DowOrDom` than without. `New` finds out how its parser joins the day
+   fields, and where it takes a year, by parsing specs, as it does for seconds.
+   The reader gives a spec only when the text says the join the parser has:
+   "or on any" without `DowOrDom` is `cron.ErrOptionRequired`, and "when it
+   falls on" with it is `ErrNoCronForm`, unless `StepWildcard` makes a star step
+   mean both days. A year needs `Year` or `YearOptional`, and one below 100 is
+   `cron.ErrOutOfRange`, as the parser takes it for another field.
+10. **A description of days, months and years reads back.** Notes, such as
+    "(every 2 days, starting over each month)", and the clauses on short months
+    are read and checked against the days, and don't change them; one that
+    contradicts the days is `ErrNoteMismatch`.
 
 Pinned by: decision 1 by the compiler (`cron` doesn't import `human`); 2 by
 `TestLanguageMark` and `TestLanguageMessages`; 3 by `TestCronSpecs`, `TestSpec`
@@ -60,7 +74,10 @@ and `TestIssuePhrases`; 4 by `TestEveryDaysSpec`, `TestEveryDaysNext`,
 `TestErrors` in `human`; 6 by `TestNamedParser`, `TestNamedParserEmbedsParser`,
 `TestNamedParserValidateSpec`, `TestNamedParserUpdates` and `TestParseNamed`;
 7 by `TestParseErrorTextFallback`; 8 by `TestZoneSpelling`, `TestZones` and
-`TestZoneErrors`.
+`TestZoneErrors`; 9 by `TestJoinedDays`, `TestJoinedDaysLayouts`,
+`TestJoinedDaysBesideClauses`, `TestYearLayouts` and `TestYearErrors`; 10 by
+`TestDescribeRoundTrip`, `TestDescribeRoundTripDays`, `TestDateNotes`,
+`TestShortMonths` and `TestShortMonthErrors`.
 
 ## Consequences
 

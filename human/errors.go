@@ -28,7 +28,10 @@ const (
 	// multiple of N, so that it's not clear from where to count.
 	ErrUneven cron.ParseKindError = "uneven"
 	// ErrNoteMismatch is the kind for a note, such as "(every 7 minutes)",
-	// that the values it is about don't follow.
+	// that the values it is about don't follow, and for a clause on short
+	// months, such as "; the 31st runs only in months that have one", that is
+	// about a day the schedule doesn't have or that every month has, or that
+	// gives the wrong number of days in a month.
 	ErrNoteMismatch cron.ParseKindError = "note_mismatch"
 	// ErrNoStandardFields is the kind for English in a parser without one of the
 	// five standard fields.
