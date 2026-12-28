@@ -67,6 +67,9 @@ func TestTimeWithoutAt(t *testing.T) {
 		{"noon thru 5 pm", human.ErrMisplacedWord, "thru"},
 		{"9 am and 5:30 pm", human.ErrNoCronForm, "9 am and 5:30 pm"},
 		{"every 5 minutes 9 am", human.ErrMisplacedWord, "9 am"},
+		{"every second 9 am", human.ErrMisplacedWord, "9 am"},
+		{"every second noon", human.ErrMisplacedWord, "noon"},
+		{"every hour from 9 am thru 5 pm and 11 pm", human.ErrMissingWord, "11 pm"},
 	})
 }
 
