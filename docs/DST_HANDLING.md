@@ -248,18 +248,39 @@ func TestSpringForward(t *testing.T) {
 
 ### Fall Back Test
 
+`Next` of a schedule does not know which times have run, so called in a loop it
+returns both copies of 1:30. The scheduler leaves out the second copy of a fixed
+time that ran in the first. Test a fall-back day through the scheduler with a
+`FakeClock`:
+
 ```go
 func TestFallBack(t *testing.T) {
     nyc, _ := time.LoadLocation("America/New_York")
 
     // November 3, 2024: 2:00 AM -> 1:00 AM
-    beforeDST := time.Date(2024, 11, 3, 0, 30, 0, 0, nyc)
+    clock := cron.NewFakeClock(time.Date(2024, 11, 3, 0, 30, 0, 0, nyc))
+    c := cron.New(cron.WithClock(clock), cron.WithLocation(nyc))
+    c.AddFunc("30 1 * * *", func() {})
+    c.Start()
+    defer c.Stop()
+    clock.BlockUntil(1) // the scheduler waits for its next run
 
-    sched, _ := cron.ParseStandard("30 1 * * *") // 1:30 AM
-    next := sched.Next(beforeDST)
+    edt := time.FixedZone("EDT", -4*60*60)
+    first := c.Entries()[0].Next
+    if want := time.Date(2024, 11, 3, 1, 30, 0, 0, edt); !first.Equal(want) {
+        t.Fatalf("expected %v, got %v", want, first)
+    }
+    clock.Set(first)
+    next := first
+    for next.Equal(first) {
+        time.Sleep(time.Millisecond)
+        next = c.Entries()[0].Next
+    }
 
-    // Should be 1:30 AM first occurrence
-    // Note: exact behavior depends on Go's time handling
+    // Not 1:30 AM EST on the same day
+    if want := time.Date(2024, 11, 4, 1, 30, 0, 0, nyc); !next.Equal(want) {
+        t.Errorf("expected %v, got %v", want, next)
+    }
 }
 ```
 
