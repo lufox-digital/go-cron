@@ -19,6 +19,10 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   year needs a parser with `Year` or `YearOptional`. Notes and the clauses on
   short months have to match the days, or are `human.ErrNoteMismatch`. What it
   reads: `docs/HUMAN.md` (#299)
+- The package `human` reads more ways to write a schedule: "9 a.m."; a time
+  without "at", "9 am daily"; "the 3rd Friday"; several counts of one day, "the
+  first and third Friday"; and an interval that starts over in its own unit,
+  "every 60 minutes, starting over each hour" (#299)
 
 ### Fixed
 - On a system with 32-bit integers, the package `human` rejects a number of

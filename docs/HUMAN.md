@@ -89,16 +89,21 @@ weekdays from 9 am to 5 pm".
 
 | Text | Cron spec |
 |---|---|
-| `at 9am`, `at 9:00 am`, `at 9:00` | `0 9 * * *` |
+| `at 9am`, `at 9:00 am`, `at 9 a.m.`, `at 9:00` | `0 9 * * *` |
+| `9 am daily`, `daily 9 am` | `0 9 * * *` |
+| `noon daily`, `daily noon` | `0 12 * * *` |
 | `at 17:30`, `at 5:30 pm` | `30 17 * * *` |
 | `at noon`, `at 12 pm` | `0 12 * * *` |
 | `at midnight`, `at 12 am` | `0 0 * * *` |
 | `at 9:30:15 am` | `15 30 9 * * *` |
 | `at 9 am, 1 pm, and 5 pm` | `0 9,13,17 * * *` |
 
-Without a time, a day starts at midnight. "at 9" alone is an error, as it could
-be 9 am or 9 pm. So is "at 5:00 and 6:00 pm". Times such as "9 am and 5:30 pm" need two jobs, because a cron
-spec runs at each of its minutes in each of its hours.
+Without a time, a day starts at midnight. "noon", "midnight" and a time with "am",
+"pm" or minutes need no "at": "weekdays 17:30" is `30 17 * * 1-5`. "at 9" and
+"daily 9" are errors, as the 9 could be 9 am or 9 pm. So is "at 5:00 and 6:00 pm".
+Times such as "9 am and 5:30 pm" need two jobs, because a cron spec runs at each of
+its minutes in each of its hours. A time behind a range of hours keeps its "at":
+"every hour from 9 am thru 5 pm and at 11 pm".
 
 ### Days and months
 
@@ -115,7 +120,8 @@ spec runs at each of its minutes in each of its hours.
 | `last day of the month` | `0 0 L * *` |
 | `last weekday of the month` | `0 0 LW * *` |
 | `on the weekday nearest the 15th` | `0 0 15W * *` |
-| `on the third Friday`, `on the last Friday` | `0 0 * * 5#3`, `0 0 * * 5#L` |
+| `on the third Friday`, `on the 3rd Friday`, `on the last Friday` | `0 0 * * 5#3`, `0 0 * * 5#3`, `0 0 * * 5#L` |
+| `on the first and third Friday`, `on the 1st and 3rd Friday` | `0 0 * * 5#1,5#3` |
 | `on the 1st thru 5th of the month` | `0 0 1-5 * *` |
 | `on the 1st, 3rd, 5th, … 31st of the month` | `0 0 1-31/2 * *` |
 | `3 days before the last day of the month` | `0 0 L-3 * *` |
@@ -153,7 +159,9 @@ In a list of days of the week, a counted day, "the second Friday" or "the last
 Friday", can stand beside a named one: "on Monday and the third Friday". After
 "every", it needs "the": "every Monday and the second Friday" is read, "every
 Monday and second Friday" is an error, as "every second Friday" could mean every
-other week.
+other week. Several counts can share a day: "on the first, third and last Friday".
+Behind a count in digits, "the" is an error: in "on the 1st and the 3rd Friday", the
+1st could be the day of the month. So is a count twice, "on the 1st and first Friday".
 
 A year is "in year 2027"; more than one are "in years" and a list, with ranges,
 "2027 and 2029", and an ellipsis for a step: "in years 2027, 2034, 2041, … 2097".
@@ -230,6 +238,11 @@ counts:
 | `every 7 minutes, starting over each hour` | `*/7 * * * *` | At minutes 0, 7, … 56, and 0 again |
 | `every 7 minutes from Unix epoch` | `@every_aligned 7m` | Every 7 minutes, the same times after a restart |
 | `every 7 minutes from when scheduling started` | `@every_start 7m` | Every 7 minutes, other times after a restart |
+
+An interval as long as a unit can start over in that unit: "every 60 minutes,
+starting over each hour" is `0 * * * *`, as "every 60 minutes" and "every hour" are.
+Two can't: "every 7 days", which is not read as "every week", and "every day", which
+is a choice of days.
 
 ### Every N days or weeks
 
@@ -474,15 +487,17 @@ prefix: ("TZ=" | "CRON_TZ=") NAME
 clause: [","] (time | days | month | year | repeat | origin | zone | note | short)   // note: after a time other than "at" list{clock}, days or years; short: after days
 
 time:    "at" list{clock}
-       | ["at" clock "and"] parts      // the clock: a run beside "every hour from …"
+       | list{clock}                   // not one that starts with a number alone, such as 9
+       | [["at"] clock "and"] parts    // the clock: a run beside "every hour from …"
        | step | span
-clock:   "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm") | H ":" MM [":" SS]
-ampm:    "noon" | "midnight" | H [":" MM [":" SS]] ("am" | "pm")
+clock:   "noon" | "midnight" | H [":" MM [":" SS]] half | H ":" MM [":" SS]
+ampm:    "noon" | "midnight" | H [":" MM [":" SS]] half
+half:    "am" | "pm" | "a.m." | "p.m."
 days:    "daily" | "every" "day"
        | ["on" | "every"] ("weekday" | "weekdays" | "weekend" | "weekends")
        | ["on" | "every"] list{wday} [ofmonth]   // of the month: after a counted day only
        | ["on"] list{mday} [ofmonth] [join]
-wday:    DAY [thru DAY] | ["the"] NTH DAY      // after "every" in a list, a counted day has "the"
+wday:    DAY [thru DAY] | list{["the"] NTH} DAY   // after "every", a counted day has "the"; no "the" behind an NTH in digits
 mday:    ["the"] (ORD [thru ORD] | "first" "day" | "last" "day" | "last" "weekday"
                   | "weekday" "nearest" "the" ORD)
        | INT ("day" | "days") "before" "the" "last" "day"    // INT: 1 to 30
@@ -499,7 +514,7 @@ short:   ";" "the" ORD "runs" "only" "in" "months" "that" "have" "one"
          "of" INT "days" ["or" "more"]      // behind the days; read and checked, not the schedule
 repeat:  "every" ([INT | "other"] unit | DURATION)    // a Go duration: 90m, 1h30m
        | "hourly" | "weekly" | "monthly" | "yearly"
-origin:  "starting" "over" "each" unit
+origin:  "starting" "over" "each" unit    // the next longer unit, or the one the interval is as long as, but not a week for 7 days
        | "from" "when" "scheduling" "started"
        | "from" "Unix" "epoch"
 zone:    "UTC" | "GMT" | "in" NAME | ["in"] CITY "time"       // and the shift of a description
@@ -539,7 +554,7 @@ ival:     "every" [INT] ("second" | "minute" | "hour" | "day") ["," "starting" "
         | "every" [INT] "year"                 // or with an s
 
 ORD:   1st … 31st
-NTH:   "first" … "fifth" | "last"
+NTH:   "first" … "fifth" | 1st … 5th | "last"
 DAY:   "Sunday" … "Saturday", in full, with an s, or cut to three letters
 MONTH: "January" … "December", in full or cut to three letters
 ```

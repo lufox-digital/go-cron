@@ -81,6 +81,8 @@ const (
 	wordBefore   = "before"
 	wordLast     = "last"
 	wordWeekday  = "weekday"
+	wordNoon     = "noon"
+	wordMidnight = "midnight"
 	wordUTC      = "utc"
 	wordGMT      = "gmt" // UTC+0 all year, unlike EST
 )
@@ -162,9 +164,10 @@ func readText(text string, checking bool) (*phrase, error) {
 }
 
 // secondTime moves past "and" in front of a time when the text has one, so
-// that "at 9 am and at 5 pm" reads as a second time, which is an error.
+// that "at 9 am and at 5 pm" and "9 am on Monday and 5 pm" read as a second time,
+// which is an error.
 func (r *reader) secondTime() {
-	if _, ok := r.clauses[clauseTime]; ok && r.next(1) == "at" {
+	if _, ok := r.clauses[clauseTime]; ok && (r.next(1) == "at" || r.isPlainTime(1)) {
 		r.take("and")
 	}
 }
@@ -231,12 +234,15 @@ func splitWords(text string, off int) []word {
 	words := make([]word, 0, len(found))
 	for _, m := range found {
 		at := span{off + m[0], m[1] - m[0]}
-		words = append(words, word{low: strings.ToLower(text[at.off : at.off+at.n]), at: at})
+		words = append(words, word{low: undotted.Replace(strings.ToLower(text[at.off : at.off+at.n])), at: at})
 	}
 	return words
 }
 
 var wordPattern = regexp.MustCompile(`[,();]|[^\s,();]+`)
+
+// undotted turns "a.m." and "p.m.", also behind a number, into "am" and "pm".
+var undotted = strings.NewReplacer("a.m.", "am", "p.m.", "pm")
 
 // langPrefix matches the language mark in front of a text, and zonePrefix a time
 // zone behind it.
@@ -358,6 +364,9 @@ func (r *reader) clause() (clauseKind, error) {
 			return kind, read()
 		}
 	}
+	if r.isPlainTime(0) {
+		return clauseTime, r.atClause()
+	}
 	if _, ok := adverbs[r.next(0)]; ok {
 		return clauseRepeat, r.every()
 	}
@@ -395,14 +404,24 @@ func (r *reader) everyClause() (kind clauseKind, read func() error) {
 	return clauseRepeat, r.every
 }
 
-// atClause reads a clause that starts with "at": a time in parts, or times of
-// the day, of which one can be a part of one run in front of a time in parts.
+// isPlainTime reports whether a time that needs no "at" in front is n words on:
+// "noon", "midnight", or one with minutes, "am" or "pm". A 9 alone could be
+// anything.
+func (r *reader) isPlainTime(n int) bool {
+	w := r.next(n)
+	m := clockPattern.FindStringSubmatch(w)
+	return w == wordNoon || w == wordMidnight || len(m) > 0 && (m[2] != "" || m[4] != "" || r.next(n+1) == "am" || r.next(n+1) == "pm")
+}
+
+// atClause reads a clause that starts with "at" or a plain time: a time in
+// parts, or times of the day, of which one can be a part of one run in front of
+// a time in parts.
 func (r *reader) atClause() error {
 	if r.isTimeParts() {
 		return r.timeParts()
 	}
 	start := r.pos
-	r.pos++
+	r.take("at")
 	if err := r.times(); err != nil {
 		return err
 	}
@@ -524,10 +543,10 @@ var clockPattern = regexp.MustCompile(`^(\d{1,2})(?::(\d\d)(?::(\d\d))?)?(am|pm)
 // time reads a time, such as "9:30 am", "17:30" or "noon".
 func (r *reader) time() (bool, error) {
 	switch w := r.next(0); {
-	case r.take("noon"):
+	case r.take(wordNoon):
 		r.clocks = append(r.clocks, clock{hour: 12})
 		return true, nil
-	case r.take("midnight"):
+	case r.take(wordMidnight):
 		r.clocks = append(r.clocks, clock{})
 		return true, nil
 	case w == "" || w[0] < '0' || w[0] > '9' || ordinalPattern.MatchString(w) || r.isBefore(0):
@@ -652,7 +671,7 @@ func nameIndex(names []string, name string) (int, bool) {
 
 // words that mean something in a schedule, besides names.
 var knownWords = []string{
-	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", wordLast, "midnight", "nearest", "noon", "of",
+	"and", "at", "am", "daily", "each", "epoch", wordEvery, wordFrom, "in", wordLast, wordMidnight, "nearest", wordNoon, "of",
 	"on", "other", "over", "past", "pm", "scheduling", "started", wordStarting, "the", "through", "thru", "time", "to", "top",
 	"unix", wordUTC, wordGMT, wordWeekday, "weekdays", "weekend", "weekends", "when", wordDuring,
 	wordWith, wordWithin, wordFor, ",", "(", ")", ";",
