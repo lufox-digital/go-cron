@@ -76,10 +76,10 @@ func yearStart(y int, loc *time.Location) time.Time {
 
 // dayRuns walks Next() over the day of the first run from startYear on, in
 // the schedule's zone, and returns the hours, the minutes and the seconds
-// that run, and every time of day as h*3600+m*60+s. A spec that never runs
-// has none; Next() returns the zero time for it.
-func dayRuns(sch Schedule) (hours, minutes, seconds, times map[int]bool) {
-	hours, minutes, seconds, times = map[int]bool{}, map[int]bool{}, map[int]bool{}, map[int]bool{}
+// that run, the last two one bit each, and every time of day as h*3600+m*60+s.
+// A spec that never runs has none; Next() returns the zero time for it.
+func dayRuns(sch Schedule) (hours map[int]bool, minutes, seconds uint64, times map[int]bool) {
+	hours, times = map[int]bool{}, map[int]bool{}
 	loc := scheduleZone(sch)
 	first := sch.Next(yearStart(startYear(sch), loc))
 	if first.IsZero() {
@@ -87,7 +87,9 @@ func dayRuns(sch Schedule) (hours, minutes, seconds, times map[int]bool) {
 	}
 	day := time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, loc)
 	for _, t := range Between(sch, first.Add(-time.Second), day.AddDate(0, 0, 1)) {
-		hours[t.Hour()], minutes[t.Minute()], seconds[t.Second()] = true, true, true
+		hours[t.Hour()] = true
+		minutes |= 1 << t.Minute()
+		seconds |= 1 << t.Second()
 		times[t.Hour()*3600+t.Minute()*60+t.Second()] = true
 	}
 	return hours, minutes, seconds, times
@@ -194,7 +196,7 @@ func clockRuns(h, minute, sec int, hours, times map[int]bool) bool {
 // namedValueMisses returns "minute 5" or "second 5" for each value that
 // namedValues matched and no run has, and "minute 0 thru 10" for a range
 // with a value that none has.
-func namedValueMisses(m []string, minutes, seconds map[int]bool) []string {
+func namedValueMisses(m []string, minutes, seconds uint64) []string {
 	unit, list := m[1], m[2]
 	if unit == "" {
 		unit, list = m[4], m[3]
@@ -204,7 +206,7 @@ func namedValueMisses(m []string, minutes, seconds map[int]bool) []string {
 		runs = seconds
 	}
 	var bad []string
-	for _, item := range namedMisses(list, valueItem, runs, 0, 59) {
+	for _, item := range namedMisses(namedItems(list, valueItem, 0, 59), runs) {
 		bad = append(bad, unit+" "+item)
 	}
 	return bad
@@ -248,16 +250,21 @@ var dateNames = func() map[string]int {
 	return m
 }()
 
-// runDates holds the days of the month, the months and the days of the
-// week that have a run.
-type runDates struct{ doms, months, dows map[int]bool }
-
-// dateRuns walks Next() over the five years from startYear, in the
-// schedule's zone, one call per day with a run. A schedule with no run in
-// those years, as one for the fifth Monday in February, is walked over the
-// year of its first run instead.
-func dateRuns(sch Schedule) runDates {
-	r := runDates{map[int]bool{}, map[int]bool{}, map[int]bool{}}
+// dateRuns returns the values, one bit each, that value gives for the days sch
+// runs on: their day of the month, day of the week or month. It walks Next()
+// over the five years from startYear, in the schedule's zone, one call per day
+// with a run, until it has every value that items name. So a named value that it
+// doesn't return has no run in those years. A schedule with no run in them, as
+// one for the fifth Monday in February, is walked over the year of its first run
+// instead.
+func dateRuns(sch Schedule, items []namedItem, value func(time.Time) int) uint64 {
+	var runs, need uint64
+	for _, item := range items {
+		need |= item.values
+	}
+	if need == 0 {
+		return 0
+	}
 	loc := scheduleZone(sch)
 	start := startYear(sch)
 	end := time.Date(start+5, time.January, 1, 0, 0, 0, 0, loc)
@@ -265,8 +272,8 @@ func dateRuns(sch Schedule) runDates {
 	if !t.IsZero() && !t.Before(end) {
 		end = time.Date(t.Year()+1, time.January, 1, 0, 0, 0, 0, loc)
 	}
-	for !t.IsZero() && t.Before(end) {
-		r.doms[t.Day()], r.months[int(t.Month())], r.dows[int(t.Weekday())] = true, true, true
+	for need&^runs != 0 && !t.IsZero() && t.Before(end) {
+		runs |= 1 << value(t)
 		// From the day's last second, or from t where t is later: in a zone
 		// that falls back at midnight, such as America/Santiago, t can be in
 		// the repeated hour after the first 23:59:59, and the walk would
@@ -277,7 +284,7 @@ func dateRuns(sch Schedule) runDates {
 		}
 		t = sch.Next(from)
 	}
-	return r
+	return runs
 }
 
 // checkNamedDates reports every date desc names that has no run: each day
@@ -288,26 +295,21 @@ func dateRuns(sch Schedule) runDates {
 // runs only in months that have it needs none, nor does a day in pool. Like
 // checkNamedTimes, it is one-sided.
 func checkNamedDates(desc string, sch Schedule, pool uint64) []string {
-	if !namesDate(desc) {
-		return nil // the walks below cost three five-year walks
-	}
-	doms := dateRuns(anyDay(sch, false, true)).doms
-	dows := dateRuns(anyDay(sch, true, false)).dows
+	domItems := namedItems(desc, namedOrdinals, 1, 31)
+	dowItems := namedItems(desc, namedDays, 0, 6)
+	monthItems := namedItems(desc, namedMonths, 1, 12)
 	bothSch := anyDay(sch, true, true)
-	both := dateRuns(bothSch)
+	doms := dateRuns(anyDay(sch, false, true), domItems, time.Time.Day)
+	dows := dateRuns(anyDay(sch, true, false), dowItems, func(t time.Time) int { return int(t.Weekday()) })
+	monthRuns := dateRuns(bothSch, monthItems, func(t time.Time) int { return int(t.Month()) })
 	for _, m := range shortMonths.FindAllStringSubmatch(desc, -1) {
 		for _, d := range digits.FindAllString(m[1], -1) {
-			doms[dateValue(d)] = true
+			doms |= 1 << dateValue(d)
 		}
 	}
-	for d := 1; d <= 31; d++ {
-		if pool&(1<<d) != 0 {
-			doms[d] = true
-		}
-	}
-	bad := namedMisses(desc, namedOrdinals, doms, 1, 31)
-	bad = append(bad, namedMisses(desc, namedDays, dows, 0, 6)...)
-	bad = append(bad, namedMisses(desc, namedMonths, both.months, 1, 12)...)
+	bad := namedMisses(domItems, doms|pool)
+	bad = append(bad, namedMisses(dowItems, dows)...)
+	bad = append(bad, namedMisses(monthItems, monthRuns)...)
 	for _, m := range namedYears.FindAllStringSubmatch(desc, -1) {
 		bad = append(bad, yearMisses(bothSch, m[1])...)
 	}
@@ -346,16 +348,6 @@ func yearMisses(sch Schedule, list string) []string {
 	return bad
 }
 
-// namesDate reports whether desc names a day, a month or a year.
-func namesDate(desc string) bool {
-	for _, re := range []*regexp.Regexp{namedOrdinals, namedDays, namedMonths, namedYears} {
-		if re.MatchString(desc) {
-			return true
-		}
-	}
-	return false
-}
-
 // starDays holds the day fields as the parser sets them for "*".
 var starDays = func() *SpecSchedule {
 	s, err := NewParser(Minute | Hour | Dom | Month | Dow).Parse("* * * * *")
@@ -388,28 +380,45 @@ func anyDay(sch Schedule, dom, dow bool) Schedule {
 	return &c
 }
 
-// namedMisses returns each item of re in s, a value in group 1 or a range
-// over groups 1 and 2, that has a value with no run. A range whose end is
-// below its start wraps past hi to lo, as "Friday thru Monday" does. A
-// value outside lo thru hi has no run.
-func namedMisses(s string, re *regexp.Regexp, runs map[int]bool, lo, hi int) []string {
-	var bad []string
+// namedItem is a value or a range that a text names, with its values, one bit
+// each, or none when the field doesn't have them all.
+type namedItem struct {
+	text   string
+	values uint64
+}
+
+// namedItems returns the items of re in s, a value in group 1 or a range over
+// groups 1 and 2. A range whose end is below its start wraps past hi to lo, as
+// "Friday thru Monday" does.
+func namedItems(s string, re *regexp.Regexp, lo, hi int) []namedItem {
+	var items []namedItem
 	for _, m := range re.FindAllStringSubmatch(s, -1) {
 		v, end := dateValue(m[1]), dateValue(m[1])
 		if m[2] != "" {
 			end = dateValue(m[2])
 		}
-		if min(v, end) < lo || max(v, end) > hi { // no field has the value
-			bad = append(bad, m[0])
-			continue
-		}
-		for ; runs[v] && v != end; v++ {
-			if v == hi {
-				v = lo - 1
+		item := namedItem{text: m[0]}
+		if min(v, end) >= lo && max(v, end) <= hi {
+			for ; v != end; v++ {
+				item.values |= 1 << v
+				if v == hi {
+					v = lo - 1
+				}
 			}
+			item.values |= 1 << end
 		}
-		if !runs[v] {
-			bad = append(bad, m[0])
+		items = append(items, item)
+	}
+	return items
+}
+
+// namedMisses returns the text of each item that has a value with no run, or no
+// values.
+func namedMisses(items []namedItem, runs uint64) []string {
+	var bad []string
+	for _, item := range items {
+		if item.values == 0 || item.values&^runs != 0 {
+			bad = append(bad, item.text)
 		}
 	}
 	return bad
@@ -1185,5 +1194,18 @@ func TestNamesNotRun(t *testing.T) {
 		if got := strings.Join(bad, ", "); got != tt.want {
 			t.Errorf("namesNotRun(%q, %q) = %q, want %q", tt.desc, tt.spec, got, tt.want)
 		}
+	}
+}
+
+// TestDateRunsFallBackAtMidnight walks five years in a zone that falls back at
+// midnight: no day in April is a 31st, so the walk has no early end.
+func TestDateRunsFallBackAtMidnight(t *testing.T) {
+	sch, err := ParseStandard("CRON_TZ=America/Santiago 0 * * 4 *")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const days = 1<<31 - 1<<1 // the 1st thru the 30th
+	if got := dateRuns(sch, namedItems("the 31st", namedOrdinals, 1, 31), time.Time.Day); got != days {
+		t.Errorf("days with a run = %b, want %b", got, uint64(days))
 	}
 }
