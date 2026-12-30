@@ -55,7 +55,9 @@ Pinned by `TestEntryNameIsHashKey`, `TestUpdateKeepsEntryNameAsHashKey`,
 `TestJobOptionsWithoutHash`, `TestJobOptionReadsScheduleWithHash` and
 `TestNilJobOption` in `hash_entry_name_test.go`; the amendment by
 `TestNamedParser`, `TestNamedParserEmbedsParser`, `TestNamedParserValidateSpec`
-and `TestNamedParserUpdates` in `named_parser_test.go`.
+and `TestNamedParserUpdates` in `named_parser_test.go`, and its rule 4 by
+`TestHashKeyNeeder`, `TestHashKeyNeederValidateSpec` and
+`TestHashKeyNeederWrapper` there.
 
 ## Amendment (2026-12)
 
@@ -73,6 +75,14 @@ The rules above change as follows; the reasons for them still apply.
 3. The retry of `Cron.ValidateSpec` calls `ParseNamed` with the stand-in key on
    a `NamedParser`, and it retries on the kind `ErrHashKeyRequired`, which a
    parser from another package can report.
+4. A `NamedParser` that reads other words than cron's fields can need the key for
+   a spec without an `H` word, and only the parser can tell. Such a parser
+   implements `HashKeyNeeder`: `Cron` calls `ParseNamed` for a named entry also
+   when `NeedsHashKey(spec)` is true. Calling `ParseNamed` for every named entry
+   would need no method, but bypasses a wrapper that embeds a `NamedParser` and
+   changes only `Parse`, without any error, as in alternative 4 below. Trying
+   `Parse` first and `ParseNamed` only for a missing key would give all named
+   jobs the same value on a parser that has a key.
 
 ## Consequences
 
@@ -101,7 +111,7 @@ The rules above change as follows; the reasons for them still apply.
   an empty `Entry` to read the name, as `UpsertJob` already did. A custom
   `JobOption` with a side effect runs twice. A panic on the empty `Entry` is
   ignored, because an option that reads `Entry.Schedule` works on the real entry.
-  A spec without H is not affected.
+  A spec without H is not affected, unless a `HashKeyNeeder` needs the key for it.
 
 ## Alternatives Considered
 

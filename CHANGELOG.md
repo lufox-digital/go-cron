@@ -23,6 +23,9 @@ Originally based on [robfig/cron](https://github.com/robfig/cron).
   without "at", "9 am daily"; "the 3rd Friday"; several counts of one day, "the
   first and third Friday"; and an interval that starts over in its own unit,
   "every 60 minutes, starting over each hour" (#299)
+- `HashKeyNeeder`, an optional interface for a `NamedParser` that can need the
+  hash key for a spec without a word that starts with `H`. A `Cron` gives such a
+  parser the name of the job for the specs that it needs the key for (#299)
 
 ### Fixed
 - On a system with 32-bit integers, the package `human` rejects a number of

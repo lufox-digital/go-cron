@@ -14,6 +14,7 @@
   - [Schedule](#schedule)
   - [ScheduleWithPrev](#schedulewithprev)
   - [NamedParser](#namedparser)
+  - [HashKeyNeeder](#hashkeyneeder)
   - [SpecSchedule](#specschedule)
   - [ConstantDelaySchedule](#constantdelayschedule)
   - [UnionSchedule](#unionschedule)
@@ -1755,7 +1756,22 @@ type NamedParser interface {
 
 NamedParser is an optional interface for a ScheduleParser. A `Cron` calls ParseNamed, not Parse, for a spec with an `H` expression of a job with a name, so that the parser can use the name as the hash key, as the built-in `Parser` does. The method name is one `Parser` does not have, so a wrapper that embeds `Parser` does not provide it by accident. The parser of package `human` implements it.
 
-`Cron` calls ParseNamed for a named job whose spec has a word that starts with `H`, which can be more than the `H` expressions, and from `ValidateSpec` with the stand-in name `"validate"`. So ParseNamed has to accept every spec that Parse accepts, and not rely on the name belonging to a job. A wrapper of a NamedParser that changes Parse has to change ParseNamed too, or `Cron` calls the inner one.
+`Cron` calls ParseNamed for a named job whose spec has a word that starts with `H`, which can be more than the `H` expressions, or for whose spec a [HashKeyNeeder](#hashkeyneeder) needs the key, and from `ValidateSpec` with the stand-in name `"validate"`. So ParseNamed has to accept every spec that Parse accepts, and not rely on the name belonging to a job. A wrapper of a NamedParser that changes Parse has to change ParseNamed too, or `Cron` calls the inner one.
+
+---
+
+### HashKeyNeeder
+
+```go
+type HashKeyNeeder interface {
+    NamedParser
+    NeedsHashKey(spec string) bool
+}
+```
+
+HashKeyNeeder is an optional interface for a [NamedParser](#namedparser) that reads other words than cron's fields, and can need the hash key for a spec without a word that starts with `H`. `Cron` asks it about each such spec, and calls ParseNamed for a named job if the answer is true. NeedsHashKey reports whether the spec has a value that a hash key picks. `Cron` can call it more than once for a job, and before Parse has checked the spec, so it has to accept any string, also one longer than `MaxSpecLength`.
+
+Parse has to report the missing key as `ErrHashKeyRequired`, or `Cron.ValidateSpec` rejects a spec that a named job can run. A wrapper that embeds a HashKeyNeeder and changes only Parse keeps its own Parse for the specs that need no key. A wrapper that forwards the methods, or reads other words than the parser inside, has to provide NeedsHashKey for them too, or named jobs get their value from that parser's own key.
 
 ---
 
