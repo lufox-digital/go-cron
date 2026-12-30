@@ -160,6 +160,8 @@ Friday", can stand beside a named one: "on Monday and the third Friday". After
 "every", it needs "the": "every Monday and the second Friday" is read, "every
 Monday and second Friday" is an error, as "every second Friday" could mean every
 other week. Several counts can share a day: "on the first, third and last Friday".
+One "the" covers every count behind it, also with only a comma: "on the 1st, 3rd
+Friday" is the first and the third Friday, `5#1,5#3`.
 Behind a count in digits, "the" is an error: in "on the 1st and the 3rd Friday", the
 1st could be the day of the month. So is a count twice, "on the 1st and first Friday".
 

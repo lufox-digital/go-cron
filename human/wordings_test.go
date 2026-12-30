@@ -84,6 +84,7 @@ func TestCountedDays(t *testing.T) {
 		{"the first and third Friday", "0 0 * * 5#1,5#3"},
 		{"on the first and the third Friday", "0 0 * * 5#1,5#3"},
 		{"on the 1st and 3rd Friday", "0 0 * * 5#1,5#3"},
+		{"on the 1st, 3rd Friday", "0 0 * * 5#1,5#3"},
 		{"on the 1st, 2nd, and last Fridays", "0 0 * * 5#1,5#2,5#L"},
 		{"on the first, third and last Friday", "0 0 * * 5#1,5#3,5#L"},
 		{"the first and the 3rd Friday", "0 0 * * 5#1,5#3"},
