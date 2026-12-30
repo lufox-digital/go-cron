@@ -1116,15 +1116,23 @@ func dayStepSpecs() []string {
 }
 
 // keyedMonthRuns returns the fewest and most runs in one written month over
-// 500 keys.
+// 500 keys. Many keys pick the same days and months: each schedule is walked
+// once.
 func keyedMonthRuns(t *testing.T, p Parser, spec string) (lo, hi int) {
 	t.Helper()
 	lo = 99
+	walked := map[[6]uint64]bool{} // by its fields; the year field is the same for every key
 	for k := range 500 {
 		keyed, err := p.WithHashKey(fmt.Sprint("key", k)).Parse(spec)
 		if err != nil {
 			t.Fatal(err)
 		}
+		s := keyed.(*SpecSchedule)
+		picked := [6]uint64{s.Second, s.Minute, s.Hour, s.Dom, s.Month, s.Dow}
+		if walked[picked] {
+			continue
+		}
+		walked[picked] = true
 		keyLo, keyHi := writtenMonthRuns(keyed)
 		lo, hi = min(lo, keyLo), max(hi, keyHi)
 	}
